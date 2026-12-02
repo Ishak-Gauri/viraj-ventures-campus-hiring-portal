@@ -1,5 +1,15 @@
 import Link from "next/link";
-import { ArrowRight, Clock, FileText, Laptop, Mail, Phone, ShieldCheck, UserRound, Wifi } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  FileText,
+  Laptop,
+  Mail,
+  Phone,
+  ShieldCheck,
+  UserRound,
+  Wifi,
+} from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { BrandMark, SupportContact } from "@/components/public-shell";
@@ -11,7 +21,11 @@ import { SearchBar } from "@/components/search-bar";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
   const now = new Date();
   const settings = await getSettings();
   const sp = await searchParams;
@@ -23,9 +37,23 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     status: "OPEN",
     AND: [
       { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-      { OR: [{ assessment: { status: { in: LIVE } } }, { roles: { some: { assessment: { status: { in: LIVE } } } } }] },
+      {
+        OR: [
+          { assessment: { status: { in: LIVE } } },
+          { roles: { some: { assessment: { status: { in: LIVE } } } } },
+        ],
+      },
       ...(q
-        ? [{ OR: [{ name: { contains: q, mode: "insensitive" as const } }, { code: { contains: q, mode: "insensitive" as const } }, { description: { contains: q, mode: "insensitive" as const } }, { colleges: { has: q } }] }]
+        ? [
+            {
+              OR: [
+                { name: { contains: q, mode: "insensitive" as const } },
+                { code: { contains: q, mode: "insensitive" as const } },
+                { description: { contains: q, mode: "insensitive" as const } },
+                { colleges: { has: q } },
+              ],
+            },
+          ]
         : []),
     ],
   };
@@ -40,8 +68,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         name: true,
         description: true,
         endsAt: true,
-        assessment: { select: { durationMinutes: true, publishedSnapshot: true } },
-        roles: { where: { assessment: { status: { in: LIVE } } }, orderBy: { order: "asc" }, select: { title: true, assessment: { select: { durationMinutes: true, publishedSnapshot: true } } } },
+        assessment: {
+          select: { durationMinutes: true, publishedSnapshot: true },
+        },
+        roles: {
+          where: { assessment: { status: { in: LIVE } } },
+          orderBy: { order: "asc" },
+          select: {
+            title: true,
+            assessment: {
+              select: { durationMinutes: true, publishedSnapshot: true },
+            },
+          },
+        },
       },
     }),
     prisma.drive.count({ where }),
@@ -56,7 +95,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <BrandMark />
           </Link>
           <nav className="flex items-center gap-1 text-sm">
-            <Link href="/help" className="rounded-md px-3 py-2 text-slate-300 hover:text-white">Help</Link>
+            <Link
+              href="/help"
+              className="rounded-md px-3 py-2 text-slate-300 hover:text-white"
+            >
+              Help
+            </Link>
           </nav>
         </div>
       </header>
@@ -65,36 +109,55 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <section className="border-b border-brand-500/20 bg-ink">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_380px] lg:items-center">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">Candidate portal</p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{settings.companyName} Campus Recruitment</h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">
+              Candidate portal
+            </p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              {settings.companyName} Campus Recruitment
+            </h1>
             <p className="mt-4 max-w-xl text-slate-400">
-              Register for your campus drive and complete the online assessment. Use the drive link shared by your placement cell. Each candidate gets one attempt.
+              Register for your campus drive and complete the online assessment.
+              Use the drive link shared by your placement cell. Each candidate
+              gets one attempt.
             </p>
           </div>
           <div className="rounded-lg border border-brand-500/25 bg-white/[0.04] p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">Contact recruitment team</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">
+              Contact recruitment team
+            </p>
             {settings.supportEmail || settings.supportPhone ? (
               <ul className="mt-4 space-y-3 text-sm">
                 <li className="flex items-center gap-3 text-white">
-                  <UserRound className="h-4 w-4 text-brand-400" aria-hidden /> {settings.supportName}
+                  <UserRound className="h-4 w-4 text-brand-400" aria-hidden />{" "}
+                  {settings.supportName}
                 </li>
                 {settings.supportEmail && (
                   <li>
-                    <a href={`mailto:${settings.supportEmail}`} className="flex items-center gap-3 text-slate-300 hover:text-brand-300">
-                      <Mail className="h-4 w-4 text-brand-400" aria-hidden /> {settings.supportEmail}
+                    <a
+                      href={`mailto:${settings.supportEmail}`}
+                      className="flex items-center gap-3 text-slate-300 hover:text-brand-300"
+                    >
+                      <Mail className="h-4 w-4 text-brand-400" aria-hidden />{" "}
+                      {settings.supportEmail}
                     </a>
                   </li>
                 )}
                 {settings.supportPhone && (
                   <li>
-                    <a href={`tel:${settings.supportPhone.replace(/\s/g, "")}`} className="flex items-center gap-3 text-slate-300 hover:text-brand-300">
-                      <Phone className="h-4 w-4 text-brand-400" aria-hidden /> {settings.supportPhone}
+                    <a
+                      href={`tel:${settings.supportPhone.replace(/\s/g, "")}`}
+                      className="flex items-center gap-3 text-slate-300 hover:text-brand-300"
+                    >
+                      <Phone className="h-4 w-4 text-brand-400" aria-hidden />{" "}
+                      {settings.supportPhone}
                     </a>
                   </li>
                 )}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-slate-400">Contact details will be shared by your placement cell.</p>
+              <p className="mt-4 text-sm text-slate-400">
+                Contact details will be shared by your placement cell.
+              </p>
             )}
           </div>
         </div>
@@ -102,23 +165,41 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
         {/* Open drives */}
-        <section aria-labelledby="drives-title" id="drives" className="scroll-mt-6">
+        <section
+          aria-labelledby="drives-title"
+          id="drives"
+          className="scroll-mt-6"
+        >
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 id="drives-title" className="text-lg font-semibold text-slate-900">Open recruitment drives</h2>
-              <p className="mt-1 text-sm text-slate-500">Search by drive name, code or college.</p>
+              <h2
+                id="drives-title"
+                className="text-lg font-semibold text-slate-900"
+              >
+                Open recruitment drives
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Search by drive name, code or college.
+              </p>
             </div>
-            <span className="rounded-md bg-white px-2.5 py-1 text-sm text-slate-600 ring-1 ring-slate-200">{total} open</span>
+            <span className="rounded-md bg-white px-2.5 py-1 text-sm text-slate-600 ring-1 ring-slate-200">
+              {total} open
+            </span>
           </div>
 
           <div className="mt-4">
-            <SearchBar placeholder="Search drives, e.g. IIT Roorkee" value={q} />
+            <SearchBar
+              placeholder="Search drives, e.g. IIT Roorkee"
+              value={q}
+            />
           </div>
 
           <div className="mt-4 overflow-hidden rounded-lg border border-slate-200 bg-white">
             {drives.length === 0 ? (
               <p className="px-6 py-12 text-center text-sm text-slate-500">
-                {q ? `No open drive matches “${q}”.` : "No drives are open right now. If your college shared a direct link, please use that link."}
+                {q
+                  ? `No open drive matches “${q}”.`
+                  : "No drives are open right now. If your college shared a direct link, please use that link."}
               </p>
             ) : (
               <Table className="min-w-[760px]">
@@ -133,36 +214,67 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </THead>
                 <TBody>
                   {drives.map((d) => {
-                    const snap = (d.assessment?.publishedSnapshot ?? null) as { totalQuestions?: number } | null;
+                    const snap = (d.assessment?.publishedSnapshot ?? null) as {
+                      totalQuestions?: number;
+                    } | null;
                     return (
                       <TR key={d.code}>
                         <TD>
                           <p className="font-medium text-slate-900">{d.name}</p>
-                          {d.description && <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{d.description}</p>}
+                          {d.description && (
+                            <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
+                              {d.description}
+                            </p>
+                          )}
                         </TD>
-                        <TD className="whitespace-nowrap">{d.roles.length ? (d.roles.length > 1 ? `${Math.min(...d.roles.map((r) => r.assessment.durationMinutes))}–${Math.max(...d.roles.map((r) => r.assessment.durationMinutes))} min` : `${d.roles[0].assessment.durationMinutes} min`) : d.assessment ? `${d.assessment.durationMinutes} min` : "—"}</TD>
+                        <TD className="whitespace-nowrap">
+                          {d.roles.length
+                            ? d.roles.length > 1
+                              ? `${Math.min(...d.roles.map((r) => r.assessment.durationMinutes))}–${Math.max(...d.roles.map((r) => r.assessment.durationMinutes))} min`
+                              : `${d.roles[0].assessment.durationMinutes} min`
+                            : d.assessment
+                              ? `${d.assessment.durationMinutes} min`
+                              : "—"}
+                        </TD>
                         <TD>
                           {d.roles.length ? (
                             <ul className="space-y-1">
                               {d.roles.map((r) => {
-                                const rq = (r.assessment.publishedSnapshot as { totalQuestions?: number } | null)?.totalQuestions;
+                                const rq = (
+                                  r.assessment.publishedSnapshot as {
+                                    totalQuestions?: number;
+                                  } | null
+                                )?.totalQuestions;
                                 return (
                                   <li key={r.title} className="text-sm">
-                                    <span className="font-medium text-slate-900">{r.title}</span>
-                                    <span className="text-xs text-slate-500"> · {r.assessment.durationMinutes} min{rq ? ` · ${rq} Q` : ""}</span>
+                                    <span className="font-medium text-slate-900">
+                                      {r.title}
+                                    </span>
+                                    <span className="text-xs text-slate-500">
+                                      {" "}
+                                      · {r.assessment.durationMinutes} min
+                                      {rq ? ` · ${rq} Q` : ""}
+                                    </span>
                                   </li>
                                 );
                               })}
                             </ul>
-                          ) : snap?.totalQuestions ? `${snap.totalQuestions} questions` : "—"}
+                          ) : snap?.totalQuestions ? (
+                            `${snap.totalQuestions} questions`
+                          ) : (
+                            "—"
+                          )}
                         </TD>
-                        <TD className="whitespace-nowrap">{d.endsAt ? formatDateTime(d.endsAt) : "Open"}</TD>
+                        <TD className="whitespace-nowrap">
+                          {d.endsAt ? formatDateTime(d.endsAt) : "Open"}
+                        </TD>
                         <TD className="text-right">
                           <Link
                             href={`/drive/${d.code}`}
                             className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-4 text-sm font-medium text-brand-300 hover:bg-ink-soft"
                           >
-                            Register <ArrowRight className="h-4 w-4" aria-hidden />
+                            Register{" "}
+                            <ArrowRight className="h-4 w-4" aria-hidden />
                           </Link>
                         </TD>
                       </TR>
@@ -171,30 +283,64 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 </TBody>
               </Table>
             )}
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />
+            <Pagination
+              page={page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              params={{ q: q || undefined }}
+            />
           </div>
         </section>
 
         {/* Before you begin */}
-        <section aria-labelledby="begin-title" className="mt-12 border-t border-slate-200 pt-10">
-          <h2 id="begin-title" className="text-lg font-semibold text-slate-900">Before you begin</h2>
+        <section
+          aria-labelledby="begin-title"
+          className="mt-12 border-t border-slate-200 pt-10"
+        >
+          <h2 id="begin-title" className="text-lg font-semibold text-slate-900">
+            Before you begin
+          </h2>
           <div className="mt-4 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
             {[
-              { icon: Laptop, title: "Device", text: "Laptop or desktop with a current Chrome, Edge, Firefox or Safari." },
-              { icon: Wifi, title: "Stay on the page", text: "The test window is monitored. Switching tabs can submit your test automatically." },
-              { icon: Clock, title: "Timing", text: "The timer starts when you begin and does not pause." },
-              { icon: ShieldCheck, title: "Evaluation", text: "Answer keys and rubrics; final decisions are made by HR." },
+              {
+                icon: Laptop,
+                title: "Device",
+                text: "Laptop or desktop with a current Chrome, Edge, Firefox or Safari.",
+              },
+              {
+                icon: Wifi,
+                title: "Stay on the page",
+                text: "The test window is monitored. Switching tabs can submit your test automatically.",
+              },
+              {
+                icon: Clock,
+                title: "Timing",
+                text: "The timer starts when you begin and does not pause.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Evaluation",
+                text: "Answer keys and rubrics; final decisions are made by HR.",
+              },
             ].map((f) => (
               <div key={f.title} className="bg-white p-5">
                 <f.icon className="h-5 w-5 text-brand-600" aria-hidden />
-                <p className="mt-3 text-sm font-semibold text-slate-900">{f.title}</p>
+                <p className="mt-3 text-sm font-semibold text-slate-900">
+                  {f.title}
+                </p>
                 <p className="mt-1 text-sm text-slate-500">{f.text}</p>
               </div>
             ))}
           </div>
           <p className="mt-4 flex items-center gap-2 text-sm text-slate-500">
             <FileText className="h-4 w-4" aria-hidden /> Read the{" "}
-            <Link href="/privacy" className="font-medium text-slate-700 underline">privacy notice</Link> before registering.
+            <Link
+              href="/privacy"
+              className="font-medium text-slate-700 underline"
+            >
+              privacy notice
+            </Link>{" "}
+            before registering.
           </p>
         </section>
       </main>
@@ -204,9 +350,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 text-sm sm:px-6 md:flex-row md:items-center md:justify-between">
           <SupportContact tone="dark" />
           <div className="flex flex-wrap gap-5 text-xs">
-            <span>© {now.getFullYear()} {settings.companyName}</span>
-            <Link href="/privacy" className="hover:text-brand-300">Privacy</Link>
-            <Link href="/help" className="hover:text-brand-300">Help</Link>
+            <span>
+              © {now.getFullYear()} {settings.companyName}
+            </span>
+            <Link href="/privacy" className="hover:text-brand-300">
+              Privacy
+            </Link>
+            <Link href="/help" className="hover:text-brand-300">
+              Help
+            </Link>
           </div>
         </div>
       </footer>
