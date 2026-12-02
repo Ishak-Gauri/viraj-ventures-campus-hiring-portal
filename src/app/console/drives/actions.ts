@@ -1,0 +1,189 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { driveInputSchema, fieldErrors } from "@/lib/validators";
+import { parseList } from "@/lib/utils";
+import type { ActionState } from "@/lib/action-state";
+
+function parseCustomFields(raw: FormDataEntryValue | null) {
+  // One per line: "key: Label" — append * for required. e.g. "cgpa: CGPA*"
+  return String(raw ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const [k, ...rest] = l.split(":");
+      let label = rest.join(":").trim() || k.trim();
+      const required = label.endsWith("*");
+      if (required) label = label.slice(0, -1).trim();
+      return { key: k.trim(), label, required };
+    });
+}
+
+export async function saveDrive(id: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireStaff("drives.manage");
+  const parsed = driveInputSchema.safeParse({
+    name: fd.get("name"),
+    code: fd.get("code"),
+    description: fd.get("description") ?? "",
+    status: fd.get("status"),
+    assessmentId: fd.get("assessmentId") || null,
+    colleges: parseList(fd.get("colleges")),
+    eligibleCourses: parseList(fd.get("eligibleCourses")),
+    graduationYears: parseList(fd.get("graduationYears")),
+    startsAt: fd.get("startsAt") || null,
+    endsAt: fd.get("endsAt") || null,
+    customFields: parseCustomFields(fd.get("customFields")),
+  });
+  if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
+  const d = parsed.data;
+  if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) return { error: "End time must be after start time.", fields: { endsAt: "Must be after start" } };
+
+  if (d.status === "OPEN") {
+    const liveRoles = id
+      ? await prisma.driveRole.count({ where: { driveId: id, assessment: { status: { in: ["PUBLISHED", "ACTIVE"] } } } })
+      : 0;
+    if (!liveRoles) {
+      if (!d.assessmentId)
+        return { error: "Attach a published assessment (or add job roles) before opening the drive.", fields: { assessmentId: "Required to open" } };
+      const a = await prisma.assessment.findUnique({ where: { id: d.assessmentId }, select: { status: true } });
+      if (!a || !["PUBLISHED", "ACTIVE"].includes(a.status))
+        return { error: "The attached assessment must be published before the drive can be opened.", fields: { assessmentId: "Not published" } };
+    }
+  }
+
+  const data = {
+    ...d,
+    description: d.description || null,
+    customFields: d.customFields as unknown as Prisma.InputJsonValue,
+  };
+
+  try {
+    if (id) {
+      const existing = await prisma.drive.findUniqueOrThrow({ where: { id }, select: { assessmentId: true, _count: { select: { candidates: true } } } });
+      if (existing._count.candidates > 0 && existing.assessmentId !== d.assessmentId)
+        return { error: "Candidates have already registered — the assessment can no longer be changed for this drive.", fields: { assessmentId: "Locked" } };
+      await prisma.drive.update({ where: { id }, data });
+      await audit({ type: "STAFF", id: user.id }, "drive.updated", { type: "Drive", id }, { status: d.status });
+    } else {
+      const created = await prisma.drive.create({ data: { ...data, createdById: user.id } });
+      id = created.id;
+      await audit({ type: "STAFF", id: user.id }, "drive.created", { type: "Drive", id });
+    }
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")
+      return { error: "That URL code is already used by another drive.", fields: { code: "Already in use" } };
+    throw err;
+  }
+  revalidatePath("/console/drives");
+  redirect("/console/drives");
+}
+
+export async function duplicateDrive(id: string) {
+  const user = await requireStaff("drives.manage");
+  const d = await prisma.drive.findUniqueOrThrow({ where: { id } });
+  const copy = await prisma.drive.create({
+    data: {
+      name: `${d.name} (copy)`,
+      code: `${d.code}-copy-${Date.now().toString(36).slice(-4)}`,
+      description: d.description,
+      colleges: d.colleges,
+      eligibleCourses: d.eligibleCourses,
+      graduationYears: d.graduationYears,
+      customFields: (d.customFields ?? undefined) as Prisma.InputJsonValue | undefined,
+      assessmentId: d.assessmentId,
+      status: "DRAFT",
+      createdById: user.id,
+    },
+  });
+  await audit({ type: "STAFF", id: user.id }, "drive.duplicated", { type: "Drive", id: copy.id }, { from: id });
+  redirect(`/console/drives/${copy.id}`);
+}
+
+// ─── Job roles (role-wise tests inside one drive) ─────────────────────
+
+export async function addRole(driveId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireStaff("drives.manage");
+  const title = String(fd.get("title") ?? "").trim();
+  const description = String(fd.get("description") ?? "").trim();
+  const assessmentId = String(fd.get("assessmentId") ?? "");
+  if (title.length < 2) return { error: "Enter a role name, e.g. Software Engineer." };
+  const a = await prisma.assessment.findUnique({ where: { id: assessmentId }, select: { status: true } });
+  if (!a) return { error: "Choose the assessment for this role." };
+  try {
+    const order = await prisma.driveRole.count({ where: { driveId } });
+    const role = await prisma.driveRole.create({ data: { driveId, title: title.slice(0, 120), description: description.slice(0, 300) || null, assessmentId, order } });
+    await audit({ type: "STAFF", id: user.id }, "drive.role_added", { type: "Drive", id: driveId }, { roleId: role.id, title });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { error: "This role already exists in the drive." };
+    throw err;
+  }
+  revalidatePath(`/console/drives/${driveId}`);
+  return {
+    ok: true,
+    message: ["PUBLISHED", "ACTIVE"].includes(a.status) ? "Role added." : "Role added. Publish its assessment so candidates can choose it.",
+  };
+}
+
+export async function deleteRole(driveId: string, roleId: string) {
+  const user = await requireStaff("drives.manage");
+  const used = await prisma.candidate.count({ where: { roleId } });
+  if (used > 0) throw new Error("Candidates have registered for this role; it cannot be removed.");
+  await prisma.driveRole.delete({ where: { id: roleId, driveId } });
+  await audit({ type: "STAFF", id: user.id }, "drive.role_removed", { type: "Drive", id: driveId }, { roleId });
+  revalidatePath(`/console/drives/${driveId}`);
+}
+
+// ─── Quick status / delete from the list ───────────────────────────────
+
+export async function setDriveStatus(id: string, status: "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED") {
+  const user = await requireStaff("drives.manage");
+  if (status === "OPEN") {
+    const d = await prisma.drive.findUniqueOrThrow({
+      where: { id },
+      select: { assessment: { select: { status: true } }, roles: { select: { assessment: { select: { status: true } } } } },
+    });
+    const live = (s?: { status: string } | null) => !!s && ["PUBLISHED", "ACTIVE"].includes(s.status);
+    if (!(d.roles.some((r) => live(r.assessment)) || live(d.assessment)))
+      throw new Error("Attach a published assessment (or a job role with one) before opening the drive.");
+  }
+  await prisma.drive.update({ where: { id }, data: { status } });
+  await audit({ type: "STAFF", id: user.id }, "drive.status", { type: "Drive", id }, { status });
+  revalidatePath("/console/drives");
+  revalidatePath("/console/links");
+}
+
+export async function deleteDrive(id: string) {
+  const user = await requireStaff("drives.manage");
+  const d = await prisma.drive.findUniqueOrThrow({ where: { id }, select: { name: true, _count: { select: { candidates: true } } } });
+  if (d._count.candidates) throw new Error("Candidates have registered for this drive. Archive it instead.");
+  await prisma.drive.delete({ where: { id } }); // drive roles cascade
+  await audit({ type: "STAFF", id: user.id }, "drive.deleted", { type: "Drive", id }, { name: d.name });
+  revalidatePath("/console/drives");
+}
+
+// ─── Add roles straight from the role banks (auto-builds a test if none is published) ───
+
+export async function addRolesFromBanks(driveId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireStaff("drives.manage");
+  const ids = fd.getAll("jobRoleIds").map(String).filter(Boolean);
+  if (!ids.length) return { error: "Tick at least one role." };
+  const { addJobRolesToDrive } = await import("@/lib/role-setup");
+  const r = await addJobRolesToDrive(driveId, ids, user.id);
+  revalidatePath(`/console/drives/${driveId}`);
+  revalidatePath("/console/drives");
+  revalidatePath("/console/assessments");
+  revalidatePath("/");
+  const parts = [
+    r.added.length ? `Added: ${r.added.join(", ")}.` : "",
+    r.builtTests.length ? `Built & published: ${r.builtTests.join(", ")}.` : "",
+    r.skipped.length ? `Already in drive: ${r.skipped.join(", ")}.` : "",
+  ].filter(Boolean);
+  if (r.errors.length) return { error: [...parts, ...r.errors].join(" ") };
+  return { ok: true, message: parts.join(" ") || "Nothing to add." };
+}

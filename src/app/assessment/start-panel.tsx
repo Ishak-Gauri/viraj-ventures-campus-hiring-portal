@@ -1,0 +1,49 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox, FormAlert } from "@/components/ui/form";
+
+export function StartPanel() {
+  const router = useRouter();
+  const [ack, setAck] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/attempt/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acknowledged: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return router.replace(data.redirect ?? "/assessment/take");
+      if (data.code === "ALREADY_SUBMITTED") return router.replace("/assessment/submitted");
+      setError(data.error ?? "Could not start the assessment.");
+    } catch {
+      setError("Network error. Check your connection and try again.");
+    }
+    setBusy(false);
+  }
+
+  return (
+    <Card className="mt-6 p-6">
+      {error && <div className="mb-4"><FormAlert>{error}</FormAlert></div>}
+      <Checkbox
+        checked={ack}
+        onChange={(e) => setAck(e.target.checked)}
+        label="I have read and understood the instructions. I will attempt the assessment on my own without external help."
+      />
+      <Button size="lg" className="mt-5 w-full sm:w-auto" disabled={!ack || busy} onClick={start}>
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+        Start assessment
+      </Button>
+    </Card>
+  );
+}

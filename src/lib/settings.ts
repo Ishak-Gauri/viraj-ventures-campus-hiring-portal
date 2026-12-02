@@ -1,0 +1,89 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "./db";
+
+export type TabSwitchPolicy = "OFF" | "WARN" | "SUBMIT";
+
+export interface AppSettings {
+  companyName: string;
+  supportName: string;
+  supportEmail: string;
+  supportPhone: string;
+  tabSwitchPolicy: TabSwitchPolicy; // OFF = ignore, WARN = allow N warnings then submit, SUBMIT = submit at first switch
+  tabSwitchWarnings: number;
+
+  // ── AI (ChatGPT) controls ──
+  aiGenerationEnabled: boolean;
+  aiEvaluationEnabled: boolean;
+  aiGenerationModel: string; // "" = use OPENAI_MODEL_GENERATION from .env
+  aiEvaluationModel: string; // "" = use OPENAI_MODEL_EVALUATION from .env
+  aiGenTemperature: number; // 0–2  (higher = more varied questions)
+  aiEvalTemperature: number; // 0–1  (0 = most consistent marking)
+  aiMaxOutputTokens: number; // per AI call
+  aiMaxPerDifficulty: number; // questions per difficulty per request
+  aiMaxPerRequest: number; // total questions per request
+  aiDailyQuestionLimit: number; // AI questions per day (0 = unlimited)
+  aiMaxUploadMB: number; // PDF/Word upload size
+  aiMaxSourceChars: number; // document text sent to the AI
+  aiReviewConfidence: number; // 0–1: below this the AI mark goes to the review queue
+  aiReviewSamplePercent: number; // % of AI marks randomly sent for human QA
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  companyName: process.env.COMPANY_NAME || "Viraaj Ventures",
+  supportName: process.env.SUPPORT_NAME || "Recruitment Team",
+  supportEmail: process.env.SUPPORT_EMAIL || "",
+  supportPhone: process.env.SUPPORT_PHONE || "",
+  tabSwitchPolicy: "SUBMIT",
+  tabSwitchWarnings: 2,
+
+  aiGenerationEnabled: true,
+  aiEvaluationEnabled: true,
+  aiGenerationModel: "",
+  aiEvaluationModel: "",
+  aiGenTemperature: 0.7,
+  aiEvalTemperature: 0,
+  aiMaxOutputTokens: 8000,
+  aiMaxPerDifficulty: 25,
+  aiMaxPerRequest: 50,
+  aiDailyQuestionLimit: 500,
+  aiMaxUploadMB: 15,
+  aiMaxSourceChars: 60000,
+  aiReviewConfidence: Number(process.env.AI_REVIEW_CONFIDENCE_THRESHOLD ?? 0.7),
+  aiReviewSamplePercent: Number(process.env.AI_REVIEW_SAMPLE_PERCENT ?? 5),
+};
+
+/** Model actually used (Settings override, else .env default). */
+export function genModel(s: AppSettings) {
+  return s.aiGenerationModel.trim() || process.env.OPENAI_MODEL_GENERATION || "gpt-4.1-mini";
+}
+export function evalModel(s: AppSettings) {
+  return s.aiEvaluationModel.trim() || process.env.OPENAI_MODEL_EVALUATION || "gpt-4.1-mini";
+}
+
+const KEY = "app";
+const TTL = 30_000;
+let cache: { at: number; value: AppSettings } | null = null;
+
+/** Settings from DB merged over defaults. Cached 30s per process (cheap under exam load). */
+export async function getSettings(): Promise<AppSettings> {
+  if (cache && Date.now() - cache.at < TTL) return cache.value;
+  let stored: Partial<AppSettings> = {};
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: KEY } });
+    stored = (row?.value as Partial<AppSettings> | null) ?? {};
+  } catch {
+    /* table may not exist yet before migration */
+  }
+  const value = { ...DEFAULT_SETTINGS, ...stored };
+  cache = { at: Date.now(), value };
+  return value;
+}
+
+export async function saveSettings(value: AppSettings, userId: string) {
+  await prisma.setting.upsert({
+    where: { key: KEY },
+    update: { value: value as unknown as Prisma.InputJsonValue, updatedBy: userId },
+    create: { key: KEY, value: value as unknown as Prisma.InputJsonValue, updatedBy: userId },
+  });
+  cache = { at: Date.now(), value };
+}

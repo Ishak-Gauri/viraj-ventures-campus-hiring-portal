@@ -1,0 +1,129 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { prisma } from "@/lib/db";
+import { requireStaff } from "@/lib/auth";
+import { Card, EmptyState, PageHeader } from "@/components/ui/card";
+import { LinkButton } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/badge";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { CopyLink } from "@/components/copy-link";
+import { formatDateTime } from "@/lib/utils";
+import { ActionMenu } from "@/components/action-menu";
+import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Archive, Copy, ExternalLink, FileSearch, Lock, PenLine, Play, Trash2 } from "lucide-react";
+import { deleteDrive, duplicateDrive, setDriveStatus } from "./actions";
+import { Pagination, pageOf } from "@/components/pagination";
+import { SearchBar } from "@/components/search-bar";
+
+export const metadata = { title: "Recruitment drives" };
+
+const PAGE_SIZE = 20;
+
+export default async function DrivesPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
+  await requireStaff("drives.manage");
+  const sp = await searchParams;
+  const page = pageOf(sp.page);
+  const q = (sp.q ?? "").trim();
+  const where = q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { code: { contains: q, mode: "insensitive" as const } }] } : {};
+  const total = await prisma.drive.count({ where });
+  const drives = await prisma.drive.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+    include: { assessment: { select: { title: true, version: true, status: true } }, _count: { select: { candidates: true } } },
+  });
+
+  return (
+    <>
+      <PageHeader
+        title="Recruitment drives"
+        description="Each drive has its own candidate link. Share it with the college placement cell."
+        actions={
+          <LinkButton href="/console/drives/new">
+            <Plus className="h-4 w-4" /> New drive
+          </LinkButton>
+        }
+      />
+      <div className="mb-4"><SearchBar placeholder="Search drive name or code" value={q} /></div>
+      <Card>
+        {drives.length === 0 ? (
+          <EmptyState title="No drives yet" description="Create your first recruitment drive." action={<LinkButton href="/console/drives/new">New drive</LinkButton>} />
+        ) : (
+          <Table className="min-w-[1000px]">
+            <THead>
+              <tr>
+                <TH>Drive</TH>
+                <TH>Status</TH>
+                <TH>Candidate link</TH>
+                <TH>Assessment</TH>
+                <TH>Window</TH>
+                <TH className="text-right">Candidates</TH>
+                <TH className="text-right">Actions</TH>
+              </tr>
+            </THead>
+            <TBody>
+              {drives.map((d) => {
+                const live = d.status === "OPEN" && d.assessment && ["PUBLISHED", "ACTIVE"].includes(d.assessment.status);
+                return (
+                  <TR key={d.id}>
+                    <TD>
+                      <Link href={`/console/drives/${d.id}`} className="font-medium text-slate-900 hover:text-brand-700">
+                        {d.name}
+                      </Link>
+                      <p className="font-mono text-xs text-slate-500">/drive/{d.code}</p>
+                    </TD>
+                    <TD>
+                      <StatusBadge status={d.status} />
+                    </TD>
+                    <TD>
+                      <CopyLink path={`/drive/${d.code}`} compact />
+                      {!live && <p className="mt-1 text-[11px] text-amber-700">Not accepting candidates yet</p>}
+                    </TD>
+                    <TD className="text-sm">{d.assessment ? `${d.assessment.title} (v${d.assessment.version})` : <span className="text-slate-400">Not set</span>}</TD>
+                    <TD className="text-xs">
+                      {formatDateTime(d.startsAt)} → {formatDateTime(d.endsAt)}
+                    </TD>
+                    <TD className="text-right tabular-nums">
+                      <Link href={`/console/candidates?drive=${d.id}`} className="hover:text-brand-700">
+                        {d._count.candidates}
+                      </Link>
+                    </TD>
+                    <TD className="text-right">
+                      <ActionMenu>
+                        <Link href={`/console/drives/${d.id}`} className={menuItem}><PenLine className="h-4 w-4" /> Open / edit</Link>
+                        <a href={`/drive/${d.code}`} target="_blank" rel="noreferrer" className={menuItem}><ExternalLink className="h-4 w-4" /> Open public page</a>
+                        <Link href={`/console/reports/${d.id}`} className={menuItem}><FileSearch className="h-4 w-4" /> Drive report</Link>
+                        <MenuDivider />
+                        {d.status !== "OPEN" && d.status !== "ARCHIVED" && (
+                          <form action={setDriveStatus.bind(null, d.id, "OPEN")}><button className={menuItem}><Play className="h-4 w-4" /> Open for registration</button></form>
+                        )}
+                        {d.status === "OPEN" && (
+                          <form action={setDriveStatus.bind(null, d.id, "CLOSED")}><button className={menuItem}><Lock className="h-4 w-4" /> Close registration</button></form>
+                        )}
+                        {d.status !== "ARCHIVED" ? (
+                          <form action={setDriveStatus.bind(null, d.id, "ARCHIVED")}><button className={menuItem}><Archive className="h-4 w-4" /> Archive</button></form>
+                        ) : (
+                          <form action={setDriveStatus.bind(null, d.id, "CLOSED")}><button className={menuItem}><Archive className="h-4 w-4" /> Restore (closed)</button></form>
+                        )}
+                        <form action={duplicateDrive.bind(null, d.id)}><button className={menuItem}><Copy className="h-4 w-4" /> Duplicate</button></form>
+                        <MenuDivider />
+                        <form action={deleteDrive.bind(null, d.id)}>
+                          <ConfirmButton message={`Delete drive "${d.name}"?`} className={menuDanger} disabled={d._count.candidates > 0}>
+                            <Trash2 className="h-4 w-4" /> {d._count.candidates ? "Delete (has candidates — archive)" : "Delete"}
+                          </ConfirmButton>
+                        </form>
+                      </ActionMenu>
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        )}
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />
+      </Card>
+    </>
+  );
+}

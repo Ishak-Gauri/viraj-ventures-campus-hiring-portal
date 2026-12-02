@@ -1,0 +1,24 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env.production
+*.log
+coverage
+next-env.d.ts
+*.tsbuildinfo
+
+# local helper files
+*.ps1
+*.zip
+.vscode/
+.env.*
+!.env.example
+
+# local helper files
+*.ps1
+*.zip
+.vscode/
+.env.*
+!.env.example

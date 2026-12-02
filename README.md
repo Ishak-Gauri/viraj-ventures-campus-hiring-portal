@@ -1,0 +1,164 @@
+# AI-Enabled Campus Recruitment & Assessment
+
+Next.js 15 (App Router, TypeScript) · PostgreSQL + Prisma · OpenAI (ChatGPT) API · Tailwind CSS v4
+
+Built from the SRD v1.0 (2 Dec 2026). It covers the full MVP, plus AI question generation, bulk question approval, exports and drive analytics.
+
+---
+
+## 1. Run it in VS Code
+
+### Prerequisites
+- **Node.js 20.11+** (22 LTS recommended)
+- **PostgreSQL 14+** running locally (or any reachable Postgres)
+- An **OpenAI API key** (optional for local work; without it, written answers go to the human review queue)
+
+### Steps
+```bash
+# 1. open the folder in VS Code, then in the terminal:
+npm install
+
+# 2. create your env file
+cp .env.example .env
+#    → set AUTH_SECRET / CANDIDATE_SECRET (openssl rand -base64 48)
+#    → set DATABASE_URL / DIRECT_URL to your local Postgres
+#    → set OPENAI_API_KEY and SUPPORT_EMAIL / SUPPORT_PHONE (shown to candidates)
+
+# 3. create the database schema + seed an admin and a demo drive
+createdb recruit                # or create it in pgAdmin
+npm run db:migrate -- --name init
+npm run db:seed
+
+# 4. run web + worker together
+npm run dev:all
+```
+
+You can also use **Terminal → Run Task… → "Run app + worker"**, or debug with **Run and Debug → "App + Worker (debug)"**. Both are set up in `.vscode/`.
+
+| URL | What |
+|---|---|
+| http://localhost:3000 | Candidate portal (open drives) |
+| http://localhost:3000/drive/demo-drive | Demo drive: register and take the test |
+| http://localhost:3000/login | Staff console (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) |
+
+> **The worker must be running.** It scores submissions, runs AI evaluation and auto-submits attempts whose timer ran out.
+
+Useful tasks: `npm run typecheck`, `npm test` (scoring and randomization unit tests), `npx prisma studio`.
+
+---
+
+## 2. Architecture
+
+```
+Browser ──► Nginx ──► Next.js (PM2 cluster, N processes, stateless)
+                          │  Prisma (connection_limit per process)
+                          ▼
+                      PgBouncer (transaction pooling)  ──►  PostgreSQL
+                          ▲
+Worker processes ─────────┘  (Postgres job queue: FOR UPDATE SKIP LOCKED)
+   ├─ attempt.score      deterministic objective scoring
+   ├─ answer.evaluate    OpenAI rubric evaluation (concurrency-limited, retries)
+   ├─ attempt.aggregate  totals, sections, recommendation
+   └─ timer sweep        server-side auto-submit at expiry
+```
+
+There is no Redis. The job queue lives in Postgres, so there is one less service to run and keep backed up.
+
+### Key folders
+```
+prisma/schema.prisma           data model (SRD §10)
+src/lib/attempt-service.ts     start / autosave / submit (the hot path)
+src/lib/scoring.ts             pure, unit-tested scoring + qualification rules
+src/lib/randomize.ts           seeded, reproducible question-set builder
+src/lib/ai/                    OpenAI client, question generation, answer evaluation
+src/lib/evaluation-service.ts  scoring pipeline used by the worker
+src/worker/index.ts            background worker
+src/app/drive, src/app/assessment   candidate portal + exam UI
+src/app/console/…              staff console (admin, HR, evaluator)
+src/app/api/…                  candidate APIs, AI generation, CSV export, health
+```
+
+---
+
+## 3. How it handles 20,000 concurrent candidates
+
+| Concern | Design |
+|---|---|
+| **DB connections** | Prisma pool per process (`connection_limit`) → **PgBouncer transaction pooling** → ~60 real Postgres connections, whatever the number of app processes. |
+| **Autosave** | Batched, debounced on the client (objective 0.3 s, text 2.5 s, plus on navigation). Each item is **one conditional `UPDATE` by primary key**. It checks session, state, timer and sequence number in SQL, with no extra reads. |
+| **Exam navigation** | All questions load once. Next/Previous/palette work client-side with no server round-trips. |
+| **"Start" spike** | Question pools are cached in memory per process for 60 s (`loadBlueprint`). Start is one row-locked transaction plus a `createMany`. |
+| **Timer** | Server-authoritative `expiresAt`. The client corrects for clock offset. The worker auto-submits expired attempts even if the browser is gone. |
+| **AI latency/cost** | Fully asynchronous after submit. `OPENAI_CONCURRENCY` caps calls per worker. Retries use exponential backoff, and after the last retry the answer goes to the human review queue. |
+| **Duplicate submissions** | `UPDATE … WHERE state='IN_PROGRESS' RETURNING` runs once, and scoring jobs are de-duplicated. |
+| **Network drops** | Unsent answers are kept in `localStorage`, retried with backoff, flushed via `sendBeacon` on page close, and restored after a refresh. |
+| **Horizontal scale** | The web tier is stateless (JWT cookies), so you add PM2 instances or servers behind Nginx. You can run any number of workers. |
+
+### Rough sizing for 20k concurrent (validate with the load test)
+- **Load**: about 1,000–1,500 autosave requests/s at peak, plus about 300 starts/s if everyone logs in within ~1 minute.
+- **App**: 2 × 8 vCPU servers (or 1 × 16 vCPU) running PM2 `instances: "max"`.
+- **Postgres**: dedicated 8 vCPU / 32 GB RAM / NVMe. Set `shared_buffers≈8GB`, `effective_cache_size≈24GB`, `max_connections=200`.
+- **PgBouncer**: `default_pool_size` ≈ 2–4 × Postgres cores (60 is a good start) and `max_client_conn` ≥ total app processes × `connection_limit`.
+- **OS/Nginx**: raise file limits and `worker_connections` (see `deploy/nginx.vps.conf`).
+
+### Load test
+```bash
+# against STAGING
+k6 run -e BASE=https://staging.example.com -e DRIVE=demo-drive -e PEAK=20000 loadtest/k6-assessment.js
+```
+The thresholds enforce SRD §9.1 (save p95 < 2 s, under 1% errors). Run k6 from several machines for 20k VUs.
+
+---
+
+## 4. Production deploy on your VPS (PM2 + Nginx + Certbot)
+
+```bash
+sudo apt install postgresql pgbouncer
+# configure /etc/pgbouncer/pgbouncer.ini from deploy/pgbouncer.ini, add the user to userlist.txt
+cp .env.example .env   # use the PgBouncer DATABASE_URL (port 6432, pgbouncer=true)
+npm ci
+npm run build
+npx prisma migrate deploy
+npm run db:seed        # first time only
+pm2 start ecosystem.config.cjs && pm2 save
+# Nginx: deploy/nginx.vps.conf → sites-available, then certbot --nginx -d your.domain
+```
+
+---
+
+## 5. Roles
+
+| Role | Can |
+|---|---|
+| System Admin | Everything, including users and the audit log |
+| Assessment Admin | Drives, assessments, question bank, AI generator, preview/publish |
+| HR / Recruiter | Dashboard, candidates, reports, review scores, final decisions, CSV export |
+| Evaluator | Review queue only. Answers are **anonymized** (no candidate identity). |
+
+---
+
+## 6. SRD coverage
+
+| SRD | Where |
+|---|---|
+| §5.1 Candidate portal: registration, eligibility, duplicates, instructions, timer, question types, palette, review, autosave/recovery, submit | `src/app/drive`, `src/app/assessment`, `src/app/api/candidate`, `src/app/api/attempt` |
+| §5.2 Drives & assessments: states, validation, versioning | `console/drives`, `console/assessments` (publish checklist, copy-on-write versions) |
+| §5.3 Question bank: metadata, keys, rubrics, versions, safe archive | `console/questions` |
+| §5.4 AI question generation: drafts only, duplicate/bias flags, model metadata | `console/generate`, `lib/ai/generate-questions.ts` |
+| §5.5 Randomization & blueprint: difficulty mix, option shuffle, persisted sets, preview variants | `lib/randomize.ts`, `assessments/[id]/preview` |
+| §5.6–5.9 Objective/AI scoring, human override, qualification | `lib/scoring.ts`, `lib/ai/evaluate-answer.ts`, `console/review` |
+| §5.10, §7 HR portal, candidate & drive reports, CSV export | `console/candidates`, `console/reports`, `api/export/candidates` |
+| §6 AI governance: rubric-bound, no identifiers sent, prompt-injection guard, confidence threshold, QA sampling, model/prompt versions stored, manual fallback | `lib/ai/evaluate-answer.ts`, `lib/evaluation-service.ts` |
+| §9.3 Security: HTTPS headers, RBAC, bcrypt, CSRF-safe server actions, no keys sent to candidates, audit | `next.config.ts`, `lib/permissions.ts`, `lib/audit.ts` |
+
+**Deferred to Phase 2, as the SRD marks them:** OTP/email verification, MFA, rate limiting (the Nginx snippet is included and commented out), bulk CSV import, proctoring and SSO.
+
+### Decisions I made where the SRD leaves them open (§14), all easy to change
+- **Login:** register, or resume with roll number + email. Resuming on a new device locks the old session.
+- **Attempts:** one attempt per candidate per drive.
+- **Timer:** starts on "Start" and is capped at the drive's closing time.
+- **Grace period:** autosaves arriving up to `SUBMIT_GRACE_SECONDS` (default 10 s) after expiry are still accepted.
+- **Multiple choice:** all-or-nothing scoring. **Negative marking** applies to wrong objective answers only. Scores round to 2 decimals, and subjective scores use 0.25 steps.
+- **Qualification:** Qualified at or above the pass %, *and* every section cut-off met. Conditionally Selected falls between the conditional % and the pass %. Rejected is only ever set by HR.
+
+The privacy notice at `/privacy` is draft text and needs Legal/HR approval before go-live.

@@ -1,0 +1,168 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Field, FormAlert, Input, Select } from "@/components/ui/form";
+import { SubmitButton } from "@/components/ui/submit-button";
+import type { AppSettings } from "@/lib/settings";
+import { saveSettingsAction } from "./actions";
+
+type Info = { keySet: boolean; usedToday: number; genModel: string; evalModel: string; envGen: string; envEval: string };
+
+const MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4o", "o4-mini", "gpt-5-mini", "gpt-5"];
+
+export function SettingsForm({ values, info }: { values: AppSettings; info: Info }) {
+  const [state, action] = useActionState(saveSettingsAction, {});
+  const [policy, setPolicy] = useState(values.tabSwitchPolicy);
+  const [genTemp, setGenTemp] = useState(values.aiGenTemperature);
+  const [evalTemp, setEvalTemp] = useState(values.aiEvalTemperature);
+  const reasoning = (m: string) => /^(o\d|gpt-5)/i.test(m);
+  return (
+    <form action={action} className="space-y-6">
+      {state.error && <FormAlert>{state.error}</FormAlert>}
+      {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
+
+      <Card>
+        <CardHeader title="Organisation & contact" description="Shown to candidates on the home page, footer, help page and after submission." />
+        <CardBody className="grid gap-5 md:grid-cols-2">
+          <Field label="Company name" htmlFor="companyName" required>
+            <Input id="companyName" name="companyName" defaultValue={values.companyName} required />
+          </Field>
+          <Field label="Contact person / team" htmlFor="supportName">
+            <Input id="supportName" name="supportName" defaultValue={values.supportName} placeholder="Recruitment Team" />
+          </Field>
+          <Field label="Contact email" htmlFor="supportEmail">
+            <Input id="supportEmail" name="supportEmail" type="email" defaultValue={values.supportEmail} placeholder="hr@company.com" />
+          </Field>
+          <Field label="Contact phone" htmlFor="supportPhone">
+            <Input id="supportPhone" name="supportPhone" defaultValue={values.supportPhone} placeholder="+91 98765 43210" />
+          </Field>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Test security" description="What happens when a candidate switches tab, minimises the browser or leaves the test window." />
+        <CardBody className="grid gap-5 md:grid-cols-2">
+          <Field label="Tab-switch rule" htmlFor="tabSwitchPolicy">
+            <Select id="tabSwitchPolicy" name="tabSwitchPolicy" value={policy} onChange={(e) => setPolicy(e.target.value as AppSettings["tabSwitchPolicy"])}>
+              <option value="SUBMIT">Submit test & log out immediately</option>
+              <option value="WARN">Warn first, then submit & log out</option>
+              <option value="OFF">Off (do not monitor)</option>
+            </Select>
+          </Field>
+          <Field label="Warnings allowed" htmlFor="tabSwitchWarnings" hint={policy === "WARN" ? "Test is submitted on the next switch after these warnings" : "Only used with “Warn first”"}>
+            <Input id="tabSwitchWarnings" name="tabSwitchWarnings" type="number" min={0} max={10} defaultValue={values.tabSwitchWarnings} disabled={policy !== "WARN"} />
+            {policy !== "WARN" && <input type="hidden" name="tabSwitchWarnings" value={values.tabSwitchWarnings} />}
+          </Field>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="AI (ChatGPT) — models, temperature & limits"
+          description="Controls question generation and the AI marking of subjective answers. Changes apply within 30 seconds; the worker picks them up automatically."
+        />
+        <CardBody className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">API key</p>
+              <p className={info.keySet ? "mt-1 font-semibold text-emerald-700" : "mt-1 font-semibold text-red-600"}>{info.keySet ? "Configured in .env" : "Missing — set OPENAI_API_KEY"}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">AI questions today</p>
+              <p className="mt-1 font-semibold tabular-nums text-slate-900">
+                {info.usedToday} / {values.aiDailyQuestionLimit > 0 ? values.aiDailyQuestionLimit : "∞"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Models in use</p>
+              <p className="mt-1 break-words text-sm text-slate-900">Gen: <b>{info.genModel}</b> · Eval: <b>{info.evalModel}</b></p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4">
+              <input type="checkbox" name="aiGenerationEnabled" defaultChecked={values.aiGenerationEnabled} className="mt-0.5 h-4 w-4 accent-brand-600" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">AI question generation</span>
+                <span className="block text-xs text-slate-500">AI generator, PDF/Word → questions and “AI fill” in sections.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4">
+              <input type="checkbox" name="aiEvaluationEnabled" defaultChecked={values.aiEvaluationEnabled} className="mt-0.5 h-4 w-4 accent-brand-600" />
+              <span>
+                <span className="block text-sm font-semibold text-slate-900">AI marking of subjective answers</span>
+                <span className="block text-xs text-slate-500">When off, subjective answers go straight to the manual review queue.</span>
+              </span>
+            </label>
+          </div>
+
+          <datalist id="ai-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+          <div className="grid gap-5 md:grid-cols-2">
+            <Field label="Generation model" htmlFor="aiGenerationModel" hint={`Leave blank to use .env (${info.envGen})`}>
+              <Input id="aiGenerationModel" name="aiGenerationModel" list="ai-models" defaultValue={values.aiGenerationModel} placeholder={info.envGen} />
+            </Field>
+            <Field label="Evaluation model" htmlFor="aiEvaluationModel" hint={`Leave blank to use .env (${info.envEval})`}>
+              <Input id="aiEvaluationModel" name="aiEvaluationModel" list="ai-models" defaultValue={values.aiEvaluationModel} placeholder={info.envEval} />
+            </Field>
+
+            <Field label={`Generation temperature: ${genTemp.toFixed(1)}`} htmlFor="aiGenTemperature" hint="0 = predictable · 0.7 = recommended · 1.2+ = very varied (may reduce accuracy)">
+              <div className="flex items-center gap-3">
+                <input id="aiGenTemperature" type="range" min={0} max={2} step={0.1} value={genTemp} onChange={(e) => setGenTemp(Number(e.target.value))} className="w-full accent-brand-600" />
+                <Input name="aiGenTemperature" type="number" min={0} max={2} step={0.1} value={genTemp} onChange={(e) => setGenTemp(Number(e.target.value))} className="w-20" aria-label="Generation temperature" />
+              </div>
+              {reasoning(info.genModel) && <p className="mt-1 text-xs text-amber-700">{info.genModel} does not support temperature — it will be ignored.</p>}
+            </Field>
+            <Field label={`Evaluation temperature: ${evalTemp.toFixed(1)}`} htmlFor="aiEvalTemperature" hint="Keep at 0 so the same answer always gets the same marks">
+              <div className="flex items-center gap-3">
+                <input id="aiEvalTemperature" type="range" min={0} max={1} step={0.1} value={evalTemp} onChange={(e) => setEvalTemp(Number(e.target.value))} className="w-full accent-brand-600" />
+                <Input name="aiEvalTemperature" type="number" min={0} max={1} step={0.1} value={evalTemp} onChange={(e) => setEvalTemp(Number(e.target.value))} className="w-20" aria-label="Evaluation temperature" />
+              </div>
+              {reasoning(info.evalModel) && <p className="mt-1 text-xs text-amber-700">{info.evalModel} does not support temperature — it will be ignored.</p>}
+            </Field>
+          </div>
+
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Limits</p>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Questions per difficulty" htmlFor="aiMaxPerDifficulty" hint="Max Easy / Medium / Hard in one request (1–100)">
+                <Input id="aiMaxPerDifficulty" name="aiMaxPerDifficulty" type="number" min={1} max={100} defaultValue={values.aiMaxPerDifficulty} />
+              </Field>
+              <Field label="Questions per request" htmlFor="aiMaxPerRequest" hint="Total in one click (1–200)">
+                <Input id="aiMaxPerRequest" name="aiMaxPerRequest" type="number" min={1} max={200} defaultValue={values.aiMaxPerRequest} />
+              </Field>
+              <Field label="Daily AI question limit" htmlFor="aiDailyQuestionLimit" hint="Controls OpenAI cost · 0 = unlimited · resets at midnight IST">
+                <Input id="aiDailyQuestionLimit" name="aiDailyQuestionLimit" type="number" min={0} max={100000} defaultValue={values.aiDailyQuestionLimit} />
+              </Field>
+              <Field label="Max output tokens per AI call" htmlFor="aiMaxOutputTokens" hint="1,000–32,000 · raise if you see “cut off by the token limit”">
+                <Input id="aiMaxOutputTokens" name="aiMaxOutputTokens" type="number" min={1000} max={32000} step={500} defaultValue={values.aiMaxOutputTokens} />
+              </Field>
+              <Field label="Max upload size (MB)" htmlFor="aiMaxUploadMB" hint="PDF / Word files for question generation (1–50)">
+                <Input id="aiMaxUploadMB" name="aiMaxUploadMB" type="number" min={1} max={50} defaultValue={values.aiMaxUploadMB} />
+              </Field>
+              <Field label="Document text sent to AI (characters)" htmlFor="aiMaxSourceChars" hint="Longer documents are trimmed · 60,000 ≈ 15k tokens">
+                <Input id="aiMaxSourceChars" name="aiMaxSourceChars" type="number" min={5000} max={200000} step={1000} defaultValue={values.aiMaxSourceChars} />
+              </Field>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Human review of AI marks</p>
+            <div className="grid gap-5 md:grid-cols-2">
+              <Field label="Send to review below confidence" htmlFor="aiReviewConfidence" hint="0–1 · AI marks with lower confidence go to the Review queue (0.7 recommended)">
+                <Input id="aiReviewConfidence" name="aiReviewConfidence" type="number" min={0} max={1} step={0.05} defaultValue={values.aiReviewConfidence} />
+              </Field>
+              <Field label="Random QA sample (%)" htmlFor="aiReviewSamplePercent" hint="Share of confident AI marks also sent for a human spot-check">
+                <Input id="aiReviewSamplePercent" name="aiReviewSamplePercent" type="number" min={0} max={100} step={1} defaultValue={values.aiReviewSamplePercent} />
+              </Field>
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+
+      <div className="flex justify-end">
+        <SubmitButton pendingText="Saving…">Save settings</SubmitButton>
+      </div>
+    </form>
+  );
+}

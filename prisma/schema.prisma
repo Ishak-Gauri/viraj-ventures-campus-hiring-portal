@@ -1,0 +1,499 @@
+// AI-Enabled Campus Recruitment & Assessment — data model
+// App traffic → PgBouncer (DATABASE_URL, transaction pooling); migrations → Postgres (DIRECT_URL).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────
+
+enum StaffRole {
+  SYSTEM_ADMIN
+  ASSESSMENT_ADMIN
+  HR
+  EVALUATOR
+}
+
+enum DriveStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum AssessmentStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ACTIVE
+  CLOSED
+  ARCHIVED
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SUBJECTIVE
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QuestionSource {
+  MANUAL
+  AI
+  IMPORT
+}
+
+enum QuestionStatus {
+  DRAFT
+  APPROVED
+  REJECTED
+  ARCHIVED
+}
+
+enum AttemptState {
+  REGISTERED
+  IN_PROGRESS
+  SUBMITTED
+  EVALUATING
+  EVALUATED
+}
+
+enum SubmitReason {
+  CANDIDATE
+  TIMER_CLIENT
+  TIMER_SERVER
+  TAB_SWITCH
+}
+
+enum ResponseStatus {
+  NOT_VISITED
+  NOT_ANSWERED
+  ANSWERED
+}
+
+enum EvalStatus {
+  PENDING
+  AUTO_SCORED
+  PENDING_AI
+  AI_SCORED
+  NEEDS_REVIEW
+  REVIEWED
+  AI_FAILED
+}
+
+enum Recommendation {
+  PENDING_HR_REVIEW
+  QUALIFIED
+  NOT_QUALIFIED
+  CONDITIONALLY_SELECTED
+}
+
+enum HrDecision {
+  UNDECIDED
+  SELECTED
+  CONDITIONALLY_SELECTED
+  REJECTED
+  ON_HOLD
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum ActorType {
+  STAFF
+  CANDIDATE
+  SYSTEM
+}
+
+// ─── Staff ──────────────────────────────────────────────────────────
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         StaffRole
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  drivesCreated      Drive[]       @relation("DriveCreator")
+  assessmentsCreated Assessment[]  @relation("AssessmentCreator")
+  questionsCreated   Question[]    @relation("QuestionCreator")
+  reviews            ScoreReview[]
+  notes              AttemptNote[]
+  decisions          Attempt[]     @relation("HrDecider")
+}
+
+// ─── Job roles (role-wise question banks) ───────────────────────────
+
+model JobRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions   Question[]
+  assessments Assessment[]
+}
+
+// ─── Drives & assessments ───────────────────────────────────────────
+
+model Drive {
+  id              String      @id @default(cuid())
+  code            String      @unique // public URL slug, e.g. "iitr-2027"
+  name            String
+  description     String?
+  colleges        String[] // empty = any college
+  eligibleCourses String[] // empty = any course
+  graduationYears Int[] // empty = any year
+  startsAt        DateTime?
+  endsAt          DateTime?
+  status          DriveStatus @default(DRAFT)
+  customFields    Json? // [{ key, label, required }]
+  assessmentId    String?
+  assessment      Assessment? @relation(fields: [assessmentId], references: [id])
+  createdById     String?
+  createdBy       User?       @relation("DriveCreator", fields: [createdById], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  candidates Candidate[]
+  roles      DriveRole[]
+
+  @@index([status])
+}
+
+// A job role inside a drive, each with its own assessment (role-wise question sets).
+model DriveRole {
+  id           String     @id @default(cuid())
+  driveId      String
+  drive        Drive      @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  order        Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  candidates Candidate[]
+
+  @@unique([driveId, title])
+  @@index([driveId])
+}
+
+model Assessment {
+  id                    String           @id @default(cuid())
+  title                 String
+  jobRoleId             String?
+  jobRole               JobRole?         @relation(fields: [jobRoleId], references: [id])
+  description           String?
+  instructions          String?
+  durationMinutes       Int              @default(60)
+  passPercentage        Float            @default(60)
+  conditionalPercentage Float? // between this and pass → Conditionally Selected
+  negativeMarking       Boolean          @default(false)
+  useSectionWeightage   Boolean          @default(false)
+  shuffleQuestions      Boolean          @default(true)
+  shuffleOptions        Boolean          @default(true)
+  status                AssessmentStatus @default(DRAFT)
+  version               Int              @default(1)
+  publishedAt           DateTime?
+  publishedSnapshot     Json? // frozen blueprint at publish time
+  createdById           String?
+  createdBy             User?            @relation("AssessmentCreator", fields: [createdById], references: [id])
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  sections Section[]
+  drives   Drive[]
+  roles    DriveRole[]
+  attempts Attempt[]
+}
+
+model Section {
+  id            String     @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  order         Int        @default(0)
+  questionCount Int        @default(10)
+  weightage     Float      @default(1)
+  minPercentage Float? // section cut-off
+  difficultyMix Json? // { "EASY": 4, "MEDIUM": 4, "HARD": 2 } — must sum to questionCount
+
+  pool             SectionQuestion[]
+  attemptQuestions AttemptQuestion[]
+
+  @@index([assessmentId])
+}
+
+model SectionQuestion {
+  sectionId  String
+  section    Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  addedAt    DateTime @default(now())
+
+  @@id([sectionId, questionId])
+  @@index([questionId])
+}
+
+// ─── Question bank ──────────────────────────────────────────────────
+
+model Question {
+  id               String         @id @default(cuid())
+  jobRoleId        String?
+  jobRole          JobRole?       @relation(fields: [jobRoleId], references: [id])
+  type             QuestionType
+  stem             String
+  options          Json? // [{ id: "a", text: "..." }]
+  correctOptionIds String[]
+  explanation      String?
+  expectedAnswer   String? // subjective model answer / guidance
+  rubric           Json? // [{ criterion, maxMarks, description }]
+  marks            Float          @default(1)
+  negativeMarks    Float          @default(0)
+  minWords         Int?
+  maxWords         Int?
+  difficulty       Difficulty     @default(MEDIUM)
+  topic            String
+  subject          String? // section / subject area, e.g. "Aptitude"
+  tags             String[]
+  language         String         @default("en")
+  source           QuestionSource @default(MANUAL)
+  status           QuestionStatus @default(DRAFT)
+  flags            String[] // e.g. POSSIBLE_DUPLICATE, AMBIGUOUS
+  aiMeta           Json? // { model, promptVersion, config, generatedAt }
+  version          Int            @default(1)
+  parentId         String? // previous version (copy-on-write once used)
+  usageCount       Int            @default(0)
+  createdById      String?
+  createdBy        User?          @relation("QuestionCreator", fields: [createdById], references: [id])
+  approvedById     String?
+  approvedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  pools            SectionQuestion[]
+  attemptQuestions AttemptQuestion[]
+
+  @@index([jobRoleId, status])
+  @@index([status, subject, topic])
+  @@index([type, difficulty])
+}
+
+// ─── Candidates & attempts ──────────────────────────────────────────
+
+model Candidate {
+  id             String    @id @default(cuid())
+  driveId        String
+  drive          Drive     @relation(fields: [driveId], references: [id])
+  candidateCode  String?    @unique // public Candidate ID, e.g. VV26-7K3QPX
+  roleId         String?
+  role           DriveRole? @relation(fields: [roleId], references: [id])
+  rollNumber     String
+  fullName       String
+  email          String
+  mobile         String
+  college        String
+  course         String
+  specialization String?
+  graduationYear Int
+  extra          Json?
+  consentAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  attempt Attempt?
+
+  @@unique([driveId, rollNumber])
+  @@unique([driveId, email])
+  @@index([driveId, college])
+}
+
+model Attempt {
+  id                String         @id @default(cuid())
+  candidateId       String         @unique
+  candidate         Candidate      @relation(fields: [candidateId], references: [id])
+  assessmentId      String
+  assessment        Assessment     @relation(fields: [assessmentId], references: [id])
+  assessmentVersion Int
+  state             AttemptState   @default(REGISTERED)
+  sessionNonce      String // rotated on each (re)entry; old sessions can no longer save
+  instructionsAckAt DateTime?
+  startedAt         DateTime?
+  expiresAt         DateTime?
+  submittedAt       DateTime?
+  submitReason      SubmitReason?
+  timeTakenSec      Int?
+  lastSeenAt        DateTime?
+  tabSwitchCount    Int            @default(0)
+  ip                String?
+  userAgent         String?
+
+  // Scores (filled by worker)
+  objectiveScore     Float?
+  subjectiveScore    Float?
+  totalScore         Float?
+  maxScore           Float?
+  percentage         Float?
+  weightedPercentage Float?
+  sectionScores      Json? // [{ sectionId, title, obtained, max, percentage, passed }]
+  scoreBreakdown     Json? // reproducible calculation trace
+  recommendation     Recommendation?
+  evaluatedAt        DateTime?
+
+  // HR final decision — always human
+  hrDecision   HrDecision @default(UNDECIDED)
+  hrDecisionBy String?
+  hrDecider    User?      @relation("HrDecider", fields: [hrDecisionBy], references: [id])
+  hrDecisionAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions AttemptQuestion[]
+  notes     AttemptNote[]
+
+  @@index([assessmentId, state])
+  @@index([state, expiresAt])
+  @@index([recommendation])
+  @@index([hrDecision])
+}
+
+// One row per assigned question. Holds the frozen question snapshot, the candidate's
+// response and the evaluation — so an autosave is a single-row UPDATE by primary key.
+model AttemptQuestion {
+  id          String   @id @default(cuid())
+  attemptId   String
+  attempt     Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    Question @relation(fields: [questionId], references: [id])
+  sectionId   String
+  section     Section  @relation(fields: [sectionId], references: [id])
+  position    Int
+  snapshot    Json // frozen question incl. keys — NEVER sent to candidate as-is
+  optionOrder String[] // candidate-specific option order
+
+  // Response
+  answerOptionIds String[]
+  answerText      String?
+  status          ResponseStatus @default(NOT_VISITED)
+  markedForReview Boolean        @default(false)
+  saveSeq         Int            @default(0) // rejects out-of-order autosaves
+  savedAt         DateTime?
+
+  // Evaluation
+  evalStatus      EvalStatus @default(PENDING)
+  autoScore       Float?
+  aiScore         Float?
+  aiCriteria      Json?
+  aiRationale     String?
+  aiStrengths     String[]
+  aiMissing       String[]
+  aiConfidence    Float?
+  aiFlags         String[]
+  aiModel         String?
+  aiPromptVersion String?
+  aiEvaluatedAt   DateTime?
+  aiError         String?
+  finalScore      Float?
+
+  reviews ScoreReview[]
+
+  @@unique([attemptId, position])
+  @@index([evalStatus])
+  @@index([questionId])
+}
+
+model ScoreReview {
+  id                String          @id @default(cuid())
+  attemptQuestionId String
+  attemptQuestion   AttemptQuestion @relation(fields: [attemptQuestionId], references: [id], onDelete: Cascade)
+  reviewerId        String
+  reviewer          User            @relation(fields: [reviewerId], references: [id])
+  aiScore           Float?
+  previousScore     Float?
+  newScore          Float
+  reason            String
+  createdAt         DateTime        @default(now())
+
+  @@index([attemptQuestionId])
+}
+
+model AttemptNote {
+  id        String   @id @default(cuid())
+  attemptId String
+  attempt   Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([attemptId])
+}
+
+// ─── Ops ────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String    @id @default(cuid())
+  actorType  ActorType
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+  @@index([action])
+}
+
+// Postgres-backed job queue (FOR UPDATE SKIP LOCKED) — no Redis needed.
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(QUEUED)
+  runAt       DateTime  @default(now())
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  lockedAt    DateTime?
+  lockedBy    String?
+  lastError   String?
+  dedupeKey   String?   @unique
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAt])
+}
+
+// Admin-editable application settings (key → JSON value)
+model Setting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}

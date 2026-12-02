@@ -1,0 +1,158 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+
+  /* Brand Colors */
+  --color-brand-50: #fdfaf5;
+  --color-brand-100: #f8f1e4;
+  --color-brand-200: #f0e2c7;
+  --color-brand-300: #e3cda6;
+  --color-brand-400: #e3cda6;
+  --color-brand-500: #e3cda6;
+  --color-brand-600: #c5ab7d;
+  --color-brand-700: #a58a5c;
+  --color-brand-800: #806a45;
+  --color-brand-900: #5f4d31;
+  --color-brand-950: #362a19;
+
+  /* Base Colors */
+  --color-ink: #0b0b0c;
+  --color-ink-soft: #141416;
+
+  /* Gold Colors */
+  --color-gold: #e3cda6;
+  --color-gold-light: #f3e6ce;
+
+  /* Shadows */
+  --shadow-card:
+    0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Prevent sideways scroll / extra side space on mobile.
+     "hidden" is the fallback, "clip" wins where supported
+     (clip does not break position: sticky). */
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+}
+
+/* Prevent copy of question text during the assessment
+   Light deterrent, not security */
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Metallic Gold Text */
+.text-gold-gradient {
+  background: linear-gradient(
+    100deg,
+    #b89b6b 0%,
+    #e3cda6 35%,
+    #d4b987 55%,
+    #f8eedb 75%,
+    #b89b6b 100%
+  );
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Gold Background */
+.bg-gold-gradient {
+  background: linear-gradient(135deg, #f3e6ce 0%, #e3cda6 45%, #c5ab7d 100%);
+}
+
+/* Visible, Slim Scrollbars */
+.scroll-x {
+  scrollbar-width: thin;
+  scrollbar-color: #e3cda6 #f1ede3;
+}
+
+.scroll-x::-webkit-scrollbar {
+  height: 10px;
+}
+
+.scroll-x::-webkit-scrollbar-track {
+  background: #f1ede3;
+  border-radius: 999px;
+}
+
+.scroll-x::-webkit-scrollbar-thumb {
+  background: #e3cda6;
+  border-radius: 999px;
+  border: 2px solid #f1ede3;
+}
+
+/* Global Scrollbars */
+* {
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #e3cda6;
+  background-clip: padding-box;
+}
+
+/* Text Wrapping */
+body {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: manual;
+}
+
+/* Table Headers */
+th {
+  white-space: nowrap;
+  word-break: keep-all;
+}
