@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { can, ROLE_LABELS } from "@/lib/permissions";
-import { logoutAction } from "@/app/login/actions";
+import { logoutAction } from "@/app/admin/actions";
 import { Sidebar, type NavItem } from "./sidebar";
 
 export const dynamic = "force-dynamic";

@@ -6,7 +6,7 @@ export async function middleware(req: NextRequest) {
   const claims = await verifyStaff(req.cookies.get(STAFF_COOKIE)?.value);
   if (!claims) {
     const url = req.nextUrl.clone();
-    url.pathname = "/login";
+    url.pathname = "/admin";
     url.search = `?next=${encodeURIComponent(req.nextUrl.pathname + req.nextUrl.search)}`;
     return NextResponse.redirect(url);
   }

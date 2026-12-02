@@ -53,5 +53,5 @@ export async function loginAction(_: LoginState, formData: FormData): Promise<Lo
 
 export async function logoutAction() {
   (await cookies()).delete(STAFF_COOKIE);
-  redirect("/login");
+  redirect("/admin");
 }

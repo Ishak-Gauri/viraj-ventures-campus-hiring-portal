@@ -1,10 +1,13 @@
 import { BrandMark } from "@/components/public-shell";
+import { redirect } from "next/navigation";
+import { getStaff } from "@/lib/auth";
 import { LoginForm } from "./login-form";
 
-export const metadata = { title: "Staff sign in" };
+export const metadata = { title: "Admin sign in", robots: { index: false, follow: false } };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  if (await getStaff()) redirect(next && next.startsWith("/console") && !next.startsWith("//") ? next : "/console");
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       <div className="relative hidden flex-col justify-between overflow-hidden bg-ink p-12 text-white lg:flex">
