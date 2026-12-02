@@ -82,7 +82,6 @@ export default async function HomePage({
     prisma.drive.count({ where }),
   ]);
 
-  // Shared display values (used by both mobile cards and desktop table)
   const rows = drives.map((d) => {
     const snap = (d.assessment?.publishedSnapshot ?? null) as {
       totalQuestions?: number;
@@ -116,7 +115,7 @@ export default async function HomePage({
     <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#f7f6f3]">
       {/* Header */}
       <header className="w-full border-b border-brand-500/20 bg-ink">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-8 lg:px-10">
           <Link href="/" aria-label="Home" className="min-w-0 shrink">
             <BrandMark />
           </Link>
@@ -141,7 +140,7 @@ export default async function HomePage({
 
       {/* Intro */}
       <section className="w-full border-b border-brand-500/20 bg-ink">
-        <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-10">
+        <div className="mx-auto grid w-full max-w-[1440px] gap-8 px-4 py-10 sm:px-8 sm:py-14 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-center lg:gap-10">
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-400">
               Candidate portal
@@ -218,7 +217,7 @@ export default async function HomePage({
         </div>
       </section>
 
-      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-8 sm:px-8 lg:px-10 sm:py-10">
         {/* Open drives */}
         <section
           aria-labelledby="drives-title"
@@ -260,7 +259,7 @@ export default async function HomePage({
               </p>
             ) : (
               <>
-                {/* Mobile + tablet: cards (no horizontal scroll) */}
+                {/* Mobile + tablet: cards */}
                 <ul className="divide-y divide-slate-200 lg:hidden">
                   {rows.map((r) => (
                     <li key={r.code} className="min-w-0 p-4 sm:p-5">
@@ -307,7 +306,8 @@ export default async function HomePage({
                         href={`/drive/${r.code}`}
                         className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-4 text-sm font-medium text-brand-300 hover:bg-ink-soft sm:w-auto"
                       >
-                        Register <ArrowRight className="h-4 w-4" aria-hidden />
+                        Register
+                        <ArrowRight className="h-4 w-4" aria-hidden />
                       </Link>
                     </li>
                   ))}
@@ -350,7 +350,7 @@ export default async function HomePage({
                               href={`/drive/${r.code}`}
                               className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-4 text-sm font-medium text-brand-300 hover:bg-ink-soft"
                             >
-                              Register{" "}
+                              Register
                               <ArrowRight className="h-4 w-4" aria-hidden />
                             </Link>
                           </TD>
@@ -382,7 +382,7 @@ export default async function HomePage({
             Before you begin
           </h2>
 
-          <div className="mt-4 grid gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid gap-px overflow-visible rounded-lg border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
                 icon: Laptop,
@@ -407,7 +407,7 @@ export default async function HomePage({
             ].map((f) => (
               <div
                 key={f.title}
-                className="relative z-0 min-w-0 bg-white p-4 transition-all duration-300 ease-out hover:z-10 hover:-translate-y-1 hover:shadow-lg sm:p-5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                className="group relative z-0 min-w-0 rounded-lg bg-white p-4 shadow-none transition-[transform,box-shadow] duration-300 ease-out hover:z-20 hover:-translate-y-2 hover:scale-[1.025] hover:shadow-[0_14px_35px_rgba(0,0,0,0.13)] focus-within:z-20 sm:p-5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100"
               >
                 <f.icon className="h-5 w-5 text-brand-600" aria-hidden />
 
@@ -441,7 +441,7 @@ export default async function HomePage({
 
       {/* Footer */}
       <footer className="w-full border-t border-brand-500/20 bg-ink text-slate-400">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6 text-sm sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-6 text-sm sm:px-8 lg:px-10 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
             <SupportContact tone="dark" />
           </div>
