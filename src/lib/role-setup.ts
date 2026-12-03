@@ -1,5 +1,5 @@
 // One-click role setup: build + publish a standard assessment from a role's question bank
-// and attach role(s) to a drive. Used by the drive page and scripts/setup-drive-roles.ts.
+// and attach role(s) to a drive. Used by the drive page.
 import { Prisma, type Question } from "@prisma/client";
 import { prisma } from "./db";
 import { audit } from "./audit";

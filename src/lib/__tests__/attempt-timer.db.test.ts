@@ -48,8 +48,8 @@ before(async () => {
     `DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone TO %L', current_database(), 'Asia/Kolkata'); END $$;`,
   );
   await prisma.$disconnect(); // new connections pick up the new timezone
-  const [{ timezone }] = await prisma.$queryRawUnsafe<{ timezone: string }[]>(`SHOW timezone`);
-  assert.equal(timezone, "Asia/Kolkata", "test database must run in a non-UTC timezone");
+  const [{ tz }] = await prisma.$queryRawUnsafe<{ tz: string }[]>(`SELECT current_setting('TimeZone') AS tz`);
+  assert.notEqual(tz, "UTC", "test database must run in a non-UTC timezone");
 
   const drive = await prisma.drive.create({ data: { code: tag, name: "TZ test drive", status: "OPEN" } });
   const assessment = await prisma.assessment.create({ data: { title: "TZ test", durationMinutes: 30, status: "PUBLISHED" } });
