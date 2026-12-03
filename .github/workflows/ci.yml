@@ -9,7 +9,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel old runs only for pull requests — never cancel a push run that may be deploying.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -86,3 +87,71 @@ jobs:
 
       - name: Type check
         run: npm run typecheck
+
+  # ── Automatic deploys: only after "Build & test" passes on a push ──────────
+  deploy-dev:
+    name: Deploy to dev server
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-dev
+      cancel-in-progress: false
+    environment:
+      name: dev
+      url: https://devexam.viraajventures.com
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEV_SSH_HOST }}
+          username: ${{ secrets.DEV_SSH_USER }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          port: ${{ secrets.DEV_SSH_PORT || 22 }}
+          command_timeout: 20m
+          script: |
+            bash /home/dev/devexam.viraajventures.com/deploy/deploy.sh dev
+      - name: Check the website
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsS https://devexam.viraajventures.com/api/health; then exit 0; fi
+            sleep 6
+          done
+          echo "::warning::Site did not answer over HTTPS yet (DNS / SSL / Nginx?). The server-side deploy itself passed."
+
+  deploy-prod:
+    name: Deploy to production
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    environment:
+      name: production # add yourself as "Required reviewer" so prod waits for your approval
+    steps:
+      - name: Skip if production is not set up yet
+        id: ready
+        env:
+          HOST: ${{ secrets.PROD_SSH_HOST }}
+          DIR: ${{ secrets.PROD_APP_DIR }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$DIR" ]; then
+            echo "::notice::PROD_SSH_HOST / PROD_APP_DIR are not set — production deploy skipped."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy over SSH
+        if: steps.ready.outputs.go == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.PROD_SSH_HOST }}
+          username: ${{ secrets.PROD_SSH_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          port: ${{ secrets.PROD_SSH_PORT || 22 }}
+          command_timeout: 20m
+          script: |
+            ECOSYSTEM=deploy/ecosystem.prod.cjs bash "${{ secrets.PROD_APP_DIR }}/deploy/deploy.sh" main
