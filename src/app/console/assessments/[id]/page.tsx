@@ -100,7 +100,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                 <ConfirmSubmitButton
                   variant="success"
                   disabled={!v.ok}
-                  message="Publish this assessment? It becomes read-only; further changes require a new version."
+                  message="Publish this test? Students can take it once it is added to a drive. After publishing it is locked — to change it later you make a new version."
                 >
                   <Rocket className="h-4 w-4" /> Publish
                 </ConfirmSubmitButton>
@@ -138,21 +138,59 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         ))}
       </div>
 
-      {/* Publish readiness */}
-      <Card className="mb-6">
+      {/* Publish readiness — plain-English checklist */}
+      <Card className="mb-6 overflow-hidden">
         <CardHeader
-          title={v.ok ? "Ready to publish" : "Publish checklist"}
-          description={editable ? "Checked live against the blueprint and question pools." : "This version is published and locked."}
-          actions={v.ok ? <Badge tone="green"><CheckCircle2 className="h-3.5 w-3.5" /> All checks passed</Badge> : <Badge tone="red"><XCircle className="h-3.5 w-3.5" /> {v.errors.length} issue(s)</Badge>}
+          title={!editable ? "This test is published" : v.ok ? "Ready to publish" : "Before you can publish this test"}
+          description={
+            !editable
+              ? "Students can take this version. It is locked — to change it, click “New version”."
+              : v.ok
+                ? "Everything is in place. Click “Publish”, then add this test to a drive (Recruitment drives → open a drive → Job roles)."
+                : "Fix the points below. The list updates by itself as you add questions."
+          }
+          actions={
+            v.ok ? (
+              <Badge tone="green"><CheckCircle2 className="h-3.5 w-3.5" /> All checks passed</Badge>
+            ) : (
+              <Badge tone="red"><XCircle className="h-3.5 w-3.5" /> {v.errors.length} thing(s) to fix</Badge>
+            )
+          }
         />
+        {editable && !v.ok && (
+          <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-600">
+            <b className="text-slate-800">How to finish a test:</b> 1) Add sections (e.g. Aptitude, Technical) → 2) Put enough approved questions in each section →
+            3) Click <b>Publish</b> → 4) Add the test to a drive so students can take it.
+          </div>
+        )}
         {(v.errors.length > 0 || v.warnings.length > 0) && (
-          <CardBody className="space-y-1.5 text-sm">
-            {v.errors.map((e, i) => (
-              <p key={`e${i}`} className="flex gap-2 text-red-700"><XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {e}</p>
-            ))}
-            {v.warnings.map((w, i) => (
-              <p key={`w${i}`} className="flex gap-2 text-amber-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {w}</p>
-            ))}
+          <CardBody className="space-y-4 text-sm">
+            {v.errors.length > 0 && (
+              <div>
+                <p className="mb-2 font-semibold text-red-700">Must fix</p>
+                <ol className="space-y-2">
+                  {v.errors.map((e, i) => (
+                    <li key={`e${i}`} className="flex gap-2.5 rounded-lg border border-red-200 bg-red-50/60 px-3 py-2 text-red-800">
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      <span>{e}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {v.warnings.length > 0 && (
+              <div>
+                <p className="mb-2 font-semibold text-amber-700">Good to know (does not stop publishing)</p>
+                <ul className="space-y-2">
+                  {v.warnings.map((w, i) => (
+                    <li key={`w${i}`} className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-amber-900">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      <span>{w}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </CardBody>
         )}
       </Card>
@@ -175,7 +213,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
             const marksSet = [...new Set(approvedQs.map((q) => q.marks))];
             const bars = mixTotal
               ? (["EASY", "MEDIUM", "HARD"] as DifficultyT[]).filter((d) => (mix?.[d] ?? 0) > 0).map((d) => ({ label: titleCase(d), have: have[d], want: mix?.[d] ?? 0 }))
-              : [{ label: "Approved", have: approvedQs.length, want: s.questionCount }];
+              : [{ label: "Ready questions", have: approvedQs.length, want: s.questionCount }];
             return (
               <details key={s.id} id={`section-${s.id}`} open={!ready && editable} className="group scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 {/* Header */}
@@ -186,12 +224,12 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                     <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Section {si + 1}</p>
                     <h2 className="mt-0.5 text-lg font-semibold text-slate-900">{s.title}</h2>
                     <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                      <Badge tone="slate">{s.questionCount} question(s) per candidate</Badge>
-                      <Badge tone="slate">Pool: {approvedQs.length} approved / {s.pool.length} total</Badge>
+                      <Badge tone="slate">Each student gets {s.questionCount} question(s)</Badge>
+                      <Badge tone="slate">{approvedQs.length} ready / {s.pool.length} added</Badge>
                       {mixTotal > 0 && <Badge tone="brand">Mix E{mix?.EASY ?? 0} · M{mix?.MEDIUM ?? 0} · H{mix?.HARD ?? 0}</Badge>}
                       {s.minPercentage != null && <Badge tone="amber">Cut-off {s.minPercentage}%</Badge>}
                       {marksSet.length > 0 && <Badge tone="slate">{marksSet.join(" / ")} mark(s) each</Badge>}
-                      {ready ? <Badge tone="green"><CheckCircle2 className="h-3 w-3" /> Ready</Badge> : <Badge tone="red"><XCircle className="h-3 w-3" /> Needs questions</Badge>}
+                      {ready ? <Badge tone="green"><CheckCircle2 className="h-3 w-3" /> Ready</Badge> : <Badge tone="red"><XCircle className="h-3 w-3" /> {s.questionCount - approvedQs.length > 0 ? `Needs ${s.questionCount - approvedQs.length} more question(s)` : "Needs questions"}</Badge>}
                     </div>
                   </div>
                   </div>
@@ -243,7 +281,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                   {/* Pool table */}
                   <div>
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">Question pool ({s.pool.length})</p>
+                      <p className="text-sm font-semibold text-slate-900">Questions in this section ({s.pool.length})</p>
                       {editable && (
                         <div className="flex gap-2">
                           <LinkButton href={`/console/questions/new${a.jobRoleId ? `?role=${a.jobRoleId}` : ""}`} size="sm" variant="outline">
@@ -257,7 +295,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                     </div>
                     {s.pool.length === 0 ? (
                       <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-                        No questions yet. Use <b>Fill this section with AI</b> above or <b>Add from bank</b>.
+                        No questions in this section yet. Use <b>Fill this section with AI</b> above to create them automatically, or <b>Add from bank</b> to pick existing ones.
                       </p>
                     ) : (
                       <PoolList
@@ -281,7 +319,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                   {/* Settings (collapsible) */}
                   <details className="group rounded-lg border border-slate-200" open={s.pool.length === 0 && editable}>
                     <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-slate-800">
-                      Section settings (title, questions per candidate, weightage, cut-off, difficulty mix)
+                      Section settings (name, questions per student, cut-off, easy/medium/hard mix)
                       <span className="text-slate-400 transition group-open:rotate-180">⌄</span>
                     </summary>
                     <div className="border-t border-slate-200 p-4">
