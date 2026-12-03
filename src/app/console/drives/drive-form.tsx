@@ -72,7 +72,6 @@ export function DriveForm({
           <Field
             label="Drive link"
             htmlFor="code"
-            required
             error={f.code}
             hint={
               isNew
@@ -85,16 +84,16 @@ export function DriveForm({
               name="code"
               value={code}
               onChange={(e) => {
-                codeTouched.current = true;
-                setCode(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"));
+                const v = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+                codeTouched.current = v !== ""; // cleared → follow the drive name again
+                setCode(v || slug(name));
               }}
-              required
               pattern="[a-z0-9][a-z0-9\-]{2,60}"
               title="Only small letters, numbers and dashes (-), at least 3 characters"
               placeholder="iit-roorkee-software-engineer-2027"
             />
             <p className="mt-1 break-all text-xs text-slate-500">
-              Link: <span className="font-medium text-slate-700">{origin || ""}/drive/{code || "…"}</span>
+              Link: <span className="font-medium text-slate-700">{origin || ""}/drive/{code || slug(name) || "…"}</span>
             </p>
           </Field>
           <Field label="Status" htmlFor="status" required error={f.status} hint="Students can register only when the drive is Open.">
