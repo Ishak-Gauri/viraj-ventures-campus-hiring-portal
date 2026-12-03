@@ -2,21 +2,21 @@ import Link from "next/link";
 import { BriefcaseBusiness, ChevronRight, Clock, FolderOpen, Layers, Lock, Play, Trash2 } from "lucide-react";
 import { can } from "@/lib/permissions";
 import { ConfirmButton } from "@/components/confirm-button";
-import { deleteOneQuestion, driveDelete, driveRemoveRole, driveSetStatus, removeFromSection, setQuestionActive } from "./actions";
+import { driveDelete, driveRemoveRole, driveSetStatus } from "./actions";
+import { PoolTable } from "./pool-table";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
 import { QuestionTabs } from "@/components/question-tabs";
 import { stripMarkdown } from "@/components/rich-text";
-import { titleCase } from "@/lib/utils";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 8;
-const SHOW_PER_SECTION = 200;
+const SHOW_PER_SECTION = 500;
 const LOCKED = ["PUBLISHED", "ACTIVE", "CLOSED"];
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition";
 const btnGhost = `${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
@@ -165,7 +165,7 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                     </p>
                   )}
                   {roles.map((r) => (
-                    <details key={r.key} open className="group/role overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <details key={r.key} className="group/role overflow-hidden rounded-xl border border-slate-200 bg-white">
                       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
                         <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition group-open/role:rotate-90" aria-hidden />
                         <BriefcaseBusiness className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />
@@ -206,58 +206,20 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                                 each student gets {s.questionCount} of {s._count.pool} question(s)
                               </span>
                             </p>
-                            {s.pool.length === 0 ? (
-                              <p className="text-xs text-slate-500">No questions in this section.</p>
-                            ) : (
-                              <ol className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
-                                {s.pool.map(({ question: qn }, n) => (
-                                  <li key={qn.id} className={`flex flex-wrap items-start gap-2 rounded-md px-1 py-1 text-sm hover:bg-slate-50 ${qn.status === "ARCHIVED" ? "opacity-60" : ""}`}>
-                                    <span className="w-6 shrink-0 text-right text-xs tabular-nums text-slate-400">{n + 1}.</span>
-                                    <Link href={`/console/questions/${qn.id}`} className="min-w-0 flex-1 break-words text-slate-800 hover:text-brand-700">
-                                      {stripMarkdown(qn.stem).slice(0, 220)}
-                                    </Link>
-                                    <span className="hidden shrink-0 gap-1 sm:flex">
-                                      <Badge tone="slate">{titleCase(qn.type)}</Badge>
-                                      <Badge tone={qn.difficulty === "HARD" ? "red" : qn.difficulty === "MEDIUM" ? "amber" : "green"}>{titleCase(qn.difficulty)}</Badge>
-                                      <span className="text-xs tabular-nums text-slate-500">{qn.marks} m</span>
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1">
-                                      {qn.status === "APPROVED" ? (
-                                        <Badge tone="green">Active</Badge>
-                                      ) : (
-                                        <Badge tone="slate">{qn.status === "ARCHIVED" ? "Inactive" : titleCase(qn.status)}</Badge>
-                                      )}
-                                      {LOCKED.includes(r.test.status) ? (
-                                        <span className="text-[11px] text-slate-400" title="This test is published. Make a new version to change its questions.">
-                                          in live test
-                                        </span>
-                                      ) : (
-                                        <>
-                                          <form action={setQuestionActive.bind(null, qn.id, qn.status !== "APPROVED")}>
-                                            <button className="h-7 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50">
-                                              {qn.status === "APPROVED" ? "Make inactive" : "Make active"}
-                                            </button>
-                                          </form>
-                                          <form action={removeFromSection.bind(null, r.test.id, s.id, qn.id)}>
-                                            <button className="h-7 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50" title="Remove from this section only">
-                                              Remove
-                                            </button>
-                                          </form>
-                                          <form action={deleteOneQuestion.bind(null, qn.id)}>
-                                            <ConfirmButton
-                                              message={qn._count.attemptQuestions ? "This question was already used in a test, so it will be made inactive instead of deleted. Continue?" : "Delete this question from the bank?"}
-                                              className="inline-grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
-                                            >
-                                              <Trash2 className="h-3.5 w-3.5" aria-label="Delete question" />
-                                            </ConfirmButton>
-                                          </form>
-                                        </>
-                                      )}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ol>
-                            )}
+                            <PoolTable
+                              testId={r.test.id}
+                              sectionId={s.id}
+                              locked={LOCKED.includes(r.test.status)}
+                              rows={s.pool.map(({ question: qn }) => ({
+                                id: qn.id,
+                                text: stripMarkdown(qn.stem).slice(0, 300),
+                                type: qn.type,
+                                difficulty: qn.difficulty,
+                                marks: qn.marks,
+                                status: qn.status,
+                                used: qn._count.attemptQuestions,
+                              }))}
+                            />
                             {s._count.pool > s.pool.length && (
                               <Link href={`/console/assessments/${r.test.id}/pool/${s.id}`} className="mt-2 inline-block text-xs font-medium text-brand-700 hover:underline">
                                 Show all {s._count.pool} questions →

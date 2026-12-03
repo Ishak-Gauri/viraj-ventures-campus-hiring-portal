@@ -67,3 +67,21 @@ export async function assignToRole(roleId: string, fd: FormData) {
   await audit({ type: "STAFF", id: user.id }, "role.questions_assigned", { type: "JobRole", id: roleId }, { count: ids.length });
   revalidatePath(`/console/banks/${roleId}`);
 }
+
+/** Active roles appear in pickers (AI generator, assessments, drives). Inactive ones are hidden but kept. */
+export async function setRoleActive(id: string, active: boolean) {
+  const user = await requireStaff("banks.manage");
+  await prisma.jobRole.update({ where: { id }, data: { active } });
+  await audit({ type: "STAFF", id: user.id }, active ? "role.activated" : "role.deactivated", { type: "JobRole", id });
+  revalidatePath("/console/banks");
+}
+
+/** Delete from the list. Roles with questions or tests cannot be deleted (deactivate instead). */
+export async function deleteRoleFromList(id: string) {
+  const user = await requireStaff("banks.manage");
+  const used = await prisma.jobRole.findUniqueOrThrow({ where: { id }, select: { _count: { select: { questions: true, assessments: true } } } });
+  if (used._count.questions || used._count.assessments) return;
+  await prisma.jobRole.delete({ where: { id } });
+  await audit({ type: "STAFF", id: user.id }, "role.deleted", { type: "JobRole", id });
+  revalidatePath("/console/banks");
+}

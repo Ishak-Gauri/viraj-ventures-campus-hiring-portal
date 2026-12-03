@@ -16,7 +16,7 @@ import { formatDateTime } from "@/lib/utils";
 import { deleteAssessment, newVersion, setAssessmentRole, setAssessmentStatus, setAssessmentDuration } from "./actions";
 
 export const metadata = { title: "Assessments" };
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 8;
 
 export default async function AssessmentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   await requireStaff("assessments.manage");
@@ -56,16 +56,13 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
         {rows.length === 0 ? (
           <EmptyState title="No assessments yet" action={<LinkButton href="/console/assessments/new">Create assessment</LinkButton>} />
         ) : (
-          <Table className="min-w-[1080px]">
+          <Table className="min-w-[900px]">
             <THead>
               <tr>
-                <TH>Assessment</TH>
-                <TH className="w-56">Job role</TH>
+                <TH>Test</TH>
                 <TH>Status</TH>
-                <TH className="text-right">Duration</TH>
-                <TH className="text-right">Sections</TH>
-                <TH className="text-right">Drives</TH>
-                <TH className="text-right">Attempts</TH>
+                <TH>Test time</TH>
+                <TH>Used in</TH>
                 <TH>Updated</TH>
                 <TH className="text-right">Actions</TH>
               </tr>
@@ -74,31 +71,48 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
               {rows.map((a) => {
                 const editable = a.status === "DRAFT" || a.status === "REVIEW";
                 const deletable = !a._count.attempts && !a._count.drives && !a._count.roles;
+                const live = a.status === "PUBLISHED" || a.status === "ACTIVE";
                 return (
                   <TR key={a.id}>
                     <TD>
-                      <Link href={`/console/assessments/${a.id}`} className="font-medium text-slate-900 hover:text-brand-700">{a.title}</Link>
+                      <Link href={`/console/assessments/${a.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{a.title}</Link>
                       <p className="text-xs text-slate-500">Version {a.version}</p>
+                      <div className="mt-1.5">
+                        {editable ? (
+                          <form action={setAssessmentRole.bind(null, a.id)} className="flex items-center gap-1.5">
+                            <Select name="jobRoleId" defaultValue={a.jobRoleId ?? ""} className={a.jobRoleId ? "h-8 max-w-[200px] text-xs" : "h-8 max-w-[200px] border-red-300 text-xs"} aria-label="Job role">
+                              <option value="" disabled>Choose job role…</option>
+                              {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                            </Select>
+                            <button type="submit" className="h-8 rounded-md bg-ink px-2 text-xs font-medium text-brand-300">Save</button>
+                          </form>
+                        ) : a.jobRole ? (
+                          <Link href={`/console/banks/${a.jobRole.id}`} className="inline-flex rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-800 ring-1 ring-brand-200 hover:underline">
+                            {a.jobRole.name}
+                          </Link>
+                        ) : (
+                          <span className="text-xs font-medium text-red-600">No job role (make a new version to set one)</span>
+                        )}
+                      </div>
                     </TD>
                     <TD>
-                      {editable ? (
-                        <form action={setAssessmentRole.bind(null, a.id)} className="flex items-center gap-1.5">
-                          <Select name="jobRoleId" defaultValue={a.jobRoleId ?? ""} className={a.jobRoleId ? "h-8 text-xs" : "h-8 border-red-300 text-xs"} aria-label="Job role">
-                            <option value="" disabled>Set role…</option>
-                            {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                          </Select>
-                          <button type="submit" className="h-8 rounded-md bg-ink px-2 text-xs font-medium text-brand-300">Save</button>
-                        </form>
-                      ) : a.jobRole ? (
-                        <Link href={`/console/banks/${a.jobRole.id}`} className="font-medium text-brand-700 hover:underline">{a.jobRole.name}</Link>
-                      ) : (
-                        <span className="text-xs font-medium text-red-600">Not set (new version needed)</span>
-                      )}
+                      <div className="flex flex-col items-start gap-1.5">
+                        <StatusBadge status={a.status} />
+                        {live && (
+                          <form action={setAssessmentStatus.bind(null, a.id, "CLOSED")}>
+                            <button className="h-7 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50">Make inactive</button>
+                          </form>
+                        )}
+                        {a.status === "CLOSED" && (
+                          <form action={setAssessmentStatus.bind(null, a.id, "PUBLISHED")}>
+                            <button className="h-7 whitespace-nowrap rounded-md border border-emerald-200 bg-white px-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50">Make active</button>
+                          </form>
+                        )}
+                      </div>
                     </TD>
-                    <TD><StatusBadge status={a.status} /></TD>
-                    <TD className="whitespace-nowrap text-right">
+                    <TD className="whitespace-nowrap">
                       {a.status !== "ARCHIVED" ? (
-                        <form action={setAssessmentDuration.bind(null, a.id)} className="inline-flex items-center justify-end gap-1">
+                        <form action={setAssessmentDuration.bind(null, a.id)} className="inline-flex items-center gap-1">
                           <input
                             name="durationMinutes"
                             type="number"
@@ -115,9 +129,11 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                         <span className="tabular-nums">{a.durationMinutes} min</span>
                       )}
                     </TD>
-                    <TD className="text-right tabular-nums">{a._count.sections}</TD>
-                    <TD className="text-right tabular-nums">{a._count.drives + a._count.roles}</TD>
-                    <TD className="text-right tabular-nums">{a._count.attempts}</TD>
+                    <TD className="text-xs leading-5 text-slate-600">
+                      <p><b className="tabular-nums text-slate-900">{a._count.sections}</b> section(s)</p>
+                      <p><b className="tabular-nums text-slate-900">{a._count.drives + a._count.roles}</b> drive / role link(s)</p>
+                      <p><b className="tabular-nums text-slate-900">{a._count.attempts}</b> candidate attempt(s)</p>
+                    </TD>
                     <TD className="whitespace-nowrap text-xs">{formatDateTime(a.updatedAt)}</TD>
                     <TD className="text-right">
                       <ActionMenu>

@@ -21,7 +21,33 @@ export interface GenerateConfig {
   language: string;
   sourceText?: string;
   sourceName?: string;
+  audience?: "FRESHER" | "JUNIOR" | "EXPERIENCED";
+  cognitive?: "ANY" | "RECALL" | "UNDERSTAND" | "APPLY" | "ANALYZE";
+  style?: "ANY" | "CONCEPT" | "SCENARIO" | "CODE" | "NUMERICAL" | "CASE_STUDY";
+  explanation?: "SHORT" | "DETAILED";
+  avoid?: string;
+  /** Per-request override of Settings → AI → generation temperature. */
+  temperature?: number;
 }
+
+const AUDIENCE: Record<string, string> = {
+  FRESHER: "Candidates are final-year students / fresh graduates with no work experience.",
+  JUNIOR: "Candidates have 0–2 years of experience (junior level).",
+  EXPERIENCED: "Candidates have 2+ years of experience; expect deeper, practical knowledge.",
+};
+const COGNITIVE: Record<string, string> = {
+  RECALL: "Cognitive level: Remember — test recall of key facts, terms and definitions.",
+  UNDERSTAND: "Cognitive level: Understand — ask candidates to explain, compare or interpret concepts.",
+  APPLY: "Cognitive level: Apply — candidates must use a concept to solve a concrete problem.",
+  ANALYZE: "Cognitive level: Analyze — candidates must reason about trade-offs, debug, or find the cause of a problem.",
+};
+const STYLE: Record<string, string> = {
+  CONCEPT: "Style: direct conceptual questions.",
+  SCENARIO: "Style: short real-world workplace scenarios (2–3 sentences) followed by the question.",
+  CODE: "Style: include a short code snippet (max ~12 lines, in a fenced Markdown block) and ask about its output, bug or behaviour.",
+  NUMERICAL: "Style: numerical / calculation-based questions with exact numeric answers.",
+  CASE_STUDY: "Style: mini case study — a small situation with data, then a question that needs judgement.",
+};
 
 interface RawQuestion {
   stem: string;
@@ -111,6 +137,13 @@ function buildUserPrompt(c: GenerateConfig, avoid: string[]) {
     `Question type: ${TYPE_GUIDE[c.type]}`,
     `Marks per question: ${c.marks}`,
     `Language: ${c.language}`,
+    c.audience ? AUDIENCE[c.audience] : "",
+    c.cognitive && c.cognitive !== "ANY" ? COGNITIVE[c.cognitive] : "",
+    c.style && c.style !== "ANY" ? STYLE[c.style] : "",
+    c.explanation === "DETAILED"
+      ? "explanation: 3–5 sentences — why the key is correct AND why each wrong option is wrong."
+      : "",
+    c.avoid ? `<admin_context>\nTopics or question kinds the admin wants to avoid: ${c.avoid}\n</admin_context>` : "",
     c.context ? `<admin_context>\n${c.context}\n</admin_context>` : "",
     c.sourceText
       ? `Generate the questions ONLY from this document${c.sourceName ? ` ("${c.sourceName}")` : ""}:\n<source_material>\n${c.sourceText.replace(/<\/?source_material>/gi, "")}\n</source_material>`
@@ -191,7 +224,7 @@ export async function generateQuestions(config: GenerateConfig, userId: string):
     user: buildUserPrompt(config, existing.slice(0, 25).map((e) => e.stem.slice(0, 160))),
     schemaName: "question_batch",
     schema: SCHEMA as unknown as Record<string, unknown>,
-    temperature: settings.aiGenTemperature,
+    temperature: config.temperature ?? settings.aiGenTemperature,
     maxTokens: settings.aiMaxOutputTokens,
   });
 
