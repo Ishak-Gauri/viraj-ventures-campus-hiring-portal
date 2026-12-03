@@ -7,7 +7,6 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   Clock,
-  FileText,
   Laptop,
   Lightbulb,
   Mail,
@@ -101,9 +100,6 @@ export default async function HomePage({
   ]);
 
   const rows = drives.map((d) => {
-    const snap = (d.assessment?.publishedSnapshot ?? null) as {
-      totalQuestions?: number;
-    } | null;
 
     const duration = d.roles.length
       ? "By role"
@@ -111,11 +107,7 @@ export default async function HomePage({
         ? `${d.assessment.durationMinutes} min`
         : "—";
 
-    const rolesOrQuestions = d.roles.length
-      ? d.roles.map((r) => r.title).join(", ")
-      : snap?.totalQuestions
-        ? `${snap.totalQuestions} questions`
-        : "—";
+    const rolesOrQuestions = d.roles.length ? d.roles.map((r) => r.title).join(", ") : "—";
 
     const closes = d.endsAt ? formatDateTime(d.endsAt) : "Open";
 
@@ -130,7 +122,7 @@ export default async function HomePage({
   });
 
   return (
-    <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-hidden bg-[#faf7f1]">
+    <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-[#faf7f1]">
       {/* Navbar — glossy black */}
       <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-[linear-gradient(180deg,#26262b_0%,#0d0d0f_45%,#000_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_24px_rgba(0,0,0,0.35)]">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.07] to-transparent" aria-hidden />
@@ -196,13 +188,12 @@ export default async function HomePage({
         </div>
       </section>
 
-      {/* Soft gold background curves */}
-      <div className="pointer-events-none absolute inset-x-0 top-[22rem] -z-0 h-[60rem] overflow-hidden" aria-hidden>
-        <div className="absolute -left-40 top-0 h-[36rem] w-[36rem] rounded-full bg-brand-200/25 blur-3xl" />
-        <div className="absolute -right-48 top-80 h-[30rem] w-[30rem] rounded-full bg-brand-300/20 blur-3xl" />
-      </div>
-
-      <main className="relative mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-8 sm:px-8 sm:py-10 lg:px-10">
+      <main className="relative isolate mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-8 sm:px-8 sm:py-10 lg:px-10">
+        {/* Soft gold glow, clipped to the main area so it never adds page height */}
+        <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" aria-hidden>
+          <div className="absolute -left-40 top-0 h-[30rem] w-[30rem] rounded-full bg-brand-200/25 blur-3xl" />
+          <div className="absolute -right-40 bottom-0 h-[26rem] w-[26rem] rounded-full bg-brand-300/20 blur-3xl" />
+        </div>
         {/* Open drives */}
         <section aria-labelledby="drives-title" id="drives" className="w-full min-w-0 scroll-mt-20">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -251,9 +242,9 @@ export default async function HomePage({
                           </dd>
                         </div>
                         <div className="col-span-2 min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Roles / questions</dt>
+                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">Roles</dt>
                           <dd className="mt-1 flex items-start gap-1.5 break-words text-slate-700">
-                            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {r.rolesOrQuestions}
+                            <BriefcaseBusiness className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {r.rolesOrQuestions}
                           </dd>
                         </div>
                       </dl>
@@ -268,13 +259,13 @@ export default async function HomePage({
                 </ul>
 
                 {/* Desktop: table */}
-                <div className="hidden w-full overflow-x-auto lg:block">
+                <div className="hidden w-full lg:block">
                   <Table className="w-full">
                     <THead>
                       <tr>
                         <TH className="w-[42%]">Drive</TH>
                         <TH>Duration</TH>
-                        <TH>Roles / questions</TH>
+                        <TH>Roles</TH>
                         <TH>Closes on</TH>
                         <TH className="text-right">Action</TH>
                       </tr>
@@ -293,7 +284,7 @@ export default async function HomePage({
                           </TD>
                           <TD>
                             <span className="inline-flex items-start gap-2 text-slate-700">
-                              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {r.rolesOrQuestions}
+                              <BriefcaseBusiness className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden /> {r.rolesOrQuestions}
                             </span>
                           </TD>
                           <TD className="whitespace-nowrap">
@@ -317,7 +308,7 @@ export default async function HomePage({
                 </div>
               </>
             )}
-            <div className="min-w-0 max-w-full overflow-x-auto">
+            <div className="min-w-0 max-w-full">
               <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />
             </div>
           </div>
