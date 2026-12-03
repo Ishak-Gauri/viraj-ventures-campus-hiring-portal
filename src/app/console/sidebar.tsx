@@ -51,7 +51,8 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
     <nav className="space-y-1" aria-label="Console">
       {items.map((it) => {
         const Icon = ICONS[it.icon];
-        const active = it.href === "/console" ? pathname === "/console" : pathname.startsWith(it.href);
+        const base = it.href.replace(/\/by-drive$/, "");
+        const active = it.href === "/console" ? pathname === "/console" : pathname.startsWith(base);
         return (
           <Link
             key={it.href}

@@ -13,7 +13,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
 import { ConfirmButton } from "@/components/confirm-button";
 import { formatDateTime } from "@/lib/utils";
-import { deleteAssessment, newVersion, setAssessmentRole, setAssessmentStatus } from "./actions";
+import { deleteAssessment, newVersion, setAssessmentRole, setAssessmentStatus, setAssessmentDuration } from "./actions";
 
 export const metadata = { title: "Assessments" };
 const PAGE_SIZE = 20;
@@ -96,7 +96,25 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                       )}
                     </TD>
                     <TD><StatusBadge status={a.status} /></TD>
-                    <TD className="whitespace-nowrap text-right tabular-nums">{a.durationMinutes} min</TD>
+                    <TD className="whitespace-nowrap text-right">
+                      {a.status !== "ARCHIVED" ? (
+                        <form action={setAssessmentDuration.bind(null, a.id)} className="inline-flex items-center justify-end gap-1">
+                          <input
+                            name="durationMinutes"
+                            type="number"
+                            min={1}
+                            max={600}
+                            defaultValue={a.durationMinutes}
+                            aria-label="Test time in minutes"
+                            className="h-8 w-16 rounded-md border border-slate-300 px-2 text-right text-sm tabular-nums"
+                          />
+                          <span className="text-xs text-slate-500">min</span>
+                          <button type="submit" className="h-8 rounded-md bg-ink px-2 text-xs font-medium text-brand-300">Save</button>
+                        </form>
+                      ) : (
+                        <span className="tabular-nums">{a.durationMinutes} min</span>
+                      )}
+                    </TD>
                     <TD className="text-right tabular-nums">{a._count.sections}</TD>
                     <TD className="text-right tabular-nums">{a._count.drives + a._count.roles}</TD>
                     <TD className="text-right tabular-nums">{a._count.attempts}</TD>

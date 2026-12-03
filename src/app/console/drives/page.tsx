@@ -12,7 +12,8 @@ import { ActionMenu } from "@/components/action-menu";
 import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Archive, Copy, ExternalLink, FileSearch, Lock, PenLine, Play, Trash2 } from "lucide-react";
-import { deleteDrive, duplicateDrive, setDriveStatus } from "./actions";
+import { deleteDrive, deleteDriveWithCandidates, duplicateDrive, setDriveStatus } from "./actions";
+import { can } from "@/lib/permissions";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
 
@@ -21,7 +22,8 @@ export const metadata = { title: "Recruitment drives" };
 const PAGE_SIZE = 20;
 
 export default async function DrivesPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
-  await requireStaff("drives.manage");
+  const user = await requireStaff("drives.manage");
+  const canDeleteAll = can(user.role, "candidates.delete");
   const sp = await searchParams;
   const page = pageOf(sp.page);
   const q = (sp.q ?? "").trim();
@@ -109,11 +111,24 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                         )}
                         <form action={duplicateDrive.bind(null, d.id)}><button className={menuItem}><Copy className="h-4 w-4" /> Duplicate</button></form>
                         <MenuDivider />
-                        <form action={deleteDrive.bind(null, d.id)}>
-                          <ConfirmButton message={`Delete drive "${d.name}"?`} className={menuDanger} disabled={d._count.candidates > 0}>
-                            <Trash2 className="h-4 w-4" /> {d._count.candidates ? "Delete (has candidates — archive)" : "Delete"}
-                          </ConfirmButton>
-                        </form>
+                        {d._count.candidates === 0 ? (
+                          <form action={deleteDrive.bind(null, d.id)}>
+                            <ConfirmButton message={`Delete drive "${d.name}"?`} className={menuDanger}>
+                              <Trash2 className="h-4 w-4" /> Delete drive
+                            </ConfirmButton>
+                          </form>
+                        ) : canDeleteAll ? (
+                          <form action={deleteDriveWithCandidates.bind(null, d.id)}>
+                            <ConfirmButton
+                              message={`Delete drive "${d.name}" AND its ${d._count.candidates} candidate(s) with all their test answers? This cannot be undone.`}
+                              className={menuDanger}
+                            >
+                              <Trash2 className="h-4 w-4" /> Delete drive + {d._count.candidates} candidate(s)
+                            </ConfirmButton>
+                          </form>
+                        ) : (
+                          <span className="block px-3 py-2 text-xs text-slate-400">Has candidates — archive instead</span>
+                        )}
                       </ActionMenu>
                     </TD>
                   </TR>

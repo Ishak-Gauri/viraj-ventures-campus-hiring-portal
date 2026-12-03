@@ -282,3 +282,18 @@ export async function setAssessmentRole(id: string, fd: FormData) {
   revalidatePath("/console/assessments");
   revalidatePath(`/console/assessments/${id}`);
 }
+
+/** Change the test time. Allowed for every status except Archived; running tests keep their own end time. */
+export async function setAssessmentDuration(id: string, fd: FormData) {
+  const user = await requireStaff("assessments.manage");
+  const minutes = Math.round(Number(fd.get("durationMinutes")));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 600) throw new Error("Test time must be between 1 and 600 minutes.");
+  const a = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { status: true, durationMinutes: true } });
+  if (a.status === "ARCHIVED") throw new Error("Archived tests cannot be changed. Restore it first.");
+  await prisma.assessment.update({ where: { id }, data: { durationMinutes: minutes } });
+  invalidateBlueprint(id);
+  await audit({ type: "STAFF", id: user.id }, "assessment.duration_set", { type: "Assessment", id }, { from: a.durationMinutes, to: minutes });
+  revalidatePath("/console/assessments");
+  revalidatePath(`/console/assessments/${id}`);
+  revalidatePath("/");
+}

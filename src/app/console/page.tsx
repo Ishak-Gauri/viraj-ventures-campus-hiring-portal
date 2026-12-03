@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
-import { CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Hourglass, UserPlus, XCircle } from "lucide-react";
+import { CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Hourglass, Trash2, UserPlus, XCircle } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -11,6 +11,8 @@ import { DriveFilter } from "@/components/drive-filter";
 import { formatDateTime, pct } from "@/lib/utils";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { DecisionSelect } from "./candidates/decision-select";
+import { deleteCandidateQuick } from "./candidates/actions";
+import { ConfirmButton } from "@/components/confirm-button";
 
 export const metadata = { title: "Dashboard" };
 
@@ -50,14 +52,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prisma.attempt.findMany({
       where: { ...where, submittedAt: { not: null } },
       orderBy: { submittedAt: "desc" },
-      take: 8,
+      take: 5,
       select: {
         id: true,
         submittedAt: true,
         percentage: true,
         state: true,
         recommendation: true,
-        candidate: { select: { id: true, fullName: true, college: true } },
+        candidate: { select: { id: true, fullName: true, college: true, drive: { select: { name: true } }, role: { select: { title: true } } } },
       },
     }),
     prisma.$queryRaw<{ bucket: number; n: bigint }[]>`
@@ -184,8 +186,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             title="Latest submissions"
             actions={
               can(user.role, "candidates.view") && (
-                <Link href="/console/candidates" className="text-sm font-medium text-brand-700 hover:underline">
-                  View all
+                <Link href={drive ? `/console/candidates?drive=${drive}` : "/console/candidates"} className="text-sm font-medium text-brand-700 hover:underline">
+                  View all →
                 </Link>
               )
             }
@@ -193,13 +195,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {recent.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">No submissions yet.</p>
           ) : (
-            <Table className="min-w-[520px]">
+            <Table className="min-w-[760px]">
               <THead>
                 <tr>
                   <TH>Candidate</TH>
+                  <TH>Drive / role</TH>
                   <TH>Submitted</TH>
                   <TH>Score</TH>
-                  <TH>Recommendation</TH>
+                  <TH>Result</TH>
+                  {can(user.role, "candidates.delete") && <TH className="text-right">Delete</TH>}
                 </tr>
               </THead>
               <TBody>
@@ -215,9 +219,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       )}
                       <p className="text-xs text-slate-500">{a.candidate.college}</p>
                     </TD>
+                    <TD>
+                      <p className="text-sm text-slate-800">{a.candidate.drive.name}</p>
+                      {a.candidate.role && <p className="text-xs text-slate-500">{a.candidate.role.title}</p>}
+                    </TD>
                     <TD className="text-xs">{formatDateTime(a.submittedAt)}</TD>
                     <TD className="tabular-nums">{pct(a.percentage)}</TD>
                     <TD>{a.state === "EVALUATED" ? <StatusBadge status={a.recommendation} /> : <StatusBadge status={a.state} />}</TD>
+                    {can(user.role, "candidates.delete") && (
+                      <TD className="text-right">
+                        <form action={deleteCandidateQuick.bind(null, a.candidate.id)}>
+                          <ConfirmButton
+                            message={`Delete ${a.candidate.fullName} and their test answers? This cannot be undone.`}
+                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" aria-label="Delete candidate" />
+                          </ConfirmButton>
+                        </form>
+                      </TD>
+                    )}
                   </TR>
                 ))}
               </TBody>

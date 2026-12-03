@@ -143,7 +143,7 @@ export interface AddRolesResult {
 }
 
 /** Attach job roles (from the role banks) to a drive, each with its role's live assessment. */
-export async function addJobRolesToDrive(driveId: string, jobRoleIds: string[], userId: string): Promise<AddRolesResult> {
+export async function addJobRolesToDrive(driveId: string, jobRoleIds: string[], userId: string, opts: RoleTestOptions = {}): Promise<AddRolesResult> {
   const out: AddRolesResult = { added: [], skipped: [], builtTests: [], errors: [] };
   const drive = await prisma.drive.findUniqueOrThrow({ where: { id: driveId }, select: { roles: { select: { title: true } } } });
   const have = new Set(drive.roles.map((r) => r.title.trim().toLowerCase()));
@@ -155,7 +155,11 @@ export async function addJobRolesToDrive(driveId: string, jobRoleIds: string[], 
       continue;
     }
     try {
-      const a = await ensureRoleAssessment(role.id, userId);
+      const a = await ensureRoleAssessment(role.id, userId, opts);
+      if (!a.created && opts.durationMinutes) {
+        await prisma.assessment.update({ where: { id: a.id }, data: { durationMinutes: opts.durationMinutes } });
+        invalidateBlueprint(a.id);
+      }
       if (a.created) out.builtTests.push(a.title);
       await prisma.driveRole.create({
         data: { driveId, title: role.name, description: role.description?.slice(0, 300) || null, assessmentId: a.id, order: order++ },

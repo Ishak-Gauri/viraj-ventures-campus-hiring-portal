@@ -85,7 +85,7 @@ export const driveInputSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use 3–60 lowercase letters, digits or dashes"),
+    .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use only small letters, numbers and dashes (-), at least 3 characters"),
   description: z.string().trim().max(3000).optional().default(""),
   colleges: z.array(trimmed(1, 200)).default([]),
   eligibleCourses: z.array(trimmed(1, 120)).default([]),

@@ -116,3 +116,9 @@ export async function deleteCandidate(id: string) {
   await removeCandidates([id], user.id);
   redirect(c ? `/console/candidates?drive=${c.driveId}` : "/console/candidates");
 }
+
+/** Delete one candidate from a list/dashboard without leaving the page. */
+export async function deleteCandidateQuick(id: string) {
+  const user = await requireStaff("candidates.delete");
+  await removeCandidates([id], user.id);
+}

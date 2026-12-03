@@ -109,7 +109,7 @@ export default async function HomePage({
 
     const rolesOrQuestions = d.roles.length ? d.roles.map((r) => r.title).join(", ") : "—";
 
-    const closes = d.endsAt ? formatDateTime(d.endsAt) : "Open";
+    const closes = d.endsAt ? formatDateTime(d.endsAt) : "No end date";
 
     return {
       code: d.code,
@@ -288,8 +288,8 @@ export default async function HomePage({
                             </span>
                           </TD>
                           <TD className="whitespace-nowrap">
-                            <span className="inline-flex items-center gap-2">
-                              <CalendarDays className="h-4 w-4 text-slate-400" aria-hidden />
+                            <span className="inline-flex items-start gap-2">
+                              <CalendarDays className="mt-0.5 h-4 w-4 text-slate-400" aria-hidden />
                               <ClosesPill value={r.closes} />
                             </span>
                           </TD>
@@ -394,9 +394,10 @@ export default async function HomePage({
 }
 
 function ClosesPill({ value }: { value: string }) {
-  return value === "Open" ? (
-    <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-medium text-emerald-700 ring-1 ring-emerald-200">Open</span>
-  ) : (
-    <span className="text-sm text-slate-700">{value}</span>
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <span className={value === "No end date" ? "text-sm text-slate-500" : "whitespace-nowrap text-sm font-medium text-slate-800"}>{value}</span>
+      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">Open now</span>
+    </span>
   );
 }

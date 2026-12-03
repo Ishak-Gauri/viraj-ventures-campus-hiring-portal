@@ -14,6 +14,7 @@ import { bulkStatusAction } from "./actions";
 import { SelectAll } from "@/components/select-all";
 import { ConfirmButton } from "@/components/confirm-button";
 import { stripMarkdown } from "@/components/rich-text";
+import { QuestionTabs } from "@/components/question-tabs";
 
 export const metadata = { title: "Question bank" };
 const PAGE_SIZE = 25;
@@ -76,6 +77,7 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
         }
       />
 
+      <QuestionTabs active="list" />
       <Card className="mb-4 p-4">
         <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" method="get">
           <Select name="role" defaultValue={sp.role ?? ""} aria-label="Job role">
