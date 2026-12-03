@@ -146,8 +146,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
       {v.ok ? (
         <DismissibleCard
           storageKey={`ready-${a.id}`}
-          signature={`${a.status}|${a.updatedAt.toISOString()}|${v.warnings.join("|")}`}
-          collapsedText={editable ? "Ready to publish — all checks passed." : "This test is published."}
+          signature={`${a.status}|${v.warnings.join("|")}`}
         >
       <Card className="mb-6 overflow-hidden pr-10">
         <CardHeader

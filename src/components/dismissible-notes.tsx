@@ -12,7 +12,7 @@ function hash(s: string) {
 
 /**
  * "Good to know" notes with a ✕ on each one. A closed note is remembered in this browser
- * (per test) and is not shown again — unless the situation changes and the text is different.
+ * (per test) and never shown again; nothing is left on screen after closing.
  */
 export function DismissibleNotes({ notes, storageKey, title = "Good to know" }: { notes: string[]; storageKey: string; title?: string }) {
   const key = `cr:hidden-notes:${storageKey}`;
@@ -39,17 +39,8 @@ export function DismissibleNotes({ notes, storageKey, title = "Good to know" }: 
 
   if (!hidden) return null;
   const visible = notes.filter((n) => !hidden.has(hash(n)));
-  const hiddenCount = notes.length - visible.length;
 
-  if (!visible.length)
-    return hiddenCount ? (
-      <p className="text-xs text-slate-500">
-        {hiddenCount} note(s) hidden.{" "}
-        <button type="button" onClick={() => save(new Set())} className="font-medium text-brand-700 hover:underline">
-          Show again
-        </button>
-      </p>
-    ) : null;
+  if (!visible.length) return null; // all closed: nothing is shown any more
 
   return (
     <div>
@@ -82,14 +73,6 @@ export function DismissibleNotes({ notes, storageKey, title = "Good to know" }: 
           </li>
         ))}
       </ul>
-      {hiddenCount > 0 && (
-        <p className="mt-2 text-xs text-slate-500">
-          {hiddenCount} more hidden.{" "}
-          <button type="button" onClick={() => save(new Set())} className="font-medium text-brand-700 hover:underline">
-            Show again
-          </button>
-        </p>
-      )}
     </div>
   );
 }

@@ -109,9 +109,9 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
                 <p className="text-sm text-slate-500">{a?.state === "EVALUATING" || a?.state === "SUBMITTED" ? "Evaluation in progress…" : "No evaluated attempt yet."}</p>
               ) : (
                 <>
-                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
                     <Metric label="Total" value={`${a.totalScore} / ${a.maxScore}`} />
-                    <Metric label="Percentage" value={pct(a.percentage)} strong />
+                    <Metric label="Percentage" value={pct(a.percentage)} tone="brand" />
                     <Metric label="Weighted %" value={pct(a.weightedPercentage)} />
                     <Metric label="Objective" value={String(a.objectiveScore ?? 0)} />
                     <Metric label="Subjective" value={String(a.subjectiveScore ?? 0)} />
@@ -144,27 +144,30 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
 
           {/* Answers — summary only; the full paper is on the answer sheet page */}
           <Card>
-            <CardHeader title="Answers" description="The full paper with ticked answers is on the answer sheet page." />
+            <CardHeader
+              title="Answers"
+              description="Short summary. The full paper with ticked answers is on the answer sheet."
+              actions={
+                submitted && (
+                  <Link
+                    href={`/console/candidates/${c.id}/sheet`}
+                    className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                  >
+                    <FileText className="h-4 w-4" /> Open answer sheet
+                  </Link>
+                )
+              }
+            />
             <CardBody className="py-4">
               {qs.length === 0 ? (
                 <p className="text-sm text-slate-500">The candidate has not started the test yet.</p>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <dl className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
-                    <Metric label="Questions" value={String(qs.length)} />
-                    <Metric label="Answered" value={String(counts.answered)} />
-                    <Metric label="Not answered" value={String(counts.unanswered)} />
-                    <Metric label="Got marks" value={String(counts.correct)} />
-                  </dl>
-                  {submitted && (
-                    <Link
-                      href={`/console/candidates/${c.id}/sheet`}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50"
-                    >
-                      <FileText className="h-4 w-4" /> Open answer sheet
-                    </Link>
-                  )}
-                </div>
+                <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <Metric label="Questions" value={String(qs.length)} />
+                  <Metric label="Answered" value={String(counts.answered)} tone="green" />
+                  <Metric label="Not answered" value={String(counts.unanswered)} tone={counts.unanswered ? "red" : undefined} />
+                  <Metric label="Got marks" value={String(counts.correct)} tone="brand" />
+                </dl>
               )}
               {counts.needReview > 0 && canReview && (
                 <Link
@@ -178,7 +181,7 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
           </Card>
 
           {/* Profile + attempt side by side */}
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-5 2xl:grid-cols-2">
             <Card>
               <CardHeader title="Profile" />
               <CardBody className="py-4">
@@ -254,11 +257,12 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
   );
 }
 
-function Metric({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Metric({ label, value, tone }: { label: string; value: string; tone?: "brand" | "green" | "red" }) {
+  const color = tone === "brand" ? "text-brand-800" : tone === "green" ? "text-emerald-700" : tone === "red" ? "text-red-600" : "text-slate-900";
   return (
-    <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={strong ? "mt-0.5 text-lg font-semibold text-brand-800 tabular-nums" : "mt-0.5 text-base font-semibold tabular-nums"}>{value}</dd>
+    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+      <dt className="truncate text-xs font-medium text-slate-500" title={label}>{label}</dt>
+      <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${color}`}>{value}</dd>
     </div>
   );
 }
