@@ -22,6 +22,7 @@ export function candidateWhere(p: CandidateFilterParams): Prisma.CandidateWhereI
   const attempt: Prisma.AttemptWhereInput = {};
   if (p.state && STATES.includes(p.state)) attempt.state = p.state as AttemptState;
   if (p.state === "COMPLETED") attempt.state = { in: ["SUBMITTED", "EVALUATING", "EVALUATED"] };
+  if (p.state === "PENDING") attempt.OR = [{ state: { in: ["SUBMITTED", "EVALUATING"] } }, { state: "EVALUATED", recommendation: "PENDING_HR_REVIEW" }];
   if (p.rec && RECS.includes(p.rec)) attempt.recommendation = p.rec as Recommendation;
   if (p.decision && DECISIONS.includes(p.decision)) attempt.hrDecision = p.decision as HrDecision;
   const min = p.min ? Number(p.min) : NaN;

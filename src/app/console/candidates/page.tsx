@@ -138,6 +138,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
             <option value="COMPLETED">Completed (any)</option>
             <option value="EVALUATING">Evaluating</option>
             <option value="EVALUATED">Evaluated</option>
+            <option value="PENDING">Result pending review</option>
           </Select>
           <Select name="rec" defaultValue={sp.rec ?? ""} aria-label="Recommendation">
             <option value="">Recommendation: any</option>

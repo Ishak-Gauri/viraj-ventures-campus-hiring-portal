@@ -29,7 +29,7 @@ export default async function EditAssessmentPage({ params }: { params: Promise<{
             : "This test is published, so its settings are read-only. Test time can still be changed from the Assessments list. For other changes, make a new version."
         }
       />
-      <div className="max-w-3xl">
+      <div>
         <AssessmentForm
           action={updateAssessment.bind(null, a.id)}
           readOnly={!editable}

@@ -16,10 +16,18 @@ import { ConfirmButton } from "@/components/confirm-button";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ drive?: string; role?: string }> }) {
   const user = await requireStaff("dashboard.view");
-  const { drive } = await searchParams;
-  const where: Prisma.AttemptWhereInput = drive ? { candidate: { driveId: drive } } : {};
+  const { drive, role } = await searchParams;
+  const driveRoles = drive ? await prisma.driveRole.findMany({ where: { driveId: drive }, orderBy: { order: "asc" }, select: { id: true, title: true } }) : [];
+  const roleSel = role && driveRoles.some((r) => r.id === role) ? driveRoles.find((r) => r.id === role)! : null;
+  const where: Prisma.AttemptWhereInput = drive ? { candidate: { driveId: drive, ...(roleSel ? { roleId: roleSel.id } : {}) } } : {};
+  /** Link to the candidates list with the same drive / role filter plus extra filters. */
+  const listHref = (extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams({ ...(drive ? { drive } : {}), ...(roleSel ? { role: roleSel.title } : {}), ...extra });
+    const q = p.toString();
+    return `/console/candidates${q ? `?${q}` : ""}`;
+  };
 
   const canDecide = can(user.role, "candidates.decide");
   const [awaiting, awaitingCount] = canDecide
@@ -65,9 +73,45 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prisma.$queryRaw<{ bucket: number; n: bigint }[]>`
       SELECT LEAST(width_bucket(a.percentage, 0, 100, 10), 10) AS bucket, count(*) AS n
       FROM "Attempt" a JOIN "Candidate" c ON c.id = a."candidateId"
-      WHERE a.state = 'EVALUATED' ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty}
+      WHERE a.state = 'EVALUATED' ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
       GROUP BY 1 ORDER BY 1`,
   ]);
+
+  // Drive × role breakdown (respects the drive / role filter)
+  const breakdown = await prisma.$queryRaw<
+    { driveId: string; roleId: string | null; registered: bigint; completed: bigint; qualified: bigint; notQualified: bigint; pending: bigint }[]
+  >`
+    SELECT c."driveId", c."roleId",
+      count(*) AS registered,
+      count(*) FILTER (WHERE a.state IN ('SUBMITTED','EVALUATING','EVALUATED')) AS completed,
+      count(*) FILTER (WHERE a.state = 'EVALUATED' AND a.recommendation = 'QUALIFIED') AS qualified,
+      count(*) FILTER (WHERE a.state = 'EVALUATED' AND a.recommendation = 'NOT_QUALIFIED') AS "notQualified",
+      count(*) FILTER (WHERE a.state IN ('SUBMITTED','EVALUATING') OR (a.state = 'EVALUATED' AND a.recommendation = 'PENDING_HR_REVIEW')) AS pending
+    FROM "Candidate" c LEFT JOIN "Attempt" a ON a."candidateId" = c.id
+    WHERE TRUE ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
+    GROUP BY 1, 2`;
+  const [bdDrives, bdRoles] = await Promise.all([
+    prisma.drive.findMany({ where: { id: { in: [...new Set(breakdown.map((b) => b.driveId))] } }, select: { id: true, name: true } }),
+    prisma.driveRole.findMany({ where: { id: { in: breakdown.map((b) => b.roleId).filter((x): x is string => !!x) } }, select: { id: true, title: true } }),
+  ]);
+  const driveName = new Map(bdDrives.map((d) => [d.id, d.name]));
+  const roleName = new Map(bdRoles.map((r) => [r.id, r.title]));
+  const bdRows = breakdown
+    .map((b) => ({
+      driveId: b.driveId,
+      drive: driveName.get(b.driveId) ?? "—",
+      role: b.roleId ? roleName.get(b.roleId) ?? "—" : "Common test",
+      registered: Number(b.registered),
+      completed: Number(b.completed),
+      qualified: Number(b.qualified),
+      notQualified: Number(b.notQualified),
+      pending: Number(b.pending),
+    }))
+    .sort((x, y) => x.drive.localeCompare(y.drive) || x.role.localeCompare(y.role));
+  const cellHref = (row: { driveId: string; role: string }, extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams({ drive: row.driveId, ...(row.role !== "Common test" && row.role !== "—" ? { role: row.role } : {}), ...extra });
+    return `/console/candidates?${p.toString()}`;
+  };
 
   const s = Object.fromEntries(byState.map((x) => [x.state, x._count._all])) as Record<string, number>;
   const r = Object.fromEntries(byRec.map((x) => [x.recommendation ?? "NONE", x._count._all])) as Record<string, number>;
@@ -82,11 +126,20 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <PageHeader
         title={user.role === "HR" ? "HR Dashboard" : `Welcome, ${user.name.split(" ")[0]}`}
         description={`${ROLE_LABELS[user.role]} · recruitment funnel, evaluations and decisions at a glance.`}
-        actions={<DriveFilter drives={drives} value={drive} />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <DriveFilter drives={drives} value={drive} clear={["role"]} />
+            {drive && driveRoles.length > 0 && (
+              <DriveFilter drives={driveRoles.map((r) => ({ id: r.id, name: r.title }))} value={roleSel?.id} param="role" allLabel="All roles" label="Filter by job role" />
+            )}
+          </div>
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Registered" value={registered} icon={<UserPlus className="h-5 w-5" />} tone="brand" />
+        <Link href={listHref()} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Registered students" value={registered} hint="Click to see the list" icon={<UserPlus className="h-5 w-5" />} tone="brand" />
+        </Link>
         <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
           <StatCard
             label="Open campus drives"
@@ -105,15 +158,21 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             tone="green"
           />
         </Link>
-        <StatCard label="Qualified" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
-        <StatCard label="Not qualified" value={r.NOT_QUALIFIED ?? 0} icon={<XCircle className="h-5 w-5" />} tone="red" />
-        <StatCard
-          label="Pending review"
-          value={(r.PENDING_HR_REVIEW ?? 0) + (s.EVALUATING ?? 0) + (s.SUBMITTED ?? 0)}
-          hint={`${pendingReview} answer(s) in the review queue`}
-          icon={<Hourglass className="h-5 w-5" />}
-          tone="amber"
-        />
+        <Link href={listHref({ rec: "QUALIFIED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Qualified students" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected · click to see`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
+        </Link>
+        <Link href={listHref({ rec: "NOT_QUALIFIED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Not qualified students" value={r.NOT_QUALIFIED ?? 0} hint="Click to see the list" icon={<XCircle className="h-5 w-5" />} tone="red" />
+        </Link>
+        <Link href={listHref({ state: "PENDING" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Result pending"
+            value={(r.PENDING_HR_REVIEW ?? 0) + (s.EVALUATING ?? 0) + (s.SUBMITTED ?? 0)}
+            hint={`${pendingReview} answer(s) in the review queue · click to see students`}
+            icon={<Hourglass className="h-5 w-5" />}
+            tone="amber"
+          />
+        </Link>
       </div>
 
       {canDecide && (
@@ -122,7 +181,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             title="Awaiting your decision"
             description={`${awaitingCount} evaluated candidate(s) without a final HR decision — highest scores first.`}
             actions={
-              <Link href="/console/candidates?state=EVALUATED&decision=UNDECIDED" className="text-sm font-medium text-brand-700 hover:underline">
+              <Link href={listHref({ state: "EVALUATED", decision: "UNDECIDED" })} className="text-sm font-medium text-brand-700 hover:underline">
                 View all
               </Link>
             }
@@ -159,6 +218,57 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </Card>
       )}
 
+      <Card className="mt-6">
+        <CardHeader
+          title="Students by drive and job role"
+          description="Click any number to see those students."
+        />
+        {bdRows.length === 0 ? (
+          <p className="p-6 text-sm text-slate-500">No students have registered yet.</p>
+        ) : (
+          <Table className="min-w-[820px]">
+            <THead>
+              <tr>
+                <TH>Drive</TH>
+                <TH>Job role</TH>
+                <TH className="text-right">Registered</TH>
+                <TH className="text-right">Test done</TH>
+                <TH className="text-right">Qualified</TH>
+                <TH className="text-right">Not qualified</TH>
+                <TH className="text-right">Result pending</TH>
+              </tr>
+            </THead>
+            <TBody>
+              {bdRows.map((row) => (
+                <TR key={`${row.driveId}-${row.role}`}>
+                  <TD className="font-medium text-slate-900">{row.drive}</TD>
+                  <TD>{row.role}</TD>
+                  {(
+                    [
+                      [row.registered, {}, "text-slate-900"],
+                      [row.completed, { state: "COMPLETED" }, "text-slate-900"],
+                      [row.qualified, { rec: "QUALIFIED" }, "text-emerald-700"],
+                      [row.notQualified, { rec: "NOT_QUALIFIED" }, "text-red-700"],
+                      [row.pending, { state: "PENDING" }, "text-amber-700"],
+                    ] as const
+                  ).map(([n, extra, tone], i) => (
+                    <TD key={i} className="text-right tabular-nums">
+                      {n > 0 ? (
+                        <Link href={cellHref(row, extra)} className={`font-semibold underline-offset-2 hover:underline ${tone}`}>
+                          {n}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-300">0</span>
+                      )}
+                    </TD>
+                  ))}
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Card>
+
       <div className="mt-6 grid gap-6 xl:grid-cols-5">
         <Card className="xl:col-span-2">
           <CardHeader title="Score distribution" description="Evaluated candidates by overall percentage" />
@@ -186,7 +296,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             title="Latest submissions"
             actions={
               can(user.role, "candidates.view") && (
-                <Link href={drive ? `/console/candidates?drive=${drive}` : "/console/candidates"} className="text-sm font-medium text-brand-700 hover:underline">
+                <Link href={listHref()} className="text-sm font-medium text-brand-700 hover:underline">
                   View all →
                 </Link>
               )

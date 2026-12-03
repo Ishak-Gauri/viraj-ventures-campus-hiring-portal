@@ -32,7 +32,7 @@ export function BankRolesForm({ action, roles }: { action: (s: ActionState, fd: 
                 : "flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:border-brand-400"
             }
           >
-            <input type="checkbox" name="jobRoleIds" value={r.id} disabled={r.inDrive} defaultChecked={false} className="mt-1 h-4 w-4 accent-brand-600" />
+            <input type="checkbox" name="jobRoleIds" value={r.id} disabled={r.inDrive} defaultChecked={r.inDrive} className="mt-1 h-4 w-4 accent-brand-600" />
             <span className="min-w-0">
               <span className="block break-words text-sm font-semibold text-slate-900">{r.name}</span>
               <span className="block text-xs text-slate-500">{r.approved} approved question(s)</span>
