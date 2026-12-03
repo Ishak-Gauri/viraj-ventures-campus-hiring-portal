@@ -89,6 +89,8 @@ jobs:
         run: npm run typecheck
 
   # ── Automatic deploys: only after "Build & test" passes on a push ──────────
+  # Nothing deploy-related lives on the server: GitHub SSHes in and runs these steps.
+  # The app runs as ONE PM2 process (`npm start`), like the other sites on the server.
   deploy-dev:
     name: Deploy to dev server
     needs: check
@@ -104,14 +106,41 @@ jobs:
     steps:
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: /home/dev/devexam.viraajventures.com
+          PM2_NAME: dev.devexam.viraajventures.com
+          APP_PORT: "4044"
+          BRANCH: dev
         with:
           host: ${{ secrets.DEV_SSH_HOST }}
           username: ${{ secrets.DEV_SSH_USER }}
           key: ${{ secrets.DEV_SSH_KEY }}
           port: ${{ secrets.DEV_SSH_PORT || 22 }}
           command_timeout: 20m
+          envs: APP_DIR,PM2_NAME,APP_PORT,BRANCH
           script: |
-            bash /home/dev/devexam.viraajventures.com/deploy/deploy.sh dev
+            set -e
+            export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            cd "$APP_DIR"
+            test -f .env || { echo "✖ $APP_DIR/.env is missing"; exit 1; }
+            git fetch --prune origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            echo "▶ $(git log -1 --format='%h %s')"
+            npm ci --no-audit --no-fund
+            npx prisma migrate deploy
+            npm run build
+            if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
+              PORT="$APP_PORT" pm2 restart "$PM2_NAME" --update-env
+            else
+              PORT="$APP_PORT" pm2 start npm --name "$PM2_NAME" -- start
+            fi
+            pm2 save >/dev/null
+            for i in $(seq 1 30); do
+              curl -fsS "http://127.0.0.1:$APP_PORT/api/health" && echo && echo "✔ healthy" && exit 0
+              sleep 2
+            done
+            pm2 logs "$PM2_NAME" --nostream --lines 60; exit 1
+
       - name: Check the website
         run: |
           for i in $(seq 1 10); do
@@ -139,7 +168,7 @@ jobs:
           DIR: ${{ secrets.PROD_APP_DIR }}
         run: |
           if [ -z "$HOST" ] || [ -z "$DIR" ]; then
-            echo "::notice::PROD_SSH_HOST / PROD_APP_DIR are not set — production deploy skipped."
+            echo "::notice::PROD_* secrets are not set — production deploy skipped."
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
@@ -147,11 +176,36 @@ jobs:
       - name: Deploy over SSH
         if: steps.ready.outputs.go == 'true'
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          PM2_NAME: ${{ secrets.PROD_PM2_NAME }}
+          APP_PORT: ${{ secrets.PROD_PORT }}
+          BRANCH: main
         with:
           host: ${{ secrets.PROD_SSH_HOST }}
           username: ${{ secrets.PROD_SSH_USER }}
           key: ${{ secrets.PROD_SSH_KEY }}
           port: ${{ secrets.PROD_SSH_PORT || 22 }}
           command_timeout: 20m
+          envs: APP_DIR,PM2_NAME,APP_PORT,BRANCH
           script: |
-            ECOSYSTEM=deploy/ecosystem.prod.config.cjs bash "${{ secrets.PROD_APP_DIR }}/deploy/deploy.sh" main
+            set -e
+            export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            cd "$APP_DIR"
+            test -f .env || { echo "✖ $APP_DIR/.env is missing"; exit 1; }
+            git fetch --prune origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            npm ci --no-audit --no-fund
+            npx prisma migrate deploy
+            npm run build
+            if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
+              PORT="$APP_PORT" pm2 restart "$PM2_NAME" --update-env
+            else
+              PORT="$APP_PORT" pm2 start npm --name "$PM2_NAME" -- start
+            fi
+            pm2 save >/dev/null
+            for i in $(seq 1 30); do
+              curl -fsS "http://127.0.0.1:$APP_PORT/api/health" && exit 0
+              sleep 2
+            done
+            pm2 logs "$PM2_NAME" --nostream --lines 60; exit 1
