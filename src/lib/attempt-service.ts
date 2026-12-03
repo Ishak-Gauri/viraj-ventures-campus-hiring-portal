@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { SQL_NOW } from "./sql-time";
 import { env } from "./env";
 import { enqueue } from "./jobs";
 import { loadBlueprint, toSnapshot } from "./blueprint";
@@ -200,14 +201,14 @@ export async function saveResponses(attemptId: string, nonce: string, items: Sav
             OR length(btrim(COALESCE(${text}::text, aq."answerText", ''))) > 0
           THEN 'ANSWERED' ELSE 'NOT_ANSWERED' END)::"ResponseStatus",
         "saveSeq" = ${it.seq}::int,
-        "savedAt" = now()
+        "savedAt" = ${SQL_NOW}
       FROM "Attempt" AS a
       WHERE aq.id = ${it.id}
         AND aq."attemptId" = ${attemptId}
         AND a.id = aq."attemptId"
         AND a.state = 'IN_PROGRESS'
         AND a."sessionNonce" = ${nonce}
-        AND a."expiresAt" + make_interval(secs => ${grace}::double precision) > now()
+        AND a."expiresAt" + make_interval(secs => ${grace}::double precision) > ${SQL_NOW}
         AND aq."saveSeq" < ${it.seq}::int`;
     (n > 0 ? saved : skipped).push(it.id);
   }
@@ -240,10 +241,10 @@ export async function submitAttempt(
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     UPDATE "Attempt" SET
       state = 'SUBMITTED',
-      "submittedAt" = now(),
+      "submittedAt" = ${SQL_NOW},
       "submitReason" = ${reason}::"SubmitReason",
-      "timeTakenSec" = GREATEST(0, EXTRACT(EPOCH FROM (LEAST(now(), "expiresAt") - "startedAt")))::int,
-      "updatedAt" = now()
+      "timeTakenSec" = GREATEST(0, EXTRACT(EPOCH FROM (LEAST(${SQL_NOW}, "expiresAt") - "startedAt")))::int,
+      "updatedAt" = ${SQL_NOW}
     WHERE id = ${attemptId} AND state = 'IN_PROGRESS' ${nonceCheck}
     RETURNING id`;
   if (rows.length === 0) return false;
@@ -257,13 +258,13 @@ export async function sweepExpiredAttempts(batch = 500): Promise<number> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     UPDATE "Attempt" SET
       state = 'SUBMITTED',
-      "submittedAt" = now(),
+      "submittedAt" = ${SQL_NOW},
       "submitReason" = 'TIMER_SERVER',
       "timeTakenSec" = GREATEST(0, EXTRACT(EPOCH FROM ("expiresAt" - "startedAt")))::int,
-      "updatedAt" = now()
+      "updatedAt" = ${SQL_NOW}
     WHERE id IN (
       SELECT id FROM "Attempt"
-      WHERE state = 'IN_PROGRESS' AND "expiresAt" + make_interval(secs => ${grace}::double precision) < now()
+      WHERE state = 'IN_PROGRESS' AND "expiresAt" + make_interval(secs => ${grace}::double precision) < ${SQL_NOW}
       LIMIT ${batch}::int
       FOR UPDATE SKIP LOCKED
     )
@@ -278,7 +279,7 @@ export async function sweepExpiredAttempts(batch = 500): Promise<number> {
  */
 export async function recordViolation(attemptId: string, nonce: string): Promise<number> {
   const rows = await prisma.$queryRaw<{ tabSwitchCount: number }[]>`
-    UPDATE "Attempt" SET "tabSwitchCount" = "tabSwitchCount" + 1, "updatedAt" = now()
+    UPDATE "Attempt" SET "tabSwitchCount" = "tabSwitchCount" + 1, "updatedAt" = ${SQL_NOW}
     WHERE id = ${attemptId} AND state = 'IN_PROGRESS' AND "sessionNonce" = ${nonce}
     RETURNING "tabSwitchCount"`;
   return rows[0]?.tabSwitchCount ?? 0;

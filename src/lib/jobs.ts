@@ -2,6 +2,7 @@
 // Many worker processes can poll concurrently without double-processing a job.
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { SQL_NOW } from "./sql-time";
 
 export type JobPayloads = {
   "attempt.score": { attemptId: string };
@@ -40,11 +41,11 @@ export interface ClaimedJob {
 
 export async function claimJobs(workerId: string, limit: number): Promise<ClaimedJob[]> {
   return prisma.$queryRaw<ClaimedJob[]>`
-    UPDATE "Job" SET status = 'RUNNING', "lockedAt" = now(), "lockedBy" = ${workerId},
-           attempts = attempts + 1, "updatedAt" = now()
+    UPDATE "Job" SET status = 'RUNNING', "lockedAt" = ${SQL_NOW}, "lockedBy" = ${workerId},
+           attempts = attempts + 1, "updatedAt" = ${SQL_NOW}
     WHERE id IN (
       SELECT id FROM "Job"
-      WHERE status = 'QUEUED' AND "runAt" <= now()
+      WHERE status = 'QUEUED' AND "runAt" <= ${SQL_NOW}
       ORDER BY "runAt"
       LIMIT ${limit}::int
       FOR UPDATE SKIP LOCKED
@@ -76,12 +77,12 @@ export async function failJob(job: ClaimedJob, err: unknown) {
 /** Re-queue jobs whose worker died mid-run. */
 export async function recoverStaleJobs(olderThanMinutes = 10) {
   return prisma.$executeRaw`
-    UPDATE "Job" SET status = 'QUEUED', "lockedAt" = NULL, "lockedBy" = NULL, "updatedAt" = now()
-    WHERE status = 'RUNNING' AND "lockedAt" < now() - make_interval(mins => ${olderThanMinutes}::int)`;
+    UPDATE "Job" SET status = 'QUEUED', "lockedAt" = NULL, "lockedBy" = NULL, "updatedAt" = ${SQL_NOW}
+    WHERE status = 'RUNNING' AND "lockedAt" < ${SQL_NOW} - make_interval(mins => ${olderThanMinutes}::int)`;
 }
 
 /** Remove finished jobs after N days to keep the table small. */
 export async function pruneJobs(days = 7) {
   return prisma.$executeRaw`
-    DELETE FROM "Job" WHERE status = 'DONE' AND "updatedAt" < now() - make_interval(days => ${days}::int)`;
+    DELETE FROM "Job" WHERE status = 'DONE' AND "updatedAt" < ${SQL_NOW} - make_interval(days => ${days}::int)`;
 }
