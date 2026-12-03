@@ -85,7 +85,7 @@ export const driveInputSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use 3–60 lowercase letters, digits or dashes"),
+    .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use only small letters, numbers and dashes (-), at least 3 characters"),
   description: z.string().trim().max(3000).optional().default(""),
   colleges: z.array(trimmed(1, 200)).default([]),
   eligibleCourses: z.array(trimmed(1, 120)).default([]),
@@ -157,6 +157,13 @@ export const aiGenerateSchema = z.object({
   marks: z.coerce.number().positive().max(100),
   context: z.string().trim().max(4000).optional().default(""),
   language: z.string().trim().min(2).max(10).default("en"),
+  // Prompt-engineering options (all optional; server turns them into fixed instructions)
+  audience: z.enum(["FRESHER", "JUNIOR", "EXPERIENCED"]).optional().default("FRESHER"),
+  cognitive: z.enum(["ANY", "RECALL", "UNDERSTAND", "APPLY", "ANALYZE"]).optional().default("ANY"),
+  style: z.enum(["ANY", "CONCEPT", "SCENARIO", "CODE", "NUMERICAL", "CASE_STUDY"]).optional().default("ANY"),
+  explanation: z.enum(["SHORT", "DETAILED"]).optional().default("SHORT"),
+  avoid: z.string().trim().max(1000).optional().default(""),
+  temperature: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().min(0).max(2).optional()),
 });
 
 export function zodMessage(err: z.ZodError): string {

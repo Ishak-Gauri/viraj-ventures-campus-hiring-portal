@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { QuestionPicker } from "./question-picker";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Checkbox, Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -27,6 +28,7 @@ export function AssessmentForm({
   submitLabel = "Save settings",
   roles,
   defaultRoleId,
+  withPicker = false,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: AssessmentValues;
@@ -34,59 +36,85 @@ export function AssessmentForm({
   submitLabel?: string;
   roles: { id: string; name: string }[];
   defaultRoleId?: string;
+  /** New test paper: let the user tick existing questions from the role bank. */
+  withPicker?: boolean;
 }) {
   const [state, formAction] = useActionState(action, {});
+  const [roleId, setRoleId] = useState(values?.jobRoleId ?? defaultRoleId ?? "");
   const f = state.fields ?? {};
   return (
     <form action={formAction}>
-      <Card>
-        <CardHeader title="Settings" description={readOnly ? "Read-only: this version is published." : undefined} />
-        <CardBody>
-          <fieldset disabled={readOnly} className="space-y-5">
-            {state.error && <FormAlert>{state.error}</FormAlert>}
-            {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
-            <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} hint="Only questions from this role's bank can be used in this assessment.">
-              <Select id="jobRoleId" name="jobRoleId" defaultValue={values?.jobRoleId ?? defaultRoleId ?? ""} required>
-                <option value="" disabled>Select job role…</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Title" htmlFor="title" required error={f.title}>
-              <Input id="title" name="title" defaultValue={values?.title} required />
-            </Field>
-            <Field label="Description (internal)" htmlFor="description">
-              <Textarea id="description" name="description" rows={2} defaultValue={values?.description} />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Duration (minutes)" htmlFor="durationMinutes" required error={f.durationMinutes}>
-                <Input id="durationMinutes" name="durationMinutes" type="number" min={1} max={600} defaultValue={values?.durationMinutes ?? 60} required />
+      <fieldset disabled={readOnly} className="space-y-6">
+        {readOnly && <FormAlert tone="info">Read-only: this version is published. Make a new version to change it.</FormAlert>}
+        {state.error && <FormAlert>{state.error}</FormAlert>}
+        {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="1. Basic details" description="Which job role this test is for and what it is called." />
+            <CardBody className="space-y-5">
+              <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} hint="The test can only use questions from this role's bank.">
+                <Select id="jobRoleId" name="jobRoleId" value={roleId} onChange={(e) => setRoleId(e.target.value)} required>
+                  <option value="" disabled>Select job role…</option>
+                  {roles.map((r) => (
+                    <option key={r.id} value={r.id}>{r.name}</option>
+                  ))}
+                </Select>
               </Field>
-              <Field label="Pass mark (%)" htmlFor="passPercentage" required error={f.passPercentage}>
-                <Input id="passPercentage" name="passPercentage" type="number" min={0} max={100} step={0.5} defaultValue={values?.passPercentage ?? 60} required />
+              <Field label="Test name" htmlFor="title" required error={f.title} hint="Example: QA Engineer — Round 1">
+                <Input id="title" name="title" defaultValue={values?.title} required placeholder="QA Engineer — Round 1" />
               </Field>
-              <Field label="Conditional mark (%)" htmlFor="conditionalPercentage" hint="Optional lower band" error={f.conditionalPercentage}>
-                <Input id="conditionalPercentage" name="conditionalPercentage" type="number" min={0} max={100} step={0.5} defaultValue={values?.conditionalPercentage ?? ""} />
+              <Field label="Note for staff (not shown to students)" htmlFor="description">
+                <Textarea id="description" name="description" rows={3} defaultValue={values?.description} />
               </Field>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Checkbox name="negativeMarking" defaultChecked={values?.negativeMarking} label="Negative marking for wrong objective answers" />
-              <Checkbox name="useSectionWeightage" defaultChecked={values?.useSectionWeightage} label="Use section weightage for qualification" />
-              <Checkbox name="shuffleQuestions" defaultChecked={values?.shuffleQuestions ?? true} label="Randomize question order per candidate" />
-              <Checkbox name="shuffleOptions" defaultChecked={values?.shuffleOptions ?? true} label="Randomize option order (where safe)" />
-            </div>
-            <Field label="Candidate instructions (additional)" htmlFor="instructions" hint="Shown on the instructions page in addition to the standard rules.">
-              <Textarea id="instructions" name="instructions" rows={4} defaultValue={values?.instructions} />
-            </Field>
-            {!readOnly && (
-              <div className="flex justify-end">
-                <SubmitButton pendingText="Saving…">{submitLabel}</SubmitButton>
+              <Field label="Extra instructions for students" htmlFor="instructions" hint="Shown before the test starts, after the standard rules.">
+                <Textarea id="instructions" name="instructions" rows={4} defaultValue={values?.instructions} />
+              </Field>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="2. Time and marks" description="How long the test is and what score is needed to pass." />
+            <CardBody className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Test time (minutes)" htmlFor="durationMinutes" required error={f.durationMinutes}>
+                  <Input id="durationMinutes" name="durationMinutes" type="number" min={1} max={600} defaultValue={values?.durationMinutes ?? 60} required />
+                </Field>
+                <Field label="Pass mark (%)" htmlFor="passPercentage" required error={f.passPercentage}>
+                  <Input id="passPercentage" name="passPercentage" type="number" min={0} max={100} step={0.5} defaultValue={values?.passPercentage ?? 60} required />
+                </Field>
+                <Field label="Conditional pass (%)" htmlFor="conditionalPercentage" hint="Optional" error={f.conditionalPercentage}>
+                  <Input id="conditionalPercentage" name="conditionalPercentage" type="number" min={0} max={100} step={0.5} defaultValue={values?.conditionalPercentage ?? ""} />
+                </Field>
               </div>
-            )}
-          </fieldset>
-        </CardBody>
-      </Card>
+              <p className="-mt-2 text-xs text-slate-500">
+                Score ≥ pass mark = <b>Qualified</b>. Between conditional pass and pass mark = <b>Conditionally selected</b>. Below = <b>Not qualified</b>.
+              </p>
+              <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+                <Checkbox name="shuffleQuestions" defaultChecked={values?.shuffleQuestions ?? true} label="Mix up question order for each student" />
+                <Checkbox name="shuffleOptions" defaultChecked={values?.shuffleOptions ?? true} label="Mix up answer options (A/B/C/D) for each student" />
+                <Checkbox name="negativeMarking" defaultChecked={values?.negativeMarking} label="Cut marks for wrong answers (negative marking)" />
+                <Checkbox name="useSectionWeightage" defaultChecked={values?.useSectionWeightage} label="Use section weightage when deciding pass / fail" />
+              </div>
+            </CardBody>
+          </Card>
+        </div>
+        {withPicker && !readOnly && (
+          <Card>
+            <CardHeader
+              title="3. Questions (optional)"
+              description="Already have questions in this role's bank? Tick the ones you want in this test. Or skip this and add questions (also with AI) on the next page."
+            />
+            <CardBody>
+              <QuestionPicker roleId={roleId} />
+            </CardBody>
+          </Card>
+        )}
+        {!readOnly && (
+          <div className="flex justify-end">
+            <SubmitButton pendingText="Saving…">{submitLabel}</SubmitButton>
+          </div>
+        )}
+      </fieldset>
     </form>
   );
 }

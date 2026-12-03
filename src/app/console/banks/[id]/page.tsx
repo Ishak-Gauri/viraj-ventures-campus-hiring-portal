@@ -15,6 +15,7 @@ import { SelectAll } from "@/components/select-all";
 import { ConfirmButton } from "@/components/confirm-button";
 import { stripMarkdown } from "@/components/rich-text";
 import { formatDateTime, titleCase } from "@/lib/utils";
+import { getSettings } from "@/lib/settings";
 import { AiQuestionPanel } from "../../assessments/[id]/section-ai-fill";
 import { bulkStatusAction } from "../../questions/actions";
 import { RoleForm } from "../role-forms";
@@ -84,7 +85,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
       </div>
 
       <div className="mt-6">
-        <AiQuestionPanel title="Add questions with AI" roleName={role.name} jobRoleId={id} subjectDefault={role.name} />
+        <AiQuestionPanel title="Add questions with AI" roleName={role.name} jobRoleId={id} subjectDefault={role.name} defaultTemperature={(await getSettings()).aiGenTemperature} />
       </div>
 
       {/* Questions */}

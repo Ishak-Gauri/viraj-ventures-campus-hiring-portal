@@ -25,11 +25,31 @@ function parseCustomFields(raw: FormDataEntryValue | null) {
     });
 }
 
+/** "IIT Roorkee — Software Engineer 2027" → "iit-roorkee-software-engineer-2027" (unique). */
+async function autoCode(name: string, exceptId: string | null) {
+  let base = name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/g, "");
+  if (base.length < 3) base = `drive-${base || Date.now().toString(36)}`;
+  for (let i = 1; i < 50; i++) {
+    const code = i === 1 ? base : `${base}-${i}`;
+    const hit = await prisma.drive.findUnique({ where: { code }, select: { id: true } });
+    if (!hit || hit.id === exceptId) return code;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
 export async function saveDrive(id: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("drives.manage");
+  const rawName = String(fd.get("name") ?? "").trim();
+  const rawCode = String(fd.get("code") ?? "").trim();
   const parsed = driveInputSchema.safeParse({
-    name: fd.get("name"),
-    code: fd.get("code"),
+    name: rawName,
+    code: rawCode || (rawName.length >= 3 ? await autoCode(rawName, id) : ""),
     description: fd.get("description") ?? "",
     status: fd.get("status"),
     assessmentId: fd.get("assessmentId") || null,
@@ -44,7 +64,11 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
   const d = parsed.data;
   if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) return { error: "End time must be after start time.", fields: { endsAt: "Must be after start" } };
 
-  if (d.status === "OPEN") {
+  const pickedRoles = fd.getAll("jobRoleIds").map(String).filter(Boolean);
+  const roleMins = Math.round(Number(fd.get("roleDurationMinutes") || 0));
+  if (roleMins && (roleMins < 5 || roleMins > 600)) return { error: "Test time must be between 5 and 600 minutes.", fields: {} };
+
+  if (d.status === "OPEN" && pickedRoles.length === 0) {
     const liveRoles = id
       ? await prisma.driveRole.count({ where: { driveId: id, assessment: { status: { in: ["PUBLISHED", "ACTIVE"] } } } })
       : 0;
@@ -77,10 +101,22 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
     }
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")
-      return { error: "That URL code is already used by another drive.", fields: { code: "Already in use" } };
+      return { error: "This drive link is already used by another drive. Change the link a little (for example add -2).", fields: { code: "Already used" } };
     throw err;
   }
+  // Job roles picked on the form (New drive page)
+  if (pickedRoles.length && id) {
+    const { addJobRolesToDrive } = await import("@/lib/role-setup");
+    const r = await addJobRolesToDrive(id, pickedRoles, user.id, roleMins ? { durationMinutes: roleMins } : {});
+    const live = await prisma.driveRole.count({ where: { driveId: id, assessment: { status: { in: ["PUBLISHED", "ACTIVE"] } } } });
+    if (d.status === "OPEN" && !live && !d.assessmentId) await prisma.drive.update({ where: { id }, data: { status: "DRAFT" } });
+    if (r.errors.length) {
+      revalidatePath("/console/drives");
+      redirect(`/console/drives/${id}?notice=${encodeURIComponent(`Drive saved. Some roles could not be added: ${r.errors.join(" ")}`)}`);
+    }
+  }
   revalidatePath("/console/drives");
+  revalidatePath("/");
   redirect("/console/drives");
 }
 
@@ -174,7 +210,9 @@ export async function addRolesFromBanks(driveId: string, _: ActionState, fd: For
   const ids = fd.getAll("jobRoleIds").map(String).filter(Boolean);
   if (!ids.length) return { error: "Tick at least one role." };
   const { addJobRolesToDrive } = await import("@/lib/role-setup");
-  const r = await addJobRolesToDrive(driveId, ids, user.id);
+  const mins = Math.round(Number(fd.get("durationMinutes") || 0));
+  if (mins && (mins < 5 || mins > 600)) return { error: "Test time must be between 5 and 600 minutes." };
+  const r = await addJobRolesToDrive(driveId, ids, user.id, mins ? { durationMinutes: mins } : {});
   revalidatePath(`/console/drives/${driveId}`);
   revalidatePath("/console/drives");
   revalidatePath("/console/assessments");
@@ -186,4 +224,19 @@ export async function addRolesFromBanks(driveId: string, _: ActionState, fd: For
   ].filter(Boolean);
   if (r.errors.length) return { error: [...parts, ...r.errors].join(" ") };
   return { ok: true, message: parts.join(" ") || "Nothing to add." };
+}
+
+/** Delete a drive together with all its candidates and their test answers (System admin). */
+export async function deleteDriveWithCandidates(id: string) {
+  const user = await requireStaff("candidates.delete");
+  const d = await prisma.drive.findUniqueOrThrow({ where: { id }, select: { name: true, _count: { select: { candidates: true } } } });
+  await prisma.$transaction([
+    prisma.attempt.deleteMany({ where: { candidate: { driveId: id } } }),
+    prisma.candidate.deleteMany({ where: { driveId: id } }),
+    prisma.drive.delete({ where: { id } }),
+  ]);
+  await audit({ type: "STAFF", id: user.id }, "drive.deleted_with_candidates", { type: "Drive", id }, { name: d.name, candidates: d._count.candidates });
+  revalidatePath("/console/drives");
+  revalidatePath("/console");
+  revalidatePath("/console/candidates");
 }

@@ -39,8 +39,29 @@ export async function createAssessment(_: ActionState, fd: FormData): Promise<Ac
   const user = await requireStaff("assessments.manage");
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
-  const a = await prisma.assessment.create({ data: { ...parsed.data, createdById: user.id } });
-  await audit({ type: "STAFF", id: user.id }, "assessment.created", { type: "Assessment", id: a.id });
+  const picks = [...new Set(fd.getAll("pick").map(String).filter(Boolean))].slice(0, 1000);
+  const chosen = picks.length
+    ? await prisma.question.findMany({
+        where: { id: { in: picks }, jobRoleId: parsed.data.jobRoleId, status: "APPROVED" },
+        select: { id: true, subject: true },
+      })
+    : [];
+  const a = await prisma.$transaction(async (tx) => {
+    const created = await tx.assessment.create({ data: { ...parsed.data, createdById: user.id } });
+    // One section per subject; every student gets all picked questions of that section.
+    const groups = new Map<string, string[]>();
+    for (const q of chosen) {
+      const key = q.subject?.trim() || "General";
+      groups.set(key, [...(groups.get(key) ?? []), q.id]);
+    }
+    let order = 0;
+    for (const [title, ids] of groups) {
+      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount: ids.length, weightage: 1 } });
+      await tx.sectionQuestion.createMany({ data: ids.map((questionId) => ({ sectionId: sec.id, questionId })), skipDuplicates: true });
+    }
+    return created;
+  });
+  await audit({ type: "STAFF", id: user.id }, "assessment.created", { type: "Assessment", id: a.id }, { pickedQuestions: chosen.length });
   redirect(`/console/assessments/${a.id}`);
 }
 
@@ -52,7 +73,8 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   await prisma.assessment.update({ where: { id }, data: parsed.data });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);
-  return { ok: true, message: "Settings saved." };
+  revalidatePath("/console/assessments");
+  redirect(`/console/assessments/${id}`);
 }
 
 type SectionParse =
@@ -281,4 +303,19 @@ export async function setAssessmentRole(id: string, fd: FormData) {
   await audit({ type: "STAFF", id: user.id }, "assessment.role_set", { type: "Assessment", id }, { jobRoleId });
   revalidatePath("/console/assessments");
   revalidatePath(`/console/assessments/${id}`);
+}
+
+/** Change the test time. Allowed for every status except Archived; running tests keep their own end time. */
+export async function setAssessmentDuration(id: string, fd: FormData) {
+  const user = await requireStaff("assessments.manage");
+  const minutes = Math.round(Number(fd.get("durationMinutes")));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 600) throw new Error("Test time must be between 1 and 600 minutes.");
+  const a = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { status: true, durationMinutes: true } });
+  if (a.status === "ARCHIVED") throw new Error("Archived tests cannot be changed. Restore it first.");
+  await prisma.assessment.update({ where: { id }, data: { durationMinutes: minutes } });
+  invalidateBlueprint(id);
+  await audit({ type: "STAFF", id: user.id }, "assessment.duration_set", { type: "Assessment", id }, { from: a.durationMinutes, to: minutes });
+  revalidatePath("/console/assessments");
+  revalidatePath(`/console/assessments/${id}`);
+  revalidatePath("/");
 }

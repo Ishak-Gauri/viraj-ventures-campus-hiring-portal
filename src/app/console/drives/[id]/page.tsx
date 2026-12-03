@@ -19,9 +19,10 @@ import { Trash2 } from "lucide-react";
 
 export const metadata = { title: "Edit drive" };
 
-export default async function EditDrivePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditDrivePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ notice?: string }> }) {
   await requireStaff("drives.manage");
   const { id } = await params;
+  const { notice } = await searchParams;
   const [drive, assessments, jobRoles] = await Promise.all([
     prisma.drive.findUnique({
       where: { id },
@@ -79,6 +80,11 @@ export default async function EditDrivePage({ params }: { params: Promise<{ id: 
           </>
         }
       />
+      {notice && (
+        <div role="alert" className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {notice}
+        </div>
+      )}
 
       <Card className="mb-6 overflow-hidden">
         <CardHeader

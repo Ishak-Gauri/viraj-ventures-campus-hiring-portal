@@ -39,7 +39,7 @@ You can also use **Terminal → Run Task… → "Run app + worker"**, or debug w
 |---|---|
 | http://localhost:3000 | Candidate portal (open drives) |
 | http://localhost:3000/drive/demo-drive | Demo drive: register and take the test |
-| http://localhost:3000/login | Staff console (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) |
+| http://localhost:3000/admin | Staff console (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`) |
 
 > **The worker must be running.** It scores submissions, runs AI evaluation and auto-submits attempts whose timer ran out.
 

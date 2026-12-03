@@ -28,7 +28,7 @@ export async function getStaff(): Promise<StaffUser | null> {
 /** For pages and server actions: redirects when unauthenticated / unauthorised. */
 export async function requireStaff(perm?: Permission): Promise<StaffUser> {
   const user = await getStaff();
-  if (!user) redirect("/login");
+  if (!user) redirect("/admin");
   if (perm && !can(user.role, perm)) redirect("/console/forbidden");
   return user;
 }

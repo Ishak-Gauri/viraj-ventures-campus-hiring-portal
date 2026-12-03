@@ -12,16 +12,18 @@ import { ActionMenu } from "@/components/action-menu";
 import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Archive, Copy, ExternalLink, FileSearch, Lock, PenLine, Play, Trash2 } from "lucide-react";
-import { deleteDrive, duplicateDrive, setDriveStatus } from "./actions";
+import { deleteDrive, deleteDriveWithCandidates, duplicateDrive, setDriveStatus } from "./actions";
+import { can } from "@/lib/permissions";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
 
 export const metadata = { title: "Recruitment drives" };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 8;
 
 export default async function DrivesPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
-  await requireStaff("drives.manage");
+  const user = await requireStaff("drives.manage");
+  const canDeleteAll = can(user.role, "candidates.delete");
   const sp = await searchParams;
   const page = pageOf(sp.page);
   const q = (sp.q ?? "").trim();
@@ -32,7 +34,11 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
-    include: { assessment: { select: { title: true, version: true, status: true } }, _count: { select: { candidates: true } } },
+    include: {
+      assessment: { select: { title: true, version: true, status: true } },
+      roles: { orderBy: { order: "asc" }, select: { title: true, assessment: { select: { status: true } } } },
+      _count: { select: { candidates: true } },
+    },
   });
 
   return (
@@ -51,21 +57,22 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
         {drives.length === 0 ? (
           <EmptyState title="No drives yet" description="Create your first recruitment drive." action={<LinkButton href="/console/drives/new">New drive</LinkButton>} />
         ) : (
-          <Table className="min-w-[1000px]">
+          <Table className="min-w-[860px]">
             <THead>
               <tr>
                 <TH>Drive</TH>
                 <TH>Status</TH>
                 <TH>Candidate link</TH>
-                <TH>Assessment</TH>
-                <TH>Window</TH>
+                <TH>Test / job roles</TH>
+                <TH>Registration dates</TH>
                 <TH className="text-right">Candidates</TH>
                 <TH className="text-right">Actions</TH>
               </tr>
             </THead>
             <TBody>
               {drives.map((d) => {
-                const live = d.status === "OPEN" && d.assessment && ["PUBLISHED", "ACTIVE"].includes(d.assessment.status);
+                const isLive = (s?: string) => !!s && ["PUBLISHED", "ACTIVE"].includes(s);
+                const live = d.status === "OPEN" && (isLive(d.assessment?.status) || d.roles.some((r) => isLive(r.assessment.status)));
                 return (
                   <TR key={d.id}>
                     <TD>
@@ -81,9 +88,27 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                       <CopyLink path={`/drive/${d.code}`} compact />
                       {!live && <p className="mt-1 text-[11px] text-amber-700">Not accepting candidates yet</p>}
                     </TD>
-                    <TD className="text-sm">{d.assessment ? `${d.assessment.title} (v${d.assessment.version})` : <span className="text-slate-400">Not set</span>}</TD>
+                    <TD className="text-sm">
+                      {d.roles.length > 0 ? (
+                        <>
+                          <p className="font-medium text-slate-800">{d.roles.length} job role(s)</p>
+                          <p className="text-xs text-slate-500">{d.roles.map((r) => r.title).join(", ")}</p>
+                        </>
+                      ) : d.assessment ? (
+                        `${d.assessment.title} (v${d.assessment.version})`
+                      ) : (
+                        <span className="text-slate-400">Not set</span>
+                      )}
+                    </TD>
                     <TD className="text-xs">
-                      {formatDateTime(d.startsAt)} → {formatDateTime(d.endsAt)}
+                      {!d.startsAt && !d.endsAt ? (
+                        <span className="text-slate-500">Anytime (no dates set)</span>
+                      ) : (
+                        <>
+                          <p><span className="text-slate-400">Starts:</span> {d.startsAt ? formatDateTime(d.startsAt) : "now"}</p>
+                          <p><span className="text-slate-400">Ends:</span> {d.endsAt ? formatDateTime(d.endsAt) : "no end date"}</p>
+                        </>
+                      )}
                     </TD>
                     <TD className="text-right tabular-nums">
                       <Link href={`/console/candidates?drive=${d.id}`} className="hover:text-brand-700">
@@ -109,11 +134,24 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                         )}
                         <form action={duplicateDrive.bind(null, d.id)}><button className={menuItem}><Copy className="h-4 w-4" /> Duplicate</button></form>
                         <MenuDivider />
-                        <form action={deleteDrive.bind(null, d.id)}>
-                          <ConfirmButton message={`Delete drive "${d.name}"?`} className={menuDanger} disabled={d._count.candidates > 0}>
-                            <Trash2 className="h-4 w-4" /> {d._count.candidates ? "Delete (has candidates — archive)" : "Delete"}
-                          </ConfirmButton>
-                        </form>
+                        {d._count.candidates === 0 ? (
+                          <form action={deleteDrive.bind(null, d.id)}>
+                            <ConfirmButton message={`Delete drive "${d.name}"?`} className={menuDanger}>
+                              <Trash2 className="h-4 w-4" /> Delete drive
+                            </ConfirmButton>
+                          </form>
+                        ) : canDeleteAll ? (
+                          <form action={deleteDriveWithCandidates.bind(null, d.id)}>
+                            <ConfirmButton
+                              message={`Delete drive "${d.name}" AND its ${d._count.candidates} candidate(s) with all their test answers? This cannot be undone.`}
+                              className={menuDanger}
+                            >
+                              <Trash2 className="h-4 w-4" /> Delete drive + {d._count.candidates} candidate(s)
+                            </ConfirmButton>
+                          </form>
+                        ) : (
+                          <span className="block px-3 py-2 text-xs text-slate-400">Has candidates — archive instead</span>
+                        )}
                       </ActionMenu>
                     </TD>
                   </TR>

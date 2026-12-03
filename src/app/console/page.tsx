@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
-import { CheckCircle2, ClipboardCheck, Hourglass, PlayCircle, UserPlus, XCircle } from "lucide-react";
+import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trash2, UserPlus, Users, XCircle } from "lucide-react";
+import { CopyLink } from "@/components/copy-link";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -11,13 +12,30 @@ import { DriveFilter } from "@/components/drive-filter";
 import { formatDateTime, pct } from "@/lib/utils";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { DecisionSelect } from "./candidates/decision-select";
+import { deleteCandidateQuick } from "./candidates/actions";
+import { ConfirmButton } from "@/components/confirm-button";
 
 export const metadata = { title: "Dashboard" };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ drive?: string }> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ drive?: string; role?: string }> }) {
   const user = await requireStaff("dashboard.view");
-  const { drive } = await searchParams;
-  const where: Prisma.AttemptWhereInput = drive ? { candidate: { driveId: drive } } : {};
+  const { drive, role } = await searchParams;
+  const driveRoles = drive ? await prisma.driveRole.findMany({ where: { driveId: drive }, orderBy: { order: "asc" }, select: { id: true, title: true } }) : [];
+  const testSel = { select: { id: true, title: true, version: true, status: true, durationMinutes: true, passPercentage: true, publishedSnapshot: true } } as const;
+  const driveInfo = drive
+    ? await prisma.drive.findUnique({
+        where: { id: drive },
+        select: { id: true, name: true, code: true, status: true, startsAt: true, endsAt: true, assessment: testSel, roles: { orderBy: { order: "asc" }, select: { id: true, title: true, assessment: testSel } } },
+      })
+    : null;
+  const roleSel = role && driveRoles.some((r) => r.id === role) ? driveRoles.find((r) => r.id === role)! : null;
+  const where: Prisma.AttemptWhereInput = drive ? { candidate: { driveId: drive, ...(roleSel ? { roleId: roleSel.id } : {}) } } : {};
+  /** Link to the candidates list with the same drive / role filter plus extra filters. */
+  const listHref = (extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams({ ...(drive ? { drive } : {}), ...(roleSel ? { role: roleSel.title } : {}), ...extra });
+    const q = p.toString();
+    return `/console/candidates${q ? `?${q}` : ""}`;
+  };
 
   const canDecide = can(user.role, "candidates.decide");
   const [awaiting, awaitingCount] = canDecide
@@ -37,6 +55,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         prisma.attempt.count({ where: { ...where, state: "EVALUATED", hrDecision: "UNDECIDED" } }),
       ])
     : [[], 0];
+  const nowTs = new Date();
+  const [openDrives, closedDrives] = await Promise.all([
+    prisma.drive.count({ where: { status: "OPEN", OR: [{ endsAt: null }, { endsAt: { gt: nowTs } }] } }),
+    prisma.drive.count({ where: { OR: [{ status: "CLOSED" }, { status: "OPEN", endsAt: { lte: nowTs } }] } }),
+  ]);
   const [drives, byState, byRec, pendingReview, recent, buckets] = await Promise.all([
     prisma.drive.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true }, orderBy: { createdAt: "desc" } }),
     prisma.attempt.groupBy({ by: ["state"], where, _count: { _all: true } }),
@@ -45,22 +68,58 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prisma.attempt.findMany({
       where: { ...where, submittedAt: { not: null } },
       orderBy: { submittedAt: "desc" },
-      take: 8,
+      take: 5,
       select: {
         id: true,
         submittedAt: true,
         percentage: true,
         state: true,
         recommendation: true,
-        candidate: { select: { id: true, fullName: true, college: true } },
+        candidate: { select: { id: true, fullName: true, college: true, drive: { select: { name: true } }, role: { select: { title: true } } } },
       },
     }),
     prisma.$queryRaw<{ bucket: number; n: bigint }[]>`
       SELECT LEAST(width_bucket(a.percentage, 0, 100, 10), 10) AS bucket, count(*) AS n
       FROM "Attempt" a JOIN "Candidate" c ON c.id = a."candidateId"
-      WHERE a.state = 'EVALUATED' ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty}
+      WHERE a.state = 'EVALUATED' ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
       GROUP BY 1 ORDER BY 1`,
   ]);
+
+  // Drive × role breakdown (respects the drive / role filter)
+  const breakdown = await prisma.$queryRaw<
+    { driveId: string; roleId: string | null; registered: bigint; completed: bigint; qualified: bigint; notQualified: bigint; pending: bigint }[]
+  >`
+    SELECT c."driveId", c."roleId",
+      count(*) AS registered,
+      count(*) FILTER (WHERE a.state IN ('SUBMITTED','EVALUATING','EVALUATED')) AS completed,
+      count(*) FILTER (WHERE a.state = 'EVALUATED' AND a.recommendation = 'QUALIFIED') AS qualified,
+      count(*) FILTER (WHERE a.state = 'EVALUATED' AND a.recommendation = 'NOT_QUALIFIED') AS "notQualified",
+      count(*) FILTER (WHERE a.state IN ('SUBMITTED','EVALUATING') OR (a.state = 'EVALUATED' AND a.recommendation = 'PENDING_HR_REVIEW')) AS pending
+    FROM "Candidate" c LEFT JOIN "Attempt" a ON a."candidateId" = c.id
+    WHERE TRUE ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
+    GROUP BY 1, 2`;
+  const [bdDrives, bdRoles] = await Promise.all([
+    prisma.drive.findMany({ where: { id: { in: [...new Set(breakdown.map((b) => b.driveId))] } }, select: { id: true, name: true } }),
+    prisma.driveRole.findMany({ where: { id: { in: breakdown.map((b) => b.roleId).filter((x): x is string => !!x) } }, select: { id: true, title: true } }),
+  ]);
+  const driveName = new Map(bdDrives.map((d) => [d.id, d.name]));
+  const roleName = new Map(bdRoles.map((r) => [r.id, r.title]));
+  const bdRows = breakdown
+    .map((b) => ({
+      driveId: b.driveId,
+      drive: driveName.get(b.driveId) ?? "—",
+      role: b.roleId ? roleName.get(b.roleId) ?? "—" : "Common test",
+      registered: Number(b.registered),
+      completed: Number(b.completed),
+      qualified: Number(b.qualified),
+      notQualified: Number(b.notQualified),
+      pending: Number(b.pending),
+    }))
+    .sort((x, y) => x.drive.localeCompare(y.drive) || x.role.localeCompare(y.role));
+  const cellHref = (row: { driveId: string; role: string }, extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams({ drive: row.driveId, ...(row.role !== "Common test" && row.role !== "—" ? { role: row.role } : {}), ...extra });
+    return `/console/candidates?${p.toString()}`;
+  };
 
   const s = Object.fromEntries(byState.map((x) => [x.state, x._count._all])) as Record<string, number>;
   const r = Object.fromEntries(byRec.map((x) => [x.recommendation ?? "NONE", x._count._all])) as Record<string, number>;
@@ -75,28 +134,122 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <PageHeader
         title={user.role === "HR" ? "HR Dashboard" : `Welcome, ${user.name.split(" ")[0]}`}
         description={`${ROLE_LABELS[user.role]} · recruitment funnel, evaluations and decisions at a glance.`}
-        actions={<DriveFilter drives={drives} value={drive} />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <DriveFilter drives={drives} value={drive} clear={["role"]} />
+            {drive && driveRoles.length > 0 && (
+              <DriveFilter drives={driveRoles.map((r) => ({ id: r.id, name: r.title }))} value={roleSel?.id} param="role" allLabel="All roles" label="Filter by job role" />
+            )}
+          </div>
+        }
       />
 
+      {driveInfo && (() => {
+        const tests = roleSel
+          ? driveInfo.roles.filter((r) => r.id === roleSel.id).map((r) => ({ key: r.id, label: r.title, roleId: r.id as string | null, t: r.assessment }))
+          : driveInfo.roles.length
+            ? driveInfo.roles.map((r) => ({ key: r.id, label: r.title, roleId: r.id as string | null, t: r.assessment }))
+            : driveInfo.assessment
+              ? [{ key: "common", label: "All candidates", roleId: null as string | null, t: driveInfo.assessment }]
+              : [];
+        return (
+          <Card className="mb-6 overflow-hidden">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-ink to-[#1d1d22] px-5 py-4 text-white">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-400">{roleSel ? "Job role" : "Drive"}</p>
+                <h2 className="mt-1 break-words text-xl font-semibold">{roleSel ? roleSel.title : driveInfo.name}</h2>
+                <p className="mt-0.5 text-sm text-slate-300">
+                  {roleSel ? `${driveInfo.name} · ` : ""}
+                  {driveInfo.endsAt ? `registration ends ${formatDateTime(driveInfo.endsAt)}` : "no end date"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={driveInfo.status} />
+                <CopyLink path={`/drive/${driveInfo.code}`} compact />
+              </div>
+            </div>
+            {tests.length > 0 && (
+              <div className="divide-y divide-slate-100">
+                {tests.map(({ key, label, roleId, t }) => {
+                  const nq = (t.publishedSnapshot as { totalQuestions?: number } | null)?.totalQuestions;
+                  return (
+                    <div key={key} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 text-sm">
+                      <span className="flex min-w-[180px] items-center gap-2 font-semibold text-slate-900">
+                        <BriefcaseBusiness className="h-4 w-4 text-brand-600" aria-hidden /> {label}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><FileText className="h-4 w-4 text-slate-400" aria-hidden /> {t.title} (v{t.version})</span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><Clock className="h-4 w-4 text-slate-400" aria-hidden /> {t.durationMinutes} min{nq ? ` · ${nq} questions` : ""} · pass {t.passPercentage}%</span>
+                      <StatusBadge status={t.status} />
+                      <span className="ml-auto flex flex-wrap gap-3 text-sm font-medium">
+                        <Link href={`/console/questions/by-drive/test/${t.id}?drive=${driveInfo.id}${roleId ? `&role=${roleId}` : ""}`} className="text-brand-700 hover:underline">Questions</Link>
+                        <Link href={`/console/assessments/${t.id}`} className="text-brand-700 hover:underline">Open test</Link>
+                        <Link href={listHref(roleId && !roleSel ? { role: label } : {})} className="inline-flex items-center gap-1 text-brand-700 hover:underline"><Users className="h-3.5 w-3.5" /> Students</Link>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        );
+      })()}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Registered" value={registered} icon={<UserPlus className="h-5 w-5" />} tone="brand" />
-        <StatCard label="In progress" value={s.IN_PROGRESS ?? 0} hint={`${started} started in total`} icon={<PlayCircle className="h-5 w-5" />} tone="amber" />
-        <StatCard
-          label="Completed"
-          value={completed}
-          hint={registered ? `${((completed / registered) * 100).toFixed(1)}% completion` : undefined}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          tone="green"
-        />
-        <StatCard label="Qualified" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
-        <StatCard label="Not qualified" value={r.NOT_QUALIFIED ?? 0} icon={<XCircle className="h-5 w-5" />} tone="red" />
-        <StatCard
-          label="Pending review"
-          value={(r.PENDING_HR_REVIEW ?? 0) + (s.EVALUATING ?? 0) + (s.SUBMITTED ?? 0)}
-          hint={`${pendingReview} answer(s) in the review queue`}
-          icon={<Hourglass className="h-5 w-5" />}
-          tone="amber"
-        />
+        <Link href={listHref()} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Registered students" value={registered} hint="Click to see the list" icon={<UserPlus className="h-5 w-5" />} tone="brand" />
+        </Link>
+        {drive ? (
+          <>
+            <Link href={listHref({ state: "IN_PROGRESS" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+              <StatCard label="Taking the test now" value={s.IN_PROGRESS ?? 0} hint={`${started} started so far · click to see`} icon={<PlayCircle className="h-5 w-5" />} tone="amber" />
+            </Link>
+            <Link href={listHref({ state: "COMPLETED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+              <StatCard
+                label="Test done"
+                value={completed}
+                hint={`${registered ? `${((completed / registered) * 100).toFixed(0)}% of registered` : "no one yet"} · ${s.REGISTERED ?? 0} not started yet`}
+                icon={<CheckCircle2 className="h-5 w-5" />}
+                tone="green"
+              />
+            </Link>
+          </>
+        ) : (
+          <>
+        <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Open campus drives"
+            value={openDrives}
+            hint={`${s.IN_PROGRESS ?? 0} candidate(s) taking a test now · ${started} started`}
+            icon={<CalendarCheck className="h-5 w-5" />}
+            tone="amber"
+          />
+        </Link>
+        <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Closed campus drives"
+            value={closedDrives}
+            hint={`${completed} test(s) completed${registered ? ` · ${((completed / registered) * 100).toFixed(1)}% completion` : ""}`}
+            icon={<CalendarX className="h-5 w-5" />}
+            tone="green"
+          />
+        </Link>
+          </>
+        )}
+        <Link href={listHref({ rec: "QUALIFIED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Qualified students" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected · click to see`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
+        </Link>
+        <Link href={listHref({ rec: "NOT_QUALIFIED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard label="Not qualified students" value={r.NOT_QUALIFIED ?? 0} hint="Click to see the list" icon={<XCircle className="h-5 w-5" />} tone="red" />
+        </Link>
+        <Link href={listHref({ state: "PENDING" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Result pending"
+            value={(r.PENDING_HR_REVIEW ?? 0) + (s.EVALUATING ?? 0) + (s.SUBMITTED ?? 0)}
+            hint={`${pendingReview} answer(s) in the review queue · click to see students`}
+            icon={<Hourglass className="h-5 w-5" />}
+            tone="amber"
+          />
+        </Link>
       </div>
 
       {canDecide && (
@@ -105,7 +258,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             title="Awaiting your decision"
             description={`${awaitingCount} evaluated candidate(s) without a final HR decision — highest scores first.`}
             actions={
-              <Link href="/console/candidates?state=EVALUATED&decision=UNDECIDED" className="text-sm font-medium text-brand-700 hover:underline">
+              <Link href={listHref({ state: "EVALUATED", decision: "UNDECIDED" })} className="text-sm font-medium text-brand-700 hover:underline">
                 View all
               </Link>
             }
@@ -142,6 +295,57 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </Card>
       )}
 
+      <Card className="mt-6">
+        <CardHeader
+          title="Students by drive and job role"
+          description="Click any number to see those students."
+        />
+        {bdRows.length === 0 ? (
+          <p className="p-6 text-sm text-slate-500">No students have registered yet.</p>
+        ) : (
+          <Table className="min-w-[820px]">
+            <THead>
+              <tr>
+                <TH>Drive</TH>
+                <TH>Job role</TH>
+                <TH className="text-right">Registered</TH>
+                <TH className="text-right">Test done</TH>
+                <TH className="text-right">Qualified</TH>
+                <TH className="text-right">Not qualified</TH>
+                <TH className="text-right">Result pending</TH>
+              </tr>
+            </THead>
+            <TBody>
+              {bdRows.map((row) => (
+                <TR key={`${row.driveId}-${row.role}`}>
+                  <TD className="font-medium text-slate-900">{row.drive}</TD>
+                  <TD>{row.role}</TD>
+                  {(
+                    [
+                      [row.registered, {}, "text-slate-900"],
+                      [row.completed, { state: "COMPLETED" }, "text-slate-900"],
+                      [row.qualified, { rec: "QUALIFIED" }, "text-emerald-700"],
+                      [row.notQualified, { rec: "NOT_QUALIFIED" }, "text-red-700"],
+                      [row.pending, { state: "PENDING" }, "text-amber-700"],
+                    ] as const
+                  ).map(([n, extra, tone], i) => (
+                    <TD key={i} className="text-right tabular-nums">
+                      {n > 0 ? (
+                        <Link href={cellHref(row, extra)} className={`font-semibold underline-offset-2 hover:underline ${tone}`}>
+                          {n}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-300">0</span>
+                      )}
+                    </TD>
+                  ))}
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Card>
+
       <div className="mt-6 grid gap-6 xl:grid-cols-5">
         <Card className="xl:col-span-2">
           <CardHeader title="Score distribution" description="Evaluated candidates by overall percentage" />
@@ -169,8 +373,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             title="Latest submissions"
             actions={
               can(user.role, "candidates.view") && (
-                <Link href="/console/candidates" className="text-sm font-medium text-brand-700 hover:underline">
-                  View all
+                <Link href={listHref()} className="text-sm font-medium text-brand-700 hover:underline">
+                  View all →
                 </Link>
               )
             }
@@ -178,13 +382,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {recent.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">No submissions yet.</p>
           ) : (
-            <Table className="min-w-[520px]">
+            <Table className="min-w-[760px]">
               <THead>
                 <tr>
                   <TH>Candidate</TH>
+                  <TH>Drive / role</TH>
                   <TH>Submitted</TH>
                   <TH>Score</TH>
-                  <TH>Recommendation</TH>
+                  <TH>Result</TH>
+                  {can(user.role, "candidates.delete") && <TH className="text-right">Delete</TH>}
                 </tr>
               </THead>
               <TBody>
@@ -200,9 +406,25 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       )}
                       <p className="text-xs text-slate-500">{a.candidate.college}</p>
                     </TD>
+                    <TD>
+                      <p className="text-sm text-slate-800">{a.candidate.drive.name}</p>
+                      {a.candidate.role && <p className="text-xs text-slate-500">{a.candidate.role.title}</p>}
+                    </TD>
                     <TD className="text-xs">{formatDateTime(a.submittedAt)}</TD>
                     <TD className="tabular-nums">{pct(a.percentage)}</TD>
                     <TD>{a.state === "EVALUATED" ? <StatusBadge status={a.recommendation} /> : <StatusBadge status={a.state} />}</TD>
+                    {can(user.role, "candidates.delete") && (
+                      <TD className="text-right">
+                        <form action={deleteCandidateQuick.bind(null, a.candidate.id)}>
+                          <ConfirmButton
+                            message={`Delete ${a.candidate.fullName} and their test answers? This cannot be undone.`}
+                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" aria-label="Delete candidate" />
+                          </ConfirmButton>
+                        </form>
+                      </TD>
+                    )}
                   </TR>
                 ))}
               </TBody>

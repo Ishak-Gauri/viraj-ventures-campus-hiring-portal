@@ -1,5 +1,7 @@
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
+import { ScrollToError } from "@/components/scroll-to-error";
+import { AutoHide } from "@/components/auto-hide";
 
 const control =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-100 disabled:text-slate-500 aria-[invalid=true]:border-red-500 aria-[invalid=true]:ring-red-500/20";
@@ -51,7 +53,7 @@ export function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className={className}>
+    <div className={className} data-field-error={error ? "" : undefined}>
       <Label htmlFor={htmlFor}>
         {label}
         {required && (
@@ -95,9 +97,15 @@ export function FormAlert({ tone = "error", children }: { tone?: "error" | "succ
     success: "border-emerald-200 bg-emerald-50 text-emerald-800",
     info: "border-brand-200 bg-brand-50 text-brand-900",
   };
+  if (tone === "success") return (
+      <AutoHide className={cn("rounded-lg border px-4 py-3 text-sm", tones.success)} signature={typeof children === "string" ? children : ""}>
+        {children}
+      </AutoHide>
+    );
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cn("rounded-lg border px-4 py-3 text-sm", tones[tone])}>
+    <div role={tone === "error" ? "alert" : "status"} className={cn("scroll-mt-24 rounded-lg border px-4 py-3 text-sm", tones[tone])}>
       {children}
+      {tone === "error" && <ScrollToError signature={typeof children === "string" ? children : ""} />}
     </div>
   );
 }

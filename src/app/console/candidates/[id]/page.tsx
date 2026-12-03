@@ -5,9 +5,8 @@ import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { Card, CardBody, CardHeader, PageHeader } from "@/components/ui/card";
 import { Badge, StatusBadge } from "@/components/ui/badge";
-import { AnswerCard } from "@/components/answer-card";
 import { formatDateTime, formatDuration, pct, titleCase } from "@/lib/utils";
-import { FileDown, FileText, Trash2 } from "lucide-react";
+import { ClipboardCheck, FileDown, FileText, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import type { SectionScore } from "@/lib/types";
 import { addNote, deleteCandidate, setDecision } from "../actions";
@@ -30,7 +29,7 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
           notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { name: true } } } },
           questions: {
             orderBy: { position: "asc" },
-            include: { reviews: { orderBy: { createdAt: "desc" }, include: { reviewer: { select: { name: true } } } } },
+            select: { id: true, status: true, markedForReview: true, evalStatus: true, finalScore: true },
           },
         },
       },
@@ -45,7 +44,10 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
     answered: qs.filter((q) => q.status === "ANSWERED").length,
     unanswered: qs.filter((q) => q.status !== "ANSWERED").length,
     marked: qs.filter((q) => q.markedForReview).length,
+    needReview: qs.filter((q) => q.evalStatus === "NEEDS_REVIEW" || q.evalStatus === "AI_FAILED").length,
+    correct: qs.filter((q) => (q.finalScore ?? 0) > 0).length,
   };
+  const submitted = !!a && !["REGISTERED", "IN_PROGRESS"].includes(a.state);
   const canDecide = can(user.role, "candidates.decide");
   const canReview = can(user.role, "scores.review");
   const canDelete = can(user.role, "candidates.delete");
@@ -97,25 +99,25 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-6">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-5">
           {/* Score summary */}
           <Card>
             <CardHeader title="Score summary" description={trace?.reason} />
-            <CardBody>
+            <CardBody className="py-4">
               {a?.percentage == null ? (
                 <p className="text-sm text-slate-500">{a?.state === "EVALUATING" || a?.state === "SUBMITTED" ? "Evaluation in progress…" : "No evaluated attempt yet."}</p>
               ) : (
                 <>
-                  <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                  <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
                     <Metric label="Total" value={`${a.totalScore} / ${a.maxScore}`} />
-                    <Metric label="Percentage" value={pct(a.percentage)} strong />
+                    <Metric label="Percentage" value={pct(a.percentage)} tone="brand" />
                     <Metric label="Weighted %" value={pct(a.weightedPercentage)} />
                     <Metric label="Objective" value={String(a.objectiveScore ?? 0)} />
                     <Metric label="Subjective" value={String(a.subjectiveScore ?? 0)} />
                   </dl>
                   {sections.length > 0 && (
-                    <div className="mt-5 space-y-3">
+                    <div className="mt-4 space-y-2.5">
                       {sections.map((s) => (
                         <div key={s.sectionId}>
                           <div className="mb-1 flex justify-between text-sm">
@@ -127,33 +129,96 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
                               )}
                             </span>
                           </div>
-                          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                             <div className={s.passed ? "h-full bg-brand-600" : "h-full bg-red-500"} style={{ width: `${Math.min(100, s.percentage)}%` }} />
                           </div>
                         </div>
                       ))}
                     </div>
                   )}
-                  {trace?.formula && <p className="mt-4 text-xs text-slate-500">Calculation: {trace.formula}</p>}
+                  {trace?.formula && <p className="mt-3 text-xs text-slate-500">Calculation: {trace.formula}</p>}
                 </>
               )}
             </CardBody>
           </Card>
 
-          {/* Question-wise */}
+          {/* Answers — summary only; the full paper is on the answer sheet page */}
           <Card>
-            <CardHeader title="Question-wise responses" description={`${counts.answered} answered · ${counts.unanswered} unanswered · ${counts.marked} marked for review`} />
-            <CardBody className="space-y-2">
+            <CardHeader
+              title="Answers"
+              description="Short summary. The full paper with ticked answers is on the answer sheet."
+              actions={
+                submitted && (
+                  <Link
+                    href={`/console/candidates/${c.id}/sheet`}
+                    className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                  >
+                    <FileText className="h-4 w-4" /> Open answer sheet
+                  </Link>
+                )
+              }
+            />
+            <CardBody className="py-4">
               {qs.length === 0 ? (
-                <p className="text-sm text-slate-500">The candidate has not started the assessment.</p>
+                <p className="text-sm text-slate-500">The candidate has not started the test yet.</p>
               ) : (
-                qs.map((q) => <AnswerCard key={q.id} row={q} canReview={canReview} />)
+                <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  <Metric label="Questions" value={String(qs.length)} />
+                  <Metric label="Answered" value={String(counts.answered)} tone="green" />
+                  <Metric label="Not answered" value={String(counts.unanswered)} tone={counts.unanswered ? "red" : undefined} />
+                  <Metric label="Got marks" value={String(counts.correct)} tone="brand" />
+                </dl>
+              )}
+              {counts.needReview > 0 && canReview && (
+                <Link
+                  href="/console/review"
+                  className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 hover:bg-amber-100"
+                >
+                  <ClipboardCheck className="h-4 w-4" aria-hidden /> {counts.needReview} written answer(s) need a human check — open the Review queue →
+                </Link>
               )}
             </CardBody>
           </Card>
+
+          {/* Profile + attempt side by side */}
+          <div className="grid gap-5 2xl:grid-cols-2">
+            <Card>
+              <CardHeader title="Profile" />
+              <CardBody className="py-4">
+                <dl className="space-y-2 text-sm">
+                  <Row k="Candidate ID" v={c.candidateCode ?? "—"} />
+                  <Row k="Roll number" v={c.rollNumber} />
+                  {c.role && <Row k="Job role" v={c.role.title} />}
+                  <Row k="Email" v={c.email} />
+                  <Row k="Mobile" v={c.mobile} />
+                  <Row k="College" v={c.college} />
+                  <Row k="Course" v={`${c.course}${c.specialization ? ` — ${c.specialization}` : ""}`} />
+                  <Row k="Graduation" v={String(c.graduationYear)} />
+                  {Object.entries(extra).map(([k, v]) => <Row key={k} k={titleCase(k)} v={v} />)}
+                  <Row k="Registered" v={formatDateTime(c.createdAt)} />
+                </dl>
+              </CardBody>
+            </Card>
+            {a && (
+              <Card>
+                <CardHeader title="Test attempt" />
+                <CardBody className="py-4">
+                  <dl className="space-y-2 text-sm">
+                    <Row k="Test" v={`${a.assessment.title} (v${a.assessmentVersion})`} />
+                    <Row k="Started" v={formatDateTime(a.startedAt)} />
+                    <Row k="Submitted" v={formatDateTime(a.submittedAt)} />
+                    <Row k="Time taken" v={formatDuration(a.timeTakenSec)} />
+                    <Row k="Submitted by" v={a.submitReason ? titleCase(a.submitReason) : "—"} />
+                    <Row k="Tab switches" v={String(a.tabSwitchCount)} />
+                    <Row k="Evaluated" v={formatDateTime(a.evaluatedAt)} />
+                  </dl>
+                </CardBody>
+              </Card>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           <Card>
             <CardHeader title="Final HR decision" description="AI and rule-based results are recommendations only." />
             <CardBody>
@@ -171,41 +236,6 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
               )}
             </CardBody>
           </Card>
-
-          <Card>
-            <CardHeader title="Profile" />
-            <CardBody>
-              <dl className="space-y-2 text-sm">
-                <Row k="Candidate ID" v={c.candidateCode ?? "—"} />
-                <Row k="Roll number" v={c.rollNumber} />
-                {c.role && <Row k="Job role" v={c.role.title} />}
-                <Row k="Email" v={c.email} />
-                <Row k="Mobile" v={c.mobile} />
-                <Row k="College" v={c.college} />
-                <Row k="Course" v={`${c.course}${c.specialization ? ` — ${c.specialization}` : ""}`} />
-                <Row k="Graduation" v={String(c.graduationYear)} />
-                {Object.entries(extra).map(([k, v]) => <Row key={k} k={titleCase(k)} v={v} />)}
-                <Row k="Registered" v={formatDateTime(c.createdAt)} />
-              </dl>
-            </CardBody>
-          </Card>
-
-          {a && (
-            <Card>
-              <CardHeader title="Attempt" />
-              <CardBody>
-                <dl className="space-y-2 text-sm">
-                  <Row k="Assessment" v={`${a.assessment.title} (v${a.assessmentVersion})`} />
-                  <Row k="Started" v={formatDateTime(a.startedAt)} />
-                  <Row k="Submitted" v={formatDateTime(a.submittedAt)} />
-                  <Row k="Time taken" v={formatDuration(a.timeTakenSec)} />
-                  <Row k="Submitted by" v={a.submitReason ? titleCase(a.submitReason) : "—"} />
-                  <Row k="Tab switches" v={String(a.tabSwitchCount)} />
-                  <Row k="Evaluated" v={formatDateTime(a.evaluatedAt)} />
-                </dl>
-              </CardBody>
-            </Card>
-          )}
 
           {a && (
             <Card>
@@ -227,20 +257,21 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
   );
 }
 
-function Metric({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Metric({ label, value, tone }: { label: string; value: string; tone?: "brand" | "green" | "red" }) {
+  const color = tone === "brand" ? "text-brand-800" : tone === "green" ? "text-emerald-700" : tone === "red" ? "text-red-600" : "text-slate-900";
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className={strong ? "mt-1 text-xl font-semibold text-brand-800 tabular-nums" : "mt-1 text-lg font-semibold tabular-nums"}>{value}</dd>
+    <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5">
+      <dt className="truncate text-xs font-medium text-slate-500" title={label}>{label}</dt>
+      <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${color}`}>{value}</dd>
     </div>
   );
 }
 
 function Row({ k, v }: { k: string; v: string }) {
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{k}</dt>
-      <dd className="text-right font-medium text-slate-800">{v}</dd>
+    <div className="flex justify-between gap-4 border-b border-slate-100 pb-1.5 last:border-0">
+      <dt className="shrink-0 text-slate-500">{k}</dt>
+      <dd className="min-w-0 break-words text-right font-medium text-slate-800">{v}</dd>
     </div>
   );
 }

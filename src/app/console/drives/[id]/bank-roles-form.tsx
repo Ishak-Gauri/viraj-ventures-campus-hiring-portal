@@ -32,7 +32,7 @@ export function BankRolesForm({ action, roles }: { action: (s: ActionState, fd: 
                 : "flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 hover:border-brand-400"
             }
           >
-            <input type="checkbox" name="jobRoleIds" value={r.id} disabled={r.inDrive} defaultChecked={false} className="mt-1 h-4 w-4 accent-brand-600" />
+            <input type="checkbox" name="jobRoleIds" value={r.id} disabled={r.inDrive} defaultChecked={r.inDrive} className="mt-1 h-4 w-4 accent-brand-600" />
             <span className="min-w-0">
               <span className="block break-words text-sm font-semibold text-slate-900">{r.name}</span>
               <span className="block text-xs text-slate-500">{r.approved} approved question(s)</span>
@@ -44,8 +44,21 @@ export function BankRolesForm({ action, roles }: { action: (s: ActionState, fd: 
         ))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          Test time
+          <input
+            name="durationMinutes"
+            type="number"
+            min={5}
+            max={600}
+            placeholder="auto"
+            className="h-9 w-24 rounded-md border border-slate-300 px-2 text-right text-sm"
+            aria-label="Test time in minutes"
+          />
+          minutes
+        </label>
         <p className="text-xs text-slate-500">
-          Auto-built test: Role knowledge (up to 20) + Aptitude &amp; reasoning (up to 5) + 1 written answer, randomly drawn per candidate. Edit it later under Assessments.
+          If a role has no test yet, one is made for it: up to 20 role questions + 5 aptitude + 1 written answer. Leave “Test time” empty to set it automatically. You can change the time later under Assessments.
         </p>
         <SubmitButton pendingText="Adding roles…">
           <Sparkles className="h-4 w-4" /> Add selected roles

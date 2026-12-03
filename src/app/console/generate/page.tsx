@@ -34,7 +34,7 @@ export default async function GeneratePage() {
         {settings.aiMaxPerRequest} per request{settings.aiDailyQuestionLimit ? `, ${settings.aiDailyQuestionLimit}/day` : ""} ·{" "}
         <Link href="/console/settings" className="font-medium text-brand-700 hover:underline">change in Settings</Link>
       </p>
-      <GenerateForm roles={roles} />
+      <GenerateForm roles={roles} defaultTemperature={settings.aiGenTemperature} />
     </>
   );
 }

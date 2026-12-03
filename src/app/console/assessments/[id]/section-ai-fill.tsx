@@ -7,6 +7,7 @@ import { Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form"
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { PromptSettings } from "@/components/prompt-settings";
 
 const ACCEPT = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
@@ -25,6 +26,7 @@ export function AiQuestionPanel({
   subjectDefault,
   need,
   defaultMarks = 1,
+  defaultTemperature = 0.7,
 }: {
   title: string;
   roleName?: string | null;
@@ -33,6 +35,7 @@ export function AiQuestionPanel({
   subjectDefault: string;
   need?: Need;
   defaultMarks?: number;
+  defaultTemperature?: number;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"topic" | "file">("topic");
@@ -202,6 +205,8 @@ export function AiQuestionPanel({
             )}
           </div>
 
+          <PromptSettings collapsible idPrefix={`ai-${uid}`} defaultTemperature={defaultTemperature} />
+
           <Field label={mode === "file" ? "Extra instructions (optional)" : "Prompt / instructions"} htmlFor={`ctx-${uid}`}>
             <Textarea
               id={`ctx-${uid}`}
@@ -242,12 +247,14 @@ export function SectionAiFill({
   need,
   defaultMarks,
   roleName,
+  defaultTemperature,
 }: {
   sectionId: string;
   sectionTitle: string;
   need: Need;
   defaultMarks: number;
   roleName?: string | null;
+  defaultTemperature?: number;
 }) {
   return (
     <AiQuestionPanel
@@ -257,6 +264,7 @@ export function SectionAiFill({
       subjectDefault={sectionTitle}
       need={need}
       defaultMarks={defaultMarks}
+      defaultTemperature={defaultTemperature}
     />
   );
 }

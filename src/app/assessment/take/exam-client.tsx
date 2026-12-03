@@ -41,6 +41,8 @@ export interface ExamInitial {
 export interface ProctorConfig {
   policy: "OFF" | "WARN" | "SUBMIT";
   rule: string | null;
+  /** Also count clicking outside the browser window (not only tab switch / minimise). */
+  strictFocus?: boolean;
 }
 
 type Q = CandidateQuestionView;
@@ -110,6 +112,12 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
     return () => clearInterval(t);
   }, []);
   const remainingMs = Math.max(0, expiresAt - now);
+  // Count-up clock: time used since the test started, out of the total allowed.
+  const startedAtMs = initial.startedAt ? new Date(initial.startedAt).getTime() : expiresAt;
+  const totalMs = Math.max(0, expiresAt - startedAtMs);
+  const elapsedMs = Math.min(totalMs, Math.max(0, now - startedAtMs));
+  const leaving = useRef(false); // true while the page is reloading / closing — never a violation
+  const mountedAt = useRef(Date.now());
 
   // ─── Persistence helpers ───────────────────────────────────────────
   const persist = useCallback(() => {
@@ -276,6 +284,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
     };
     const off = () => setOnline(false);
     const beforeUnload = (e: BeforeUnloadEvent) => {
+      leaving.current = true; // refresh / close: do not treat the hidden page as a tab switch
       if (pending.current.size && !done.current) {
         e.preventDefault();
         e.returnValue = "";
@@ -305,7 +314,8 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
     let blurTimer: ReturnType<typeof setTimeout> | null = null;
 
     const trigger = async () => {
-      if (done.current || submittingRef.current) return;
+      if (done.current || submittingRef.current || leaving.current) return;
+      if (Date.now() - mountedAt.current < 3000) return; // page just loaded
       if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
       lastViolation.current = Date.now();
       const items = [...pending.current.values()];
@@ -317,7 +327,12 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
           keepalive: true,
         });
         const data = await res.json().catch(() => ({}));
-        if (data.action === "SUBMITTED" || res.status === 409) {
+        if (data.action === "SESSION_ELSEWHERE") {
+          done.current = true;
+          window.location.replace("/assessment");
+          return;
+        }
+        if (data.action === "SUBMITTED") {
           done.current = true;
           clearLocal();
           window.location.replace("/assessment/submitted?reason=tab");
@@ -338,15 +353,24 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
     };
 
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") void trigger();
+      if (document.visibilityState === "hidden") {
+        // beforeunload fires before visibilitychange on refresh/close, so `leaving` is already set then.
+        if (!leaving.current) void trigger();
+      } else {
+        leaving.current = false; // user cancelled a leave prompt or came back
+      }
     };
+    // Window blur (clicking outside the browser) only counts in strict mode, after 3 s,
+    // and only while the page is still visible (pop-ups / side panels / notifications are ignored otherwise).
     const onBlur = () => {
+      if (!proctor.strictFocus) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
-        if (!document.hasFocus()) void trigger();
-      }, 1500);
+        if (!document.hasFocus() && document.visibilityState === "visible") void trigger();
+      }, 3000);
     };
     const onFocus = () => {
+      leaving.current = false;
       if (blurTimer) clearTimeout(blurTimer);
     };
     document.addEventListener("visibilitychange", onVisibility);
@@ -358,7 +382,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
       window.removeEventListener("focus", onFocus);
       if (blurTimer) clearTimeout(blurTimer);
     };
-  }, [proctor.policy, clearLocal, persist]);
+  }, [proctor.policy, proctor.strictFocus, clearLocal, persist]);
 
   // ─── Navigation ────────────────────────────────────────────────────
   const current = questions[idx];
@@ -511,14 +535,16 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
             <div
               role="timer"
               aria-live="off"
-              aria-label={`Time remaining ${fmt(remainingMs)}`}
+              aria-label={`Time used ${fmt(elapsedMs)} of ${fmt(totalMs)}, ${fmt(remainingMs)} remaining`}
+              title={`${fmt(remainingMs)} remaining`}
               className={cn(
                 "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-sm font-semibold tabular-nums",
                 low ? "bg-red-600 text-white ring-1 ring-red-400 animate-pulse" : "bg-white/10 text-brand-200 ring-1 ring-brand-500/30",
               )}
             >
               <Timer className="h-4 w-4" aria-hidden />
-              {fmt(remainingMs)}
+              {fmt(elapsedMs)}
+              <span className={low ? "text-white/80" : "text-slate-400"}>/ {fmt(totalMs)}</span>
             </div>
             <Button variant="secondary" size="sm" className="lg:hidden ring-1 ring-brand-500/30" onClick={() => setPaletteOpen(true)} aria-label="Open question palette">
               <LayoutGrid className="h-4 w-4" />

@@ -2,6 +2,7 @@ import { candidateOrResponse, handleApiError, jsonOk, readJson } from "@/lib/api
 import { recordViolation, saveResponses, submitAttempt, type SaveItem } from "@/lib/attempt-service";
 import { getSettings } from "@/lib/settings";
 import { audit } from "@/lib/audit";
+import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,12 @@ export async function POST(req: Request) {
     }
 
     const count = await recordViolation(c.aid, c.nonce);
-    if (count === 0) return jsonOk({ action: "SUBMITTED" }); // already submitted / not active
+    if (count === 0) {
+      const a = await prisma.attempt.findUnique({ where: { id: c.aid }, select: { state: true, sessionNonce: true } });
+      if (a?.state === "IN_PROGRESS" && a.sessionNonce !== c.nonce) return jsonOk({ action: "SESSION_ELSEWHERE" });
+      if (a?.state === "IN_PROGRESS") return jsonOk({ action: "IGNORE" });
+      return jsonOk({ action: "SUBMITTED" }); // already submitted / not active
+    }
     await audit({ type: "CANDIDATE", id: c.sub }, "proctor.tab_switch", { type: "Attempt", id: c.aid }, { count });
 
     const allowed = settings.tabSwitchPolicy === "WARN" ? settings.tabSwitchWarnings : 0;

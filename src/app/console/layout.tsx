@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
 import { can, ROLE_LABELS } from "@/lib/permissions";
-import { logoutAction } from "@/app/login/actions";
+import { logoutAction } from "@/app/admin/actions";
 import { Sidebar, type NavItem } from "./sidebar";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +14,9 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     can(r, "dashboard.view") && { href: "/console", label: "Dashboard", icon: "dashboard" },
     can(r, "links.view") && { href: "/console/links", label: "Test links", icon: "links" },
     can(r, "drives.manage") && { href: "/console/drives", label: "Recruitment drives", icon: "drives" },
-    can(r, "assessments.manage") && { href: "/console/assessments", label: "Assessments", icon: "assessments" },
-    can(r, "banks.manage") && { href: "/console/banks", label: "Role banks", icon: "banks" },
-    can(r, "questions.manage") && { href: "/console/questions", label: "All questions", icon: "questions" },
+    can(r, "assessments.manage") && { href: "/console/assessments", label: "Test papers", icon: "assessments" },
+    can(r, "banks.manage") && { href: "/console/banks", label: "Role question banks", icon: "banks" },
+    can(r, "questions.manage") && { href: "/console/questions/by-drive", label: "Questions by drive", icon: "questions" },
     can(r, "questions.generate") && { href: "/console/generate", label: "AI generator", icon: "generate" },
     can(r, "candidates.view") && { href: "/console/candidates", label: "Candidates", icon: "candidates" },
     can(r, "scores.review") && { href: "/console/review", label: "Review queue", icon: "review" },

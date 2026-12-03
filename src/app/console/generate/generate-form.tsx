@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { FileText, Flag, Loader2, Sparkles, Upload, X } from "lucide-react";
+import { PromptSettings } from "@/components/prompt-settings";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -17,9 +18,10 @@ interface Result {
 }
 
 type Mode = "topic" | "file";
+
 const ACCEPT = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
-export function GenerateForm({ roles }: { roles: { id: string; name: string }[] }) {
+export function GenerateForm({ roles, defaultTemperature = 0.7 }: { roles: { id: string; name: string }[]; defaultTemperature?: number }) {
   const [mode, setMode] = useState<Mode>("topic");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -178,6 +180,8 @@ export function GenerateForm({ roles }: { roles: { id: string; name: string }[] 
                 <Input id="marks" name="marks" type="number" min={0.25} step={0.25} defaultValue={type === "SUBJECTIVE" ? 5 : 1} key={type} required />
               </Field>
             </div>
+            <PromptSettings defaultTemperature={defaultTemperature} idPrefix="gen" />
+
             <Field label={mode === "file" ? "Extra instructions (optional)" : "Context / instructions"} htmlFor="context" hint={mode === "file" ? "e.g. Focus on chapter 3, avoid dates" : "Syllabus notes, role requirements, style guidance…"}>
               <Textarea id="context" name="context" rows={4} maxLength={4000} />
             </Field>
