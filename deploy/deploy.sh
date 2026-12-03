@@ -5,7 +5,7 @@ set -Eeuo pipefail
 
 BRANCH="${1:-dev}"
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-ECOSYSTEM="${ECOSYSTEM:-deploy/ecosystem.dev.cjs}"
+ECOSYSTEM="${ECOSYSTEM:-deploy/ecosystem.dev.config.cjs}"
 
 # Non-interactive SSH does not load nvm — load it if present.
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"

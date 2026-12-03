@@ -154,4 +154,4 @@ jobs:
           port: ${{ secrets.PROD_SSH_PORT || 22 }}
           command_timeout: 20m
           script: |
-            ECOSYSTEM=deploy/ecosystem.prod.cjs bash "${{ secrets.PROD_APP_DIR }}/deploy/deploy.sh" main
+            ECOSYSTEM=deploy/ecosystem.prod.config.cjs bash "${{ secrets.PROD_APP_DIR }}/deploy/deploy.sh" main

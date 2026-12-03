@@ -1,5 +1,6 @@
 // PM2 apps for the DEV server: https://devexam.viraajventures.com  (port 4044)
-// Used by deploy/deploy.sh — `pm2 startOrReload deploy/ecosystem.dev.cjs`
+// Used by deploy/deploy.sh — `pm2 startOrReload deploy/ecosystem.dev.config.cjs`
+// (PM2 only treats a file as a config when its name ends with ".config.cjs" — keep this name.)
 const path = require("node:path");
 const ROOT = path.resolve(__dirname, "..");
 const NAME = process.env.PM2_NAME || "dev.devexam.viraajventures.com";
