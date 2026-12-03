@@ -64,7 +64,11 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
   const d = parsed.data;
   if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) return { error: "End time must be after start time.", fields: { endsAt: "Must be after start" } };
 
-  if (d.status === "OPEN") {
+  const pickedRoles = fd.getAll("jobRoleIds").map(String).filter(Boolean);
+  const roleMins = Math.round(Number(fd.get("roleDurationMinutes") || 0));
+  if (roleMins && (roleMins < 5 || roleMins > 600)) return { error: "Test time must be between 5 and 600 minutes.", fields: {} };
+
+  if (d.status === "OPEN" && pickedRoles.length === 0) {
     const liveRoles = id
       ? await prisma.driveRole.count({ where: { driveId: id, assessment: { status: { in: ["PUBLISHED", "ACTIVE"] } } } })
       : 0;
@@ -100,7 +104,19 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
       return { error: "This drive link is already used by another drive. Change the link a little (for example add -2).", fields: { code: "Already used" } };
     throw err;
   }
+  // Job roles picked on the form (New drive page)
+  if (pickedRoles.length && id) {
+    const { addJobRolesToDrive } = await import("@/lib/role-setup");
+    const r = await addJobRolesToDrive(id, pickedRoles, user.id, roleMins ? { durationMinutes: roleMins } : {});
+    const live = await prisma.driveRole.count({ where: { driveId: id, assessment: { status: { in: ["PUBLISHED", "ACTIVE"] } } } });
+    if (d.status === "OPEN" && !live && !d.assessmentId) await prisma.drive.update({ where: { id }, data: { status: "DRAFT" } });
+    if (r.errors.length) {
+      revalidatePath("/console/drives");
+      redirect(`/console/drives/${id}?notice=${encodeURIComponent(`Drive saved. Some roles could not be added: ${r.errors.join(" ")}`)}`);
+    }
+  }
   revalidatePath("/console/drives");
+  revalidatePath("/");
   redirect("/console/drives");
 }
 

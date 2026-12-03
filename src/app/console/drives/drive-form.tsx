@@ -8,6 +8,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { LinkButton } from "@/components/ui/button";
 import type { ActionState } from "@/lib/action-state";
 import type { DriveCustomField } from "@/lib/types";
+import { RegistrationFields } from "./registration-fields";
+import { RolePicker, type RoleOption } from "./role-picker";
 
 export interface DriveFormValues {
   name: string;
@@ -28,11 +30,14 @@ export function DriveForm({
   values,
   assessments,
   locked,
+  jobRoles,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: DriveFormValues;
   assessments: { id: string; title: string; status: string; version: number }[];
   locked?: boolean;
+  /** Only on the New drive page: pick job roles right away. */
+  jobRoles?: RoleOption[];
 }) {
   const [state, formAction] = useActionState(action, {});
   const f = state.fields ?? {};
@@ -114,7 +119,9 @@ export function DriveForm({
             hint={
               locked
                 ? "Cannot be changed: students have already registered."
-                : "Pick a published test. Hiring for several job roles? Leave this empty and add the roles after saving."
+                : jobRoles
+                  ? "One test for everyone. Hiring for several job roles? Leave this empty and pick the roles below."
+                  : "One test for everyone. For several job roles, leave this empty and use the Job roles section above."
             }
           >
             <Select id="assessmentId" name="assessmentId" defaultValue={values?.assessmentId ?? ""} disabled={locked}>
@@ -138,6 +145,18 @@ export function DriveForm({
         </CardBody>
       </Card>
 
+      {jobRoles && (
+        <Card>
+          <CardHeader
+            title="Job roles in this drive"
+            description="One drive can hire for many roles (e.g. Full-stack, QA, Sales, HR). Students choose their role when registering and get only that role's test. Leave empty if everyone takes the same test."
+          />
+          <CardBody>
+            <RolePicker roles={jobRoles} />
+          </CardBody>
+        </Card>
+      )}
+
       <Card>
         <CardHeader title="Who can apply" description="Leave a box empty to allow everyone." />
         <CardBody className="grid gap-5 md:grid-cols-3">
@@ -156,16 +175,10 @@ export function DriveForm({
       <Card>
         <CardHeader
           title="Extra questions on the registration form"
-          description='Optional. Write one per line like "cgpa: CGPA". Put * at the end if students must fill it, e.g. "cgpa: CGPA*".'
+          description="Optional. Ask students for anything more than the normal details — e.g. CGPA or backlogs. Tick “Must fill” if it is required."
         />
         <CardBody>
-          <Textarea
-            name="customFields"
-            rows={4}
-            aria-label="Additional registration fields"
-            defaultValue={values?.customFields.map((c) => `${c.key}: ${c.label}${c.required ? "*" : ""}`).join("\n")}
-          />
-          {f.customFields && <p className="mt-1 text-xs text-red-600">{f.customFields}</p>}
+          <RegistrationFields initial={values?.customFields ?? []} error={f.customFields} />
         </CardBody>
       </Card>
 
