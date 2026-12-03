@@ -90,29 +90,40 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-  # ── Automatic deploys: only after "Build & test" passes on a push ──────────
-  # Nothing deploy-related lives on the server: GitHub SSHes in and runs these steps.
-  # The app runs as ONE PM2 process (`npm start`), like the other sites on the server.
-  deploy-dev:
+  # ── Deploy: only a push to main (= merged dev → main PR), only after "Build & test" passes ──
+  # Pushes to dev just run the checks. Nothing deploy-related lives on the server:
+  # GitHub SSHes in and runs these steps. ONE PM2 process (`npm start`), like the other sites.
+  deploy:
     name: Deploy to dev server
     needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
-      group: deploy-dev
+      group: deploy-dev-server
       cancel-in-progress: false
-    environment:
-      name: dev
-      url: https://devexam.viraajventures.com
     steps:
+      - name: Check deploy secrets
+        env:
+          HOST: ${{ secrets.DEV_SSH_HOST }}
+          USER: ${{ secrets.DEV_SSH_USER }}
+          KEY: ${{ secrets.DEV_SSH_KEY }}
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing DEV_SSH_HOST"
+          [ -n "$USER" ] || missing="$missing DEV_SSH_USER"
+          [ -n "$KEY" ]  || missing="$missing DEV_SSH_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Add these in GitHub → Settings → Secrets and variables → Actions:$missing"; exit 1
+          fi
+
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: /home/dev/devexam.viraajventures.com
           PM2_NAME: dev.devexam.viraajventures.com
           APP_PORT: "4044"
-          BRANCH: dev
+          BRANCH: main
         with:
           host: ${{ secrets.DEV_SSH_HOST }}
           username: ${{ secrets.DEV_SSH_USER }}
@@ -126,7 +137,7 @@ jobs:
             cd "$APP_DIR"
             test -f .env || { echo "✖ $APP_DIR/.env is missing"; exit 1; }
             git fetch --prune origin "$BRANCH"
-            git reset --hard "origin/$BRANCH"
+            git checkout -f -B "$BRANCH" "origin/$BRANCH"
             echo "▶ $(git log -1 --format='%h %s')"
             npm ci --no-audit --no-fund
             npx prisma migrate deploy
@@ -150,64 +161,3 @@ jobs:
             sleep 6
           done
           echo "::warning::Site did not answer over HTTPS yet (DNS / SSL / Nginx?). The server-side deploy itself passed."
-
-  deploy-prod:
-    name: Deploy to production
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    concurrency:
-      group: deploy-prod
-      cancel-in-progress: false
-    environment:
-      name: production # add yourself as "Required reviewer" so prod waits for your approval
-    steps:
-      - name: Skip if production is not set up yet
-        id: ready
-        env:
-          HOST: ${{ secrets.PROD_SSH_HOST }}
-          DIR: ${{ secrets.PROD_APP_DIR }}
-        run: |
-          if [ -z "$HOST" ] || [ -z "$DIR" ]; then
-            echo "::notice::PROD_* secrets are not set — production deploy skipped."
-            echo "go=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Deploy over SSH
-        if: steps.ready.outputs.go == 'true'
-        uses: appleboy/ssh-action@v1.2.0
-        env:
-          APP_DIR: ${{ secrets.PROD_APP_DIR }}
-          PM2_NAME: ${{ secrets.PROD_PM2_NAME }}
-          APP_PORT: ${{ secrets.PROD_PORT }}
-          BRANCH: main
-        with:
-          host: ${{ secrets.PROD_SSH_HOST }}
-          username: ${{ secrets.PROD_SSH_USER }}
-          key: ${{ secrets.PROD_SSH_KEY }}
-          port: ${{ secrets.PROD_SSH_PORT || 22 }}
-          command_timeout: 20m
-          envs: APP_DIR,PM2_NAME,APP_PORT,BRANCH
-          script: |
-            set -e
-            export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-            cd "$APP_DIR"
-            test -f .env || { echo "✖ $APP_DIR/.env is missing"; exit 1; }
-            git fetch --prune origin "$BRANCH"
-            git reset --hard "origin/$BRANCH"
-            npm ci --no-audit --no-fund
-            npx prisma migrate deploy
-            npm run build
-            if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
-              PORT="$APP_PORT" pm2 restart "$PM2_NAME" --update-env
-            else
-              PORT="$APP_PORT" pm2 start npm --name "$PM2_NAME" -- start
-            fi
-            pm2 save >/dev/null
-            for i in $(seq 1 30); do
-              curl -fsS "http://127.0.0.1:$APP_PORT/api/health" && exit 0
-              sleep 2
-            done
-            pm2 logs "$PM2_NAME" --nostream --lines 60; exit 1

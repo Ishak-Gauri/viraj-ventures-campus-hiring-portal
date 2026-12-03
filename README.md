@@ -94,35 +94,30 @@ src/app/api/…                  candidate APIs, AI generation, CSV export, heal
 | **Network drops** | Unsent answers are kept in `localStorage`, retried with backoff, flushed via `sendBeacon` on page close, and restored after a refresh. |
 | **Horizontal scale** | The web tier is stateless (JWT cookies), so you add PM2 instances or servers behind Nginx. You can run any number of workers. |
 
-### Rough sizing for 20k concurrent (validate with the load test)
+### Rough sizing for 20k concurrent
 - **Load**: about 1,000–1,500 autosave requests/s at peak, plus about 300 starts/s if everyone logs in within ~1 minute.
 - **App**: 2 × 8 vCPU servers (or 1 × 16 vCPU) running PM2 `instances: "max"`.
 - **Postgres**: dedicated 8 vCPU / 32 GB RAM / NVMe. Set `shared_buffers≈8GB`, `effective_cache_size≈24GB`, `max_connections=200`.
 - **PgBouncer**: `default_pool_size` ≈ 2–4 × Postgres cores (60 is a good start) and `max_client_conn` ≥ total app processes × `connection_limit`.
-- **OS/Nginx**: raise file limits and `worker_connections` (see `deploy/nginx.vps.conf`).
-
-### Load test
-```bash
-# against STAGING
-k6 run -e BASE=https://staging.example.com -e DRIVE=demo-drive -e PEAK=20000 loadtest/k6-assessment.js
-```
-The thresholds enforce SRD §9.1 (save p95 < 2 s, under 1% errors). Run k6 from several machines for 20k VUs.
+- **OS/Nginx**: raise file limits and `worker_connections`.
 
 ---
 
-## 4. Production deploy on your VPS (PM2 + Nginx + Certbot)
+## 4. Deploy (GitHub Actions → dev server)
 
-```bash
-sudo apt install postgresql pgbouncer
-# configure /etc/pgbouncer/pgbouncer.ini from deploy/pgbouncer.ini, add the user to userlist.txt
-cp .env.example .env   # use the PgBouncer DATABASE_URL (port 6432, pgbouncer=true)
-npm ci
-npm run build
-npx prisma migrate deploy
-npm run db:seed        # first time only
-pm2 start ecosystem.config.cjs && pm2 save
-# Nginx: deploy/nginx.vps.conf → sites-available, then certbot --nginx -d your.domain
-```
+Nothing deploy-related lives on the server. The flow:
+
+1. Push your work to **`dev`** → CI runs build + tests (no deploy).
+2. Open a pull request **`dev` → `main`** and merge it when CI is green.
+3. The push to **`main`** runs CI again and, if it passes, GitHub SSHes into the server and deploys:
+   `git checkout main` → `npm ci` → `prisma migrate deploy` → `npm run build` → `pm2 restart`.
+
+Server: `/home/dev/devexam.viraajventures.com`, PM2 app `dev.devexam.viraajventures.com` (one process,
+`npm start`, port 4044, the worker runs inside it via `RUN_WORKER_IN_APP=true`), site
+https://devexam.viraajventures.com. The `.env` file lives only on the server.
+
+GitHub → Settings → Secrets and variables → Actions needs: `DEV_SSH_HOST`, `DEV_SSH_USER`,
+`DEV_SSH_KEY` (private key), `DEV_SSH_PORT`.
 
 ---
 
