@@ -14,6 +14,7 @@ import type { DifficultyT } from "@/lib/types";
 import { SectionAiFill } from "./section-ai-fill";
 import { stripMarkdown } from "@/components/rich-text";
 import { PoolList } from "./pool-list";
+import { DismissibleNotes } from "@/components/dismissible-notes";
 import { SectionForm } from "./section-form";
 import {
   deleteSection,
@@ -180,22 +181,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                 </ol>
               </div>
             )}
-            {v.warnings.length > 0 && (
-              <details className="group" open={v.errors.length === 0 && v.warnings.length <= 3}>
-                <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-amber-700 [&::-webkit-details-marker]:hidden">
-                  <AlertTriangle className="h-4 w-4" aria-hidden /> Good to know ({v.warnings.length}) — does not stop publishing
-                  <span className="ml-auto text-xs font-medium text-brand-700 group-open:hidden">Show</span>
-                </summary>
-                <ul className="mt-2 space-y-2">
-                  {v.warnings.map((w, i) => (
-                    <li key={`w${i}`} className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-amber-900">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                      <span>{w}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            {v.warnings.length > 0 && <DismissibleNotes notes={v.warnings} storageKey={a.id} />}
           </CardBody>
         )}
       </Card>
