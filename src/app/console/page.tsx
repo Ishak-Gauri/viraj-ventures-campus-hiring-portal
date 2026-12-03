@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
-import { CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Hourglass, Trash2, UserPlus, XCircle } from "lucide-react";
+import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trash2, UserPlus, Users, XCircle } from "lucide-react";
+import { CopyLink } from "@/components/copy-link";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -20,6 +21,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const user = await requireStaff("dashboard.view");
   const { drive, role } = await searchParams;
   const driveRoles = drive ? await prisma.driveRole.findMany({ where: { driveId: drive }, orderBy: { order: "asc" }, select: { id: true, title: true } }) : [];
+  const testSel = { select: { id: true, title: true, version: true, status: true, durationMinutes: true, passPercentage: true, publishedSnapshot: true } } as const;
+  const driveInfo = drive
+    ? await prisma.drive.findUnique({
+        where: { id: drive },
+        select: { id: true, name: true, code: true, status: true, startsAt: true, endsAt: true, assessment: testSel, roles: { orderBy: { order: "asc" }, select: { id: true, title: true, assessment: testSel } } },
+      })
+    : null;
   const roleSel = role && driveRoles.some((r) => r.id === role) ? driveRoles.find((r) => r.id === role)! : null;
   const where: Prisma.AttemptWhereInput = drive ? { candidate: { driveId: drive, ...(roleSel ? { roleId: roleSel.id } : {}) } } : {};
   /** Link to the candidates list with the same drive / role filter plus extra filters. */
@@ -136,10 +144,77 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         }
       />
 
+      {driveInfo && (() => {
+        const tests = roleSel
+          ? driveInfo.roles.filter((r) => r.id === roleSel.id).map((r) => ({ key: r.id, label: r.title, roleId: r.id as string | null, t: r.assessment }))
+          : driveInfo.roles.length
+            ? driveInfo.roles.map((r) => ({ key: r.id, label: r.title, roleId: r.id as string | null, t: r.assessment }))
+            : driveInfo.assessment
+              ? [{ key: "common", label: "All candidates", roleId: null as string | null, t: driveInfo.assessment }]
+              : [];
+        return (
+          <Card className="mb-6 overflow-hidden">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 bg-gradient-to-r from-ink to-[#1d1d22] px-5 py-4 text-white">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-400">{roleSel ? "Job role" : "Drive"}</p>
+                <h2 className="mt-1 break-words text-xl font-semibold">{roleSel ? roleSel.title : driveInfo.name}</h2>
+                <p className="mt-0.5 text-sm text-slate-300">
+                  {roleSel ? `${driveInfo.name} · ` : ""}
+                  {driveInfo.endsAt ? `registration ends ${formatDateTime(driveInfo.endsAt)}` : "no end date"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge status={driveInfo.status} />
+                <CopyLink path={`/drive/${driveInfo.code}`} compact />
+              </div>
+            </div>
+            {tests.length > 0 && (
+              <div className="divide-y divide-slate-100">
+                {tests.map(({ key, label, roleId, t }) => {
+                  const nq = (t.publishedSnapshot as { totalQuestions?: number } | null)?.totalQuestions;
+                  return (
+                    <div key={key} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 text-sm">
+                      <span className="flex min-w-[180px] items-center gap-2 font-semibold text-slate-900">
+                        <BriefcaseBusiness className="h-4 w-4 text-brand-600" aria-hidden /> {label}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><FileText className="h-4 w-4 text-slate-400" aria-hidden /> {t.title} (v{t.version})</span>
+                      <span className="flex items-center gap-1.5 text-slate-600"><Clock className="h-4 w-4 text-slate-400" aria-hidden /> {t.durationMinutes} min{nq ? ` · ${nq} questions` : ""} · pass {t.passPercentage}%</span>
+                      <StatusBadge status={t.status} />
+                      <span className="ml-auto flex flex-wrap gap-3 text-sm font-medium">
+                        <Link href={`/console/questions/by-drive/test/${t.id}?drive=${driveInfo.id}${roleId ? `&role=${roleId}` : ""}`} className="text-brand-700 hover:underline">Questions</Link>
+                        <Link href={`/console/assessments/${t.id}`} className="text-brand-700 hover:underline">Open test</Link>
+                        <Link href={listHref(roleId && !roleSel ? { role: label } : {})} className="inline-flex items-center gap-1 text-brand-700 hover:underline"><Users className="h-3.5 w-3.5" /> Students</Link>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
+        );
+      })()}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Link href={listHref()} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
           <StatCard label="Registered students" value={registered} hint="Click to see the list" icon={<UserPlus className="h-5 w-5" />} tone="brand" />
         </Link>
+        {drive ? (
+          <>
+            <Link href={listHref({ state: "IN_PROGRESS" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+              <StatCard label="Taking the test now" value={s.IN_PROGRESS ?? 0} hint={`${started} started so far · click to see`} icon={<PlayCircle className="h-5 w-5" />} tone="amber" />
+            </Link>
+            <Link href={listHref({ state: "COMPLETED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+              <StatCard
+                label="Test done"
+                value={completed}
+                hint={`${registered ? `${((completed / registered) * 100).toFixed(0)}% of registered` : "no one yet"} · ${s.REGISTERED ?? 0} not started yet`}
+                icon={<CheckCircle2 className="h-5 w-5" />}
+                tone="green"
+              />
+            </Link>
+          </>
+        ) : (
+          <>
         <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
           <StatCard
             label="Open campus drives"
@@ -158,6 +233,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             tone="green"
           />
         </Link>
+          </>
+        )}
         <Link href={listHref({ rec: "QUALIFIED" })} className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
           <StatCard label="Qualified students" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected · click to see`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
         </Link>

@@ -9,7 +9,6 @@ import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
-import { QuestionTabs } from "@/components/question-tabs";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
@@ -74,7 +73,6 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
         title="Questions by drive"
         description="Open a drive, then click a job role to see the questions its test uses."
       />
-      <QuestionTabs active="drive" />
       <div className="mb-4 max-w-xl">
         <SearchBar placeholder="Search drive name or link" value={q} />
       </div>

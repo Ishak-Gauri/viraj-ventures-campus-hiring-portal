@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, Pencil, Trash2 } from "lucide-react";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -69,12 +69,16 @@ export function PoolTable({ rows, testId, sectionId, locked }: { rows: PoolRow[]
                 )}
               </TD>
               <TD className="text-right">
+                <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                  <Link href={`/console/questions/${q.id}`} className={`${small} inline-flex items-center gap-1`} title="Open the question to read or edit it">
+                    <Pencil className="h-3 w-3" /> Edit
+                  </Link>
                 {locked ? (
-                  <span className="text-[11px] text-slate-400" title="This test is published. Make a new version of the test to change its questions.">
-                    Locked (live test)
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400" title="This test is published, so questions cannot be removed from it. Make a new version of the test to change its questions.">
+                    <Lock className="h-3 w-3" /> In live test
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1">
+                  <>
                     <form action={setQuestionActive.bind(null, q.id, q.status !== "APPROVED")}>
                       <button className={small}>{q.status === "APPROVED" ? "Make inactive" : "Make active"}</button>
                     </form>
@@ -91,8 +95,9 @@ export function PoolTable({ rows, testId, sectionId, locked }: { rows: PoolRow[]
                         <Trash2 className="h-3.5 w-3.5" aria-label="Delete question" />
                       </ConfirmButton>
                     </form>
-                  </span>
+                  </>
                 )}
+                </span>
               </TD>
             </TR>
           ))}
@@ -102,7 +107,7 @@ export function PoolTable({ rows, testId, sectionId, locked }: { rows: PoolRow[]
         <span>
           Showing {(p - 1) * PER_PAGE + 1}–{Math.min(p * PER_PAGE, rows.length)} of {rows.length}
         </span>
-        {pages > 1 && (
+        {(
           <span className="flex items-center gap-1">
             <button type="button" onClick={() => setPage(p - 1)} disabled={p === 1} className="grid h-7 w-7 place-items-center rounded-md hover:bg-white disabled:opacity-40" aria-label="Previous page">
               <ChevronLeft className="h-4 w-4" />

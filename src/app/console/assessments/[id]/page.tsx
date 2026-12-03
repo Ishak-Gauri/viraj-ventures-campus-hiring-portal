@@ -15,6 +15,7 @@ import { SectionAiFill } from "./section-ai-fill";
 import { stripMarkdown } from "@/components/rich-text";
 import { PoolList } from "./pool-list";
 import { DismissibleNotes } from "@/components/dismissible-notes";
+import { DismissibleCard } from "@/components/dismissible-card";
 import { SectionForm } from "./section-form";
 import {
   deleteSection,
@@ -141,7 +142,58 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         ))}
       </div>
 
-      {/* Publish readiness — plain-English checklist */}
+      {/* Publish readiness — plain-English checklist (can be closed once nothing must be fixed) */}
+      {v.ok ? (
+        <DismissibleCard
+          storageKey={`ready-${a.id}`}
+          signature={`${a.status}|${a.updatedAt.toISOString()}|${v.warnings.join("|")}`}
+          collapsedText={editable ? "Ready to publish — all checks passed." : "This test is published."}
+        >
+      <Card className="mb-6 overflow-hidden pr-10">
+        <CardHeader
+          title={!editable ? "This test is published" : v.ok ? "Ready to publish" : "Before you can publish this test"}
+          description={
+            !editable
+              ? "Students can take this version. It is locked — to change it, click “New version”."
+              : v.ok
+                ? "Everything is in place. Click “Publish”, then add this test to a drive (Recruitment drives → open a drive → Job roles)."
+                : "Fix the points below. The list updates by itself as you add questions."
+          }
+          actions={
+            v.ok ? (
+              <Badge tone="green"><CheckCircle2 className="h-3.5 w-3.5" /> All checks passed</Badge>
+            ) : (
+              <Badge tone="red"><XCircle className="h-3.5 w-3.5" /> {v.errors.length} thing(s) to fix</Badge>
+            )
+          }
+        />
+        {editable && !v.ok && (
+          <div className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs text-slate-600">
+            <b className="text-slate-800">How to finish a test:</b> 1) Add sections (e.g. Aptitude, Technical) → 2) Put enough approved questions in each section →
+            3) Click <b>Publish</b> → 4) Add the test to a drive so students can take it.
+          </div>
+        )}
+        {(v.errors.length > 0 || v.warnings.length > 0) && (
+          <CardBody className="space-y-4 text-sm">
+            {v.errors.length > 0 && (
+              <div>
+                <p className="mb-2 font-semibold text-red-700">Must fix</p>
+                <ol className="space-y-2">
+                  {v.errors.map((e, i) => (
+                    <li key={`e${i}`} className="flex gap-2.5 rounded-lg border border-red-200 bg-red-50/60 px-3 py-2 text-red-800">
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                      <span>{e}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            {v.warnings.length > 0 && <DismissibleNotes notes={v.warnings} storageKey={a.id} />}
+          </CardBody>
+        )}
+      </Card>
+        </DismissibleCard>
+      ) : (
       <Card className="mb-6 overflow-hidden">
         <CardHeader
           title={!editable ? "This test is published" : v.ok ? "Ready to publish" : "Before you can publish this test"}
@@ -185,6 +237,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           </CardBody>
         )}
       </Card>
+      )}
 
       <div className="space-y-4">
         <div className="space-y-4">
