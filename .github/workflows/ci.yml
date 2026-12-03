@@ -79,8 +79,10 @@ jobs:
             --exit-code \
           || { echo "::error::schema.prisma has changes without a migration. Run: npx prisma migrate dev --name <name>"; exit 1; }
 
-      - name: Unit tests
+      - name: Tests (unit + end-to-end timer check on an IST database)
         run: npm test
+        env:
+          RUN_DB_TESTS: "1"
 
       - name: Build
         run: npm run build
