@@ -54,6 +54,17 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
             <Input id="tabSwitchWarnings" name="tabSwitchWarnings" type="number" min={0} max={10} defaultValue={values.tabSwitchWarnings} disabled={policy !== "WARN"} />
             {policy !== "WARN" && <input type="hidden" name="tabSwitchWarnings" value={values.tabSwitchWarnings} />}
           </Field>
+          <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4 md:col-span-2">
+            <input type="checkbox" name="tabSwitchStrictFocus" defaultChecked={values.tabSwitchStrictFocus} className="mt-0.5 h-4 w-4 accent-brand-600" />
+            <span>
+              <span className="block text-sm font-semibold text-slate-900">Strict mode: also count clicking outside the browser</span>
+              <span className="block text-xs text-slate-500">
+                Off (recommended): only switching tabs, minimising or switching apps counts. On: clicking another window for more than 3 seconds also counts —
+                this can be triggered by pop-up notifications, the browser side panel or extensions, so use it only on controlled lab machines.
+                Refreshing the page never counts.
+              </span>
+            </span>
+          </label>
         </CardBody>
       </Card>
 

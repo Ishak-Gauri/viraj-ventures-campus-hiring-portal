@@ -10,6 +10,7 @@ export interface AppSettings {
   supportPhone: string;
   tabSwitchPolicy: TabSwitchPolicy; // OFF = ignore, WARN = allow N warnings then submit, SUBMIT = submit at first switch
   tabSwitchWarnings: number;
+  tabSwitchStrictFocus: boolean; // also count clicking outside the browser window (not only tab switch / minimise)
 
   // ── AI (ChatGPT) controls ──
   aiGenerationEnabled: boolean;
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   supportPhone: process.env.SUPPORT_PHONE || "",
   tabSwitchPolicy: "SUBMIT",
   tabSwitchWarnings: 2,
+  tabSwitchStrictFocus: false,
 
   aiGenerationEnabled: true,
   aiEvaluationEnabled: true,

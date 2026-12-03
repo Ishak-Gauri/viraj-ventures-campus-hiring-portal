@@ -14,6 +14,7 @@ const schema = z.object({
   supportPhone: z.string().trim().max(30).default(""),
   tabSwitchPolicy: z.enum(["OFF", "WARN", "SUBMIT"]),
   tabSwitchWarnings: z.coerce.number().int().min(0).max(10),
+  tabSwitchStrictFocus: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
 
   aiGenerationEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
   aiEvaluationEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
@@ -34,7 +35,7 @@ const schema = z.object({
 export async function saveSettingsAction(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("settings.manage");
   const raw = Object.fromEntries(fd);
-  const parsed = schema.safeParse({ aiGenerationEnabled: "", aiEvaluationEnabled: "", ...raw });
+  const parsed = schema.safeParse({ aiGenerationEnabled: "", aiEvaluationEnabled: "", tabSwitchStrictFocus: "", ...raw });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid settings" };
   await saveSettings(parsed.data, user.id);
   await audit({ type: "STAFF", id: user.id }, "settings.updated", null, parsed.data);

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Prisma } from "@prisma/client";
-import { CheckCircle2, ClipboardCheck, Hourglass, PlayCircle, UserPlus, XCircle } from "lucide-react";
+import { CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Hourglass, UserPlus, XCircle } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -37,6 +37,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         prisma.attempt.count({ where: { ...where, state: "EVALUATED", hrDecision: "UNDECIDED" } }),
       ])
     : [[], 0];
+  const nowTs = new Date();
+  const [openDrives, closedDrives] = await Promise.all([
+    prisma.drive.count({ where: { status: "OPEN", OR: [{ endsAt: null }, { endsAt: { gt: nowTs } }] } }),
+    prisma.drive.count({ where: { OR: [{ status: "CLOSED" }, { status: "OPEN", endsAt: { lte: nowTs } }] } }),
+  ]);
   const [drives, byState, byRec, pendingReview, recent, buckets] = await Promise.all([
     prisma.drive.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true }, orderBy: { createdAt: "desc" } }),
     prisma.attempt.groupBy({ by: ["state"], where, _count: { _all: true } }),
@@ -80,14 +85,24 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard label="Registered" value={registered} icon={<UserPlus className="h-5 w-5" />} tone="brand" />
-        <StatCard label="In progress" value={s.IN_PROGRESS ?? 0} hint={`${started} started in total`} icon={<PlayCircle className="h-5 w-5" />} tone="amber" />
-        <StatCard
-          label="Completed"
-          value={completed}
-          hint={registered ? `${((completed / registered) * 100).toFixed(1)}% completion` : undefined}
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          tone="green"
-        />
+        <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Open campus drives"
+            value={openDrives}
+            hint={`${s.IN_PROGRESS ?? 0} candidate(s) taking a test now · ${started} started`}
+            icon={<CalendarCheck className="h-5 w-5" />}
+            tone="amber"
+          />
+        </Link>
+        <Link href="/console/drives" className="block rounded-xl transition hover:-translate-y-0.5 hover:shadow-md">
+          <StatCard
+            label="Closed campus drives"
+            value={closedDrives}
+            hint={`${completed} test(s) completed${registered ? ` · ${((completed / registered) * 100).toFixed(1)}% completion` : ""}`}
+            icon={<CalendarX className="h-5 w-5" />}
+            tone="green"
+          />
+        </Link>
         <StatCard label="Qualified" value={r.QUALIFIED ?? 0} hint={`${r.CONDITIONALLY_SELECTED ?? 0} conditionally selected`} icon={<CheckCircle2 className="h-5 w-5" />} tone="green" />
         <StatCard label="Not qualified" value={r.NOT_QUALIFIED ?? 0} icon={<XCircle className="h-5 w-5" />} tone="red" />
         <StatCard

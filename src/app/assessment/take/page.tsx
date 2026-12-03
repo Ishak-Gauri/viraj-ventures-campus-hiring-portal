@@ -20,5 +20,5 @@ export default async function TakePage() {
 
   const { nonce: _n, ...initial } = view;
   const settings = await getSettings();
-  return <ExamClient initial={initial} proctor={{ policy: settings.tabSwitchPolicy, rule: tabRuleText(settings) }} />;
+  return <ExamClient initial={initial} proctor={{ policy: settings.tabSwitchPolicy, rule: tabRuleText(settings), strictFocus: settings.tabSwitchStrictFocus }} />;
 }
