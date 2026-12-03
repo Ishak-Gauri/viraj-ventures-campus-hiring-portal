@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { QuestionPicker } from "./question-picker";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Checkbox, Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -27,6 +28,7 @@ export function AssessmentForm({
   submitLabel = "Save settings",
   roles,
   defaultRoleId,
+  withPicker = false,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: AssessmentValues;
@@ -34,8 +36,11 @@ export function AssessmentForm({
   submitLabel?: string;
   roles: { id: string; name: string }[];
   defaultRoleId?: string;
+  /** New test paper: let the user tick existing questions from the role bank. */
+  withPicker?: boolean;
 }) {
   const [state, formAction] = useActionState(action, {});
+  const [roleId, setRoleId] = useState(values?.jobRoleId ?? defaultRoleId ?? "");
   const f = state.fields ?? {};
   return (
     <form action={formAction}>
@@ -48,7 +53,7 @@ export function AssessmentForm({
             <CardHeader title="1. Basic details" description="Which job role this test is for and what it is called." />
             <CardBody className="space-y-5">
               <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} hint="The test can only use questions from this role's bank.">
-                <Select id="jobRoleId" name="jobRoleId" defaultValue={values?.jobRoleId ?? defaultRoleId ?? ""} required>
+                <Select id="jobRoleId" name="jobRoleId" value={roleId} onChange={(e) => setRoleId(e.target.value)} required>
                   <option value="" disabled>Select job role…</option>
                   {roles.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>
@@ -93,6 +98,17 @@ export function AssessmentForm({
             </CardBody>
           </Card>
         </div>
+        {withPicker && !readOnly && (
+          <Card>
+            <CardHeader
+              title="3. Questions (optional)"
+              description="Already have questions in this role's bank? Tick the ones you want in this test. Or skip this and add questions (also with AI) on the next page."
+            />
+            <CardBody>
+              <QuestionPicker roleId={roleId} />
+            </CardBody>
+          </Card>
+        )}
         {!readOnly && (
           <div className="flex justify-end">
             <SubmitButton pendingText="Saving…">{submitLabel}</SubmitButton>

@@ -15,7 +15,7 @@ export default async function NewAssessmentPage({ searchParams }: { searchParams
     <>
       <PageHeader title="New test paper" breadcrumb={<Link href="/console/assessments">Test papers</Link>} description="Step 1: fill in the details below. Step 2: on the next page add sections and questions (from the role bank or with AI)." />
       <div>
-        <AssessmentForm action={createAssessment} submitLabel="Create test & add questions →" roles={roles} defaultRoleId={role} />
+        <AssessmentForm action={createAssessment} submitLabel="Create test →" withPicker roles={roles} defaultRoleId={role} />
       </div>
     </>
   );

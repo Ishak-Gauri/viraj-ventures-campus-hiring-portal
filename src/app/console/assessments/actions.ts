@@ -39,8 +39,29 @@ export async function createAssessment(_: ActionState, fd: FormData): Promise<Ac
   const user = await requireStaff("assessments.manage");
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
-  const a = await prisma.assessment.create({ data: { ...parsed.data, createdById: user.id } });
-  await audit({ type: "STAFF", id: user.id }, "assessment.created", { type: "Assessment", id: a.id });
+  const picks = [...new Set(fd.getAll("pick").map(String).filter(Boolean))].slice(0, 1000);
+  const chosen = picks.length
+    ? await prisma.question.findMany({
+        where: { id: { in: picks }, jobRoleId: parsed.data.jobRoleId, status: "APPROVED" },
+        select: { id: true, subject: true },
+      })
+    : [];
+  const a = await prisma.$transaction(async (tx) => {
+    const created = await tx.assessment.create({ data: { ...parsed.data, createdById: user.id } });
+    // One section per subject; every student gets all picked questions of that section.
+    const groups = new Map<string, string[]>();
+    for (const q of chosen) {
+      const key = q.subject?.trim() || "General";
+      groups.set(key, [...(groups.get(key) ?? []), q.id]);
+    }
+    let order = 0;
+    for (const [title, ids] of groups) {
+      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount: ids.length, weightage: 1 } });
+      await tx.sectionQuestion.createMany({ data: ids.map((questionId) => ({ sectionId: sec.id, questionId })), skipDuplicates: true });
+    }
+    return created;
+  });
+  await audit({ type: "STAFF", id: user.id }, "assessment.created", { type: "Assessment", id: a.id }, { pickedQuestions: chosen.length });
   redirect(`/console/assessments/${a.id}`);
 }
 
