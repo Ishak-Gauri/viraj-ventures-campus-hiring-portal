@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, CopyPlus, Eye, Lock, Plus, Rocket, Send, Trash2, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, ChevronRight, CopyPlus, Eye, Lock, Plus, Rocket, Send, Settings2, Trash2, Undo2, XCircle } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { Card, CardBody, CardHeader, PageHeader } from "@/components/ui/card";
@@ -10,20 +10,17 @@ import { ConfirmSubmitButton, SubmitButton } from "@/components/ui/submit-button
 import { validateForPublish } from "@/lib/assessment-validate";
 import { titleCase } from "@/lib/utils";
 import type { DifficultyT } from "@/lib/types";
-import { AssessmentForm } from "../assessment-form";
 import { SectionAiFill } from "./section-ai-fill";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { stripMarkdown } from "@/components/rich-text";
+import { PoolList } from "./pool-list";
 import { SectionForm } from "./section-form";
 import {
   deleteSection,
   moveSection,
   newVersion,
   publishAssessment,
-  removeFromPool,
   saveSection,
   setAssessmentStatus,
-  updateAssessment,
 } from "../actions";
 
 export const metadata = { title: "Assessment" };
@@ -45,11 +42,11 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         },
       },
       drives: { select: { id: true, name: true, status: true } },
+      roles: { select: { id: true, title: true, drive: { select: { id: true, name: true, status: true } } } },
       _count: { select: { attempts: true } },
     },
   });
   if (!a) notFound();
-  const roles = await prisma.jobRole.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
 
   const editable = a.status === "DRAFT" || a.status === "REVIEW";
   const v = validateForPublish({
@@ -82,6 +79,9 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         }
         actions={
           <>
+            <LinkButton href={`/console/assessments/${a.id}/edit`} variant="outline">
+              <Settings2 className="h-4 w-4" /> {editable ? "Edit test settings" : "View settings"}
+            </LinkButton>
             <LinkButton href={`/console/assessments/${a.id}/preview`} variant="outline">
               <Eye className="h-4 w-4" /> Preview
             </LinkButton>
@@ -122,6 +122,22 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         }
       />
 
+      {/* At a glance */}
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          ["Job role", a.jobRole?.name ?? "Not set"],
+          ["Test time", `${a.durationMinutes} min`],
+          ["Questions per candidate", `${v.totalQuestions} (${v.totalMarks} marks)`],
+          ["Pass mark", `${a.passPercentage}%${a.conditionalPercentage != null ? ` · conditional ${a.conditionalPercentage}%` : ""}`],
+          ["Candidates so far", String(a._count.attempts)],
+        ].map(([k, val]) => (
+          <div key={k} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{k}</p>
+            <p className="mt-1 break-words text-sm font-semibold text-slate-900">{val}</p>
+          </div>
+        ))}
+      </div>
+
       {/* Publish readiness */}
       <Card className="mb-6">
         <CardHeader
@@ -141,8 +157,8 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         )}
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-6">
+      <div className="space-y-4">
+        <div className="space-y-4">
           {a.sections.map((s, si) => {
             const mix = (s.difficultyMix ?? null) as Partial<Record<DifficultyT, number>> | null;
             const approvedQs = s.pool.filter((p) => p.question.status === "APPROVED").map((p) => p.question);
@@ -161,9 +177,11 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               ? (["EASY", "MEDIUM", "HARD"] as DifficultyT[]).filter((d) => (mix?.[d] ?? 0) > 0).map((d) => ({ label: titleCase(d), have: have[d], want: mix?.[d] ?? 0 }))
               : [{ label: "Approved", have: approvedQs.length, want: s.questionCount }];
             return (
-              <Card key={s.id} id={`section-${s.id}`} className="scroll-mt-24 overflow-hidden">
+              <details key={s.id} id={`section-${s.id}`} open={!ready && editable} className="group scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 {/* Header */}
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-5 py-4">
+                <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-3 bg-slate-50/80 px-5 py-4 hover:bg-slate-100/70 [&::-webkit-details-marker]:hidden">
+                  <div className="flex min-w-0 items-start gap-3">
+                  <ChevronRight className="mt-5 h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-90" aria-hidden />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Section {si + 1}</p>
                     <h2 className="mt-0.5 text-lg font-semibold text-slate-900">{s.title}</h2>
@@ -175,6 +193,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                       {marksSet.length > 0 && <Badge tone="slate">{marksSet.join(" / ")} mark(s) each</Badge>}
                       {ready ? <Badge tone="green"><CheckCircle2 className="h-3 w-3" /> Ready</Badge> : <Badge tone="red"><XCircle className="h-3 w-3" /> Needs questions</Badge>}
                     </div>
+                  </div>
                   </div>
                   {editable && (
                     <div className="flex items-center gap-1">
@@ -189,9 +208,9 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                       </form>
                     </div>
                   )}
-                </div>
+                </summary>
 
-                <CardBody className="space-y-5">
+                <CardBody className="space-y-5 border-t border-slate-200">
                   {/* Readiness bars */}
                   <div className="grid gap-3 sm:grid-cols-3">
                     {bars.map((b) => {
@@ -241,45 +260,21 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                         No questions yet. Use <b>Fill this section with AI</b> above or <b>Add from bank</b>.
                       </p>
                     ) : (
-                      <div className="overflow-hidden rounded-lg border border-slate-200">
-                        <Table className="min-w-[680px]">
-                          <THead>
-                            <tr>
-                              <TH className="w-10 text-center">#</TH>
-                              <TH>Question</TH>
-                              <TH>Type</TH>
-                              <TH>Difficulty</TH>
-                              <TH className="text-right">Marks</TH>
-                              <TH>Status</TH>
-                              {editable && <TH className="w-12" />}
-                            </tr>
-                          </THead>
-                          <TBody>
-                            {s.pool.map(({ question: q }, qi) => (
-                              <TR key={q.id}>
-                                <TD className="text-center text-xs text-slate-500">{qi + 1}</TD>
-                                <TD>
-                                  <Link href={`/console/questions/${q.id}`} className="text-slate-900 hover:text-brand-700">{stripMarkdown(q.stem)}</Link>
-                                  <p className="mt-0.5 text-xs text-slate-500">{q.topic}{q.source === "AI" ? " · AI" : ""}</p>
-                                </TD>
-                                <TD className="whitespace-nowrap text-xs">{titleCase(q.type)}</TD>
-                                <TD>
-                                  <Badge tone={q.difficulty === "EASY" ? "green" : q.difficulty === "HARD" ? "red" : "amber"}>{titleCase(q.difficulty)}</Badge>
-                                </TD>
-                                <TD className="text-right tabular-nums">{q.marks}</TD>
-                                <TD><StatusBadge status={q.status} /></TD>
-                                {editable && (
-                                  <TD className="text-center">
-                                    <form action={removeFromPool.bind(null, a.id, s.id, q.id)}>
-                                      <SubmitButton variant="ghost" size="icon" aria-label="Remove from pool"><Trash2 className="h-4 w-4" /></SubmitButton>
-                                    </form>
-                                  </TD>
-                                )}
-                              </TR>
-                            ))}
-                          </TBody>
-                        </Table>
-                      </div>
+                      <PoolList
+                        assessmentId={a.id}
+                        sectionId={s.id}
+                        editable={editable}
+                        items={s.pool.map(({ question: q }) => ({
+                          id: q.id,
+                          text: stripMarkdown(q.stem),
+                          topic: q.topic,
+                          ai: q.source === "AI",
+                          type: q.type,
+                          difficulty: q.difficulty,
+                          marks: q.marks,
+                          status: q.status,
+                        }))}
+                      />
                     )}
                   </div>
 
@@ -307,7 +302,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                     </div>
                   </details>
                 </CardBody>
-              </Card>
+              </details>
             );
           })}
 
@@ -321,41 +316,29 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           )}
         </div>
 
-        <div className="space-y-6">
-          <AssessmentForm
-            action={updateAssessment.bind(null, a.id)}
-            readOnly={!editable}
-            roles={roles}
-            values={{
-              jobRoleId: a.jobRoleId ?? "",
-              title: a.title,
-              description: a.description ?? "",
-              instructions: a.instructions ?? "",
-              durationMinutes: a.durationMinutes,
-              passPercentage: a.passPercentage,
-              conditionalPercentage: a.conditionalPercentage,
-              negativeMarking: a.negativeMarking,
-              useSectionWeightage: a.useSectionWeightage,
-              shuffleQuestions: a.shuffleQuestions,
-              shuffleOptions: a.shuffleOptions,
-            }}
-          />
-          <Card>
-            <CardHeader title="Used by drives" />
-            <CardBody className="space-y-2 text-sm">
-              {a.drives.length === 0 ? (
-                <p className="text-slate-500">Not attached to any drive yet.</p>
-              ) : (
-                a.drives.map((d) => (
-                  <Link key={d.id} href={`/console/drives/${d.id}`} className="flex items-center justify-between rounded-lg border border-slate-200 p-2 hover:bg-slate-50">
-                    <span>{d.name}</span>
+        <Card>
+          <CardHeader title="Where this test is used" description="Drives (common test) and drive job roles that give this test to candidates." />
+          <CardBody className="grid gap-2 text-sm sm:grid-cols-2">
+            {a.drives.length === 0 && a.roles.length === 0 ? (
+              <p className="text-slate-500">Not attached to any drive yet. Add it to a drive from Recruitment drives → open a drive → Job roles.</p>
+            ) : (
+              <>
+                {a.drives.map((d) => (
+                  <Link key={d.id} href={`/console/drives/${d.id}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                    <span className="min-w-0 break-words">{d.name} <span className="text-xs text-slate-500">· common test</span></span>
                     <StatusBadge status={d.status} />
                   </Link>
-                ))
-              )}
-            </CardBody>
-          </Card>
-        </div>
+                ))}
+                {a.roles.map((r) => (
+                  <Link key={r.id} href={`/console/drives/${r.drive.id}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                    <span className="min-w-0 break-words">{r.drive.name} <span className="text-xs text-slate-500">· role: {r.title}</span></span>
+                    <StatusBadge status={r.drive.status} />
+                  </Link>
+                ))}
+              </>
+            )}
+          </CardBody>
+        </Card>
       </div>
     </>
   );

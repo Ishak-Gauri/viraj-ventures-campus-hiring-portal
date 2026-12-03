@@ -52,7 +52,8 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   await prisma.assessment.update({ where: { id }, data: parsed.data });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);
-  return { ok: true, message: "Settings saved." };
+  revalidatePath("/console/assessments");
+  redirect(`/console/assessments/${id}`);
 }
 
 type SectionParse =

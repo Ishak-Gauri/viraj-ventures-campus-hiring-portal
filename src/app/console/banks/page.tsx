@@ -41,8 +41,8 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title="Role banks"
-        description="Each job role has its own question bank. Assessments for a role can only use that role's questions."
+        title="Role question banks"
+        description="A role bank is the store of ALL questions for one job role (e.g. 60 QA questions). Test papers pick from it — one bank can feed many tests (e.g. Round 1, Round 2)."
       />
       {unassigned > 0 && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -128,11 +128,14 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
                         </Link>
                         <form action={deleteRoleFromList.bind(null, r.id)}>
                           <ConfirmButton
-                            message={`Delete the role "${r.name}"?`}
-                            disabled={!deletable}
-                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30"
+                            message={
+                              deletable
+                                ? `Delete the role "${r.name}"?`
+                                : `Delete the role "${r.name}"?\n\n• Its ${r._count.questions} question(s): unused ones are deleted, ones already used in a test are kept as inactive (so old results stay correct).\n• Its ${r._count.assessments} test(s) are kept but will have no job role.\n\nThis cannot be undone.`
+                            }
+                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
                           >
-                            <Trash2 className="h-4 w-4" aria-label={deletable ? "Delete role" : "Has questions or tests — make inactive instead"} />
+                            <Trash2 className="h-4 w-4" aria-label="Delete role" />
                           </ConfirmButton>
                         </form>
                       </div>

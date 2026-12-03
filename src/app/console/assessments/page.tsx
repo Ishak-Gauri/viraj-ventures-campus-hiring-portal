@@ -41,11 +41,11 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader
-        title="Assessments"
-        description="Each assessment belongs to one job role and uses only that role's questions."
+        title="Test papers"
+        description="A test paper is what a candidate actually takes: its time, pass mark, sections and how many questions each student gets. It picks questions only from its job role's question bank."
         actions={
           <LinkButton href="/console/assessments/new">
-            <Plus className="h-4 w-4" /> New assessment
+            <Plus className="h-4 w-4" /> New test paper
           </LinkButton>
         }
       />

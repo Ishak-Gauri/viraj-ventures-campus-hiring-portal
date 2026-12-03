@@ -11,7 +11,7 @@ const PATH = "/console/questions/by-drive";
 const LOCKED = ["PUBLISHED", "ACTIVE", "CLOSED"] as const;
 
 function refresh() {
-  revalidatePath(PATH);
+  revalidatePath(PATH, "layout");
   revalidatePath("/console/questions");
   revalidatePath("/console/drives");
 }

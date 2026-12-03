@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { BriefcaseBusiness, ChevronRight, Clock, FolderOpen, Layers, Lock, Play, Trash2 } from "lucide-react";
+import { BriefcaseBusiness, ChevronRight, Clock, FolderOpen, Lock, Play, Trash2 } from "lucide-react";
 import { can } from "@/lib/permissions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { driveDelete, driveRemoveRole, driveSetStatus } from "./actions";
-import { PoolTable } from "./pool-table";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
@@ -11,13 +10,10 @@ import { StatusBadge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
 import { QuestionTabs } from "@/components/question-tabs";
-import { stripMarkdown } from "@/components/rich-text";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 8;
-const SHOW_PER_SECTION = 500;
-const LOCKED = ["PUBLISHED", "ACTIVE", "CLOSED"];
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition";
 const btnGhost = `${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
 const btnRed = `${btn} border-red-200 bg-white text-red-700 hover:bg-red-50`;
@@ -36,13 +32,6 @@ const testSelect = {
       title: true,
       questionCount: true,
       _count: { select: { pool: true } },
-      pool: {
-        take: SHOW_PER_SECTION,
-        orderBy: { addedAt: "asc" as const },
-        select: {
-          question: { select: { id: true, stem: true, type: true, difficulty: true, marks: true, status: true, _count: { select: { attemptQuestions: true } } } },
-        },
-      },
     },
   },
 };
@@ -82,8 +71,8 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader
-        title="Question bank"
-        description="See which questions each drive uses: open a drive, then a job role, then its test sections."
+        title="Questions by drive"
+        description="Open a drive, then click a job role to see the questions its test uses."
       />
       <QuestionTabs active="drive" />
       <div className="mb-4 max-w-xl">
@@ -165,70 +154,33 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                     </p>
                   )}
                   {roles.map((r) => (
-                    <details key={r.key} className="group/role overflow-hidden rounded-xl border border-slate-200 bg-white">
-                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition group-open/role:rotate-90" aria-hidden />
-                        <BriefcaseBusiness className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />
+                    <div key={r.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-brand-300 hover:shadow-sm">
+                      <Link
+                        href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}`}
+                        className="flex min-w-0 flex-1 items-center gap-3"
+                      >
+                        <BriefcaseBusiness className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
                         <span className="min-w-0 flex-1">
                           <span className="block break-words font-semibold text-slate-900">{r.title}</span>
                           <span className="block text-xs text-slate-500">
-                            Test: {r.test.title} (v{r.test.version}) · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min
-                            {r.test.jobRole ? ` · bank: ${r.test.jobRole.name}` : ""}
+                            Test: {r.test.title} (v{r.test.version}) · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min ·{" "}
+                            {r.test.sections.reduce((x, s) => x + s._count.pool, 0)} question(s) in {r.test.sections.length} section(s)
+                            {r.roleId ? ` · ${r.candidates} candidate(s)` : ""}
                           </span>
                         </span>
                         <StatusBadge status={r.test.status} />
-                        <Link href={`/console/assessments/${r.test.id}`} className="text-sm font-medium text-brand-700 hover:underline">
-                          Open test
-                        </Link>
-                      </summary>
-
-                      <div className="divide-y divide-slate-100 border-t border-slate-200">
-                        {canDrives && r.roleId && (
-                          <div className="flex flex-wrap items-center gap-2 bg-slate-50 px-4 py-2">
-                            <span className="text-xs text-slate-500">{r.candidates} candidate(s) in this role</span>
-                            {r.candidates === 0 ? (
-                              <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
-                                <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test and questions are kept.`} className={btnRed}>
-                                  <Trash2 className="h-3.5 w-3.5" /> Remove role from drive
-                                </ConfirmButton>
-                              </form>
-                            ) : (
-                              <span className="text-xs text-slate-400">(role has candidates — cannot be removed)</span>
-                            )}
-                          </div>
-                        )}
-                        {r.test.sections.length === 0 && <p className="px-4 py-3 text-sm text-slate-500">This test has no sections yet.</p>}
-                        {r.test.sections.map((s) => (
-                          <div key={s.id} className="px-4 py-3">
-                            <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-800">
-                              <Layers className="h-4 w-4 text-slate-400" aria-hidden /> {s.title}
-                              <span className="text-xs font-normal text-slate-500">
-                                each student gets {s.questionCount} of {s._count.pool} question(s)
-                              </span>
-                            </p>
-                            <PoolTable
-                              testId={r.test.id}
-                              sectionId={s.id}
-                              locked={LOCKED.includes(r.test.status)}
-                              rows={s.pool.map(({ question: qn }) => ({
-                                id: qn.id,
-                                text: stripMarkdown(qn.stem).slice(0, 300),
-                                type: qn.type,
-                                difficulty: qn.difficulty,
-                                marks: qn.marks,
-                                status: qn.status,
-                                used: qn._count.attemptQuestions,
-                              }))}
-                            />
-                            {s._count.pool > s.pool.length && (
-                              <Link href={`/console/assessments/${r.test.id}/pool/${s.id}`} className="mt-2 inline-block text-xs font-medium text-brand-700 hover:underline">
-                                Show all {s._count.pool} questions →
-                              </Link>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </details>
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-brand-700">
+                          View questions <ChevronRight className="h-4 w-4" aria-hidden />
+                        </span>
+                      </Link>
+                      {canDrives && r.roleId && r.candidates === 0 && (
+                        <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
+                          <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test and questions are kept.`} className={btnRed}>
+                            <Trash2 className="h-3.5 w-3.5" /> Remove
+                          </ConfirmButton>
+                        </form>
+                      )}
+                    </div>
                   ))}
                 </div>
               </details>

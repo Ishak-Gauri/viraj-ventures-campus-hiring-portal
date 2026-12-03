@@ -76,12 +76,42 @@ export async function setRoleActive(id: string, active: boolean) {
   revalidatePath("/console/banks");
 }
 
-/** Delete from the list. Roles with questions or tests cannot be deleted (deactivate instead). */
+/**
+ * Delete a role bank from the list.
+ * - Questions never used in a test are deleted.
+ * - Questions already used in tests are kept (inactive, no role) so old results stay correct.
+ * - Tests (assessments) are kept but lose their role link; published tests keep working.
+ */
 export async function deleteRoleFromList(id: string) {
   const user = await requireStaff("banks.manage");
-  const used = await prisma.jobRole.findUniqueOrThrow({ where: { id }, select: { _count: { select: { questions: true, assessments: true } } } });
-  if (used._count.questions || used._count.assessments) return;
-  await prisma.jobRole.delete({ where: { id } });
-  await audit({ type: "STAFF", id: user.id }, "role.deleted", { type: "JobRole", id });
+  const role = await prisma.jobRole.findUnique({ where: { id }, select: { name: true } });
+  if (!role) return;
+  const qs = await prisma.question.findMany({
+    where: { jobRoleId: id },
+    select: { id: true, _count: { select: { attemptQuestions: true } } },
+  });
+  const unused = qs.filter((q) => q._count.attemptQuestions === 0).map((q) => q.id);
+  const used = qs.filter((q) => q._count.attemptQuestions > 0).map((q) => q.id);
+  // Unused questions sitting in a published pool must stay too (tests draw from their snapshot).
+  const lockedPool = new Set(
+    (
+      await prisma.sectionQuestion.findMany({
+        where: { questionId: { in: unused }, section: { assessment: { status: { in: ["PUBLISHED", "ACTIVE", "CLOSED"] } } } },
+        select: { questionId: true },
+      })
+    ).map((p) => p.questionId),
+  );
+  const del = unused.filter((q) => !lockedPool.has(q));
+  const keep = [...used, ...unused.filter((q) => lockedPool.has(q))];
+  await prisma.$transaction([
+    prisma.sectionQuestion.deleteMany({ where: { questionId: { in: del } } }),
+    prisma.question.deleteMany({ where: { id: { in: del } } }),
+    prisma.question.updateMany({ where: { id: { in: keep } }, data: { status: "ARCHIVED", jobRoleId: null } }),
+    prisma.assessment.updateMany({ where: { jobRoleId: id }, data: { jobRoleId: null } }),
+    prisma.jobRole.delete({ where: { id } }),
+  ]);
+  await audit({ type: "STAFF", id: user.id }, "role.deleted", { type: "JobRole", id }, { name: role.name, questionsDeleted: del.length, questionsKept: keep.length });
   revalidatePath("/console/banks");
+  revalidatePath("/console/assessments");
+  revalidatePath("/console/questions");
 }
