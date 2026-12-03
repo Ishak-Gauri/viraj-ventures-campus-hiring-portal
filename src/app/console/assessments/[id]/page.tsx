@@ -8,6 +8,7 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { LinkButton } from "@/components/ui/button";
 import { ConfirmSubmitButton, SubmitButton } from "@/components/ui/submit-button";
 import { validateForPublish } from "@/lib/assessment-validate";
+import { getSettings } from "@/lib/settings";
 import { titleCase } from "@/lib/utils";
 import type { DifficultyT } from "@/lib/types";
 import { SectionAiFill } from "./section-ai-fill";
@@ -47,6 +48,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
     },
   });
   if (!a) notFound();
+  const appSettings = await getSettings();
 
   const editable = a.status === "DRAFT" || a.status === "REVIEW";
   const v = validateForPublish({
@@ -179,9 +181,12 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
               </div>
             )}
             {v.warnings.length > 0 && (
-              <div>
-                <p className="mb-2 font-semibold text-amber-700">Good to know (does not stop publishing)</p>
-                <ul className="space-y-2">
+              <details className="group" open={v.errors.length === 0 && v.warnings.length <= 3}>
+                <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-amber-700 [&::-webkit-details-marker]:hidden">
+                  <AlertTriangle className="h-4 w-4" aria-hidden /> Good to know ({v.warnings.length}) — does not stop publishing
+                  <span className="ml-auto text-xs font-medium text-brand-700 group-open:hidden">Show</span>
+                </summary>
+                <ul className="mt-2 space-y-2">
                   {v.warnings.map((w, i) => (
                     <li key={`w${i}`} className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-amber-900">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -189,7 +194,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                     </li>
                   ))}
                 </ul>
-              </div>
+              </details>
             )}
           </CardBody>
         )}
@@ -275,6 +280,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                       need={need}
                       defaultMarks={marksSet[0] ?? 1}
                       roleName={a.jobRole?.name ?? null}
+                      defaultTemperature={appSettings.aiGenTemperature}
                     />
                   )}
 

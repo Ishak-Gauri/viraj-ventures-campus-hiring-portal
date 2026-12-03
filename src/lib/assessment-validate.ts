@@ -67,6 +67,7 @@ export function validateForPublish(a: ValidationInput): ValidationResult {
     if (randomSelection && approved.length < s.questionCount * 2)
       warnings.push(`${label} has only ${approved.length} questions for ${s.questionCount} per student, so most students will see the same questions. Tip: add more questions (about double) so papers are more different.`);
 
+    const flagged = new Map<string, number>();
     for (const q of approved) {
       const ref = `${label}, question “${q.stem.slice(0, 50)}…”`;
       if (q.type === "SUBJECTIVE") {
@@ -82,9 +83,14 @@ export function validateForPublish(a: ValidationInput): ValidationResult {
         if (!q.correctOptionIds.length || q.correctOptionIds.some((c) => !opts.some((o) => o.id === c)))
           errors.push(`${ref} has no correct answer marked. Fix: open the question and tick the right option.`);
       }
-      if (q.flags.length) warnings.push(`${ref} was flagged for checking (${q.flags.join(", ").toLowerCase().replace(/_/g, " ")}). Please read it once before publishing.`);
+      for (const f of q.flags) flagged.set(f, (flagged.get(f) ?? 0) + 1);
     }
 
+    if (flagged.size) {
+      const n = approved.filter((q) => q.flags.length).length;
+      const why = [...flagged.entries()].map(([f, c]) => `${c} ${f.toLowerCase().replace(/_/g, " ")}`).join(", ");
+      warnings.push(`${label}: the AI asked for a second look at ${n} question(s) (${why}). You can open them from the list below — publishing is still allowed.`);
+    }
     const marks = approved.length ? [...marksSet][0] : 0;
     totalMarks += randomSelection || mixTotal > 0 ? marks * s.questionCount : approved.reduce((x, q) => x + q.marks, 0);
     totalQuestions += s.questionCount;
