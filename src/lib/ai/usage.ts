@@ -1,6 +1,7 @@
 // AI usage ledger + spend controls. Every OpenAI call is reserved here first (inside one
 // Postgres advisory lock, so parallel requests can never overshoot a budget), then finished
 // with the real token counts and cost reported by OpenAI.
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 import { getSettings } from "../settings";
 import { costUsd } from "./pricing";
@@ -27,7 +28,7 @@ export class AiLimitError extends Error {
   }
 }
 
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+type Tx = Prisma.TransactionClient;
 
 /** Spend since `since`: finished calls at their real cost + live reservations at their estimate. */
 async function spentSince(tx: Tx, since: Date): Promise<number> {
@@ -40,6 +41,11 @@ async function spentSince(tx: Tx, since: Date): Promise<number> {
   ]);
   return (done._sum.costUsd ?? 0) + (reserved._sum.estimatedCostUsd ?? 0);
 }
+
+type ReserveOutcome =
+  | { kind: "ok"; id: string }
+  | { kind: "duplicate" }
+  | { kind: "budget"; label: string; limit: number; spent: number };
 
 export interface Reservation {
   id: string;
@@ -61,7 +67,7 @@ export async function reserveAiCall(args: {
   const { day, month } = periodStartsIST();
   const base = { operation: args.operation, model: args.model, userId: args.userId ?? null, fingerprint: args.fingerprint ?? null, estimatedCostUsd: args.estimatedCostUsd };
 
-  const outcome = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx): Promise<ReserveOutcome> => {
     // Serialises budget checks across all app processes. Released automatically at commit.
     await tx.$queryRawUnsafe(`SELECT 1 AS ok FROM (SELECT pg_advisory_xact_lock(${BUDGET_LOCK_ID}::bigint)) AS l`);
 
@@ -72,7 +78,7 @@ export async function reserveAiCall(args: {
       });
       if (running) {
         await tx.aiUsage.create({ data: { ...base, status: "BLOCKED_DUPLICATE", note: `same request already running (${running.id})` } });
-        return { blocked: "DUPLICATE" as const };
+        return { kind: "duplicate" };
       }
     }
 
@@ -85,22 +91,21 @@ export async function reserveAiCall(args: {
       const spent = await spentSince(tx, since);
       if (spent + args.estimatedCostUsd > limit) {
         await tx.aiUsage.create({ data: { ...base, status: "BLOCKED_BUDGET", note: `${label} budget $${limit} — spent $${spent.toFixed(4)}` } });
-        return { blocked: "BUDGET" as const, label, limit, spent };
+        return { kind: "budget", label, limit, spent };
       }
     }
 
     const row = await tx.aiUsage.create({ data: { ...base, status: "RESERVED" }, select: { id: true } });
-    return { id: row.id };
+    return { kind: "ok", id: row.id };
   }, { maxWait: 15_000, timeout: 15_000 });
 
-  if ("blocked" in outcome) {
-    if (outcome.blocked === "DUPLICATE")
-      throw new AiLimitError("The same AI generation is already running. Wait for it to finish instead of clicking again.", "DUPLICATE");
+  if (outcome.kind === "duplicate")
+    throw new AiLimitError("The same AI generation is already running. Wait for it to finish instead of clicking again.", "DUPLICATE");
+  if (outcome.kind === "budget")
     throw new AiLimitError(
       `${outcome.label} AI budget reached ($${outcome.spent.toFixed(2)} of $${outcome.limit}). Raise it in Settings → AI, or wait for the next ${outcome.label === "Daily" ? "day" : "month"}.`,
       "BUDGET",
     );
-  }
   return { id: outcome.id, startedAt: Date.now() };
 }
 
