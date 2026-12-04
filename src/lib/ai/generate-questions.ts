@@ -267,6 +267,7 @@ export async function generateQuestions(config: GenerateConfig, userId: string):
   const rejected: GenerateResult["rejected"] = [];
   const batchStems: string[] = [];
 
+  if (!Array.isArray(data?.questions)) throw new Error("AI response was not in the expected format (no questions list). Try again.");
   for (const raw of data.questions.slice(0, config.count)) {
     const q = normalizeRaw(raw, config);
     if ("error" in q) {
