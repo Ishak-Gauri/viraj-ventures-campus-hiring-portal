@@ -5,6 +5,7 @@ import { generateBatch, readPlan } from "@/lib/ai/generate-batch";
 import { aiConfigured } from "@/lib/ai/openai";
 import { ExtractError, extractText } from "@/lib/ai/extract-text";
 import { audit } from "@/lib/audit";
+import { AiLimitError } from "@/lib/ai/usage";
 import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -76,12 +77,14 @@ export async function POST(req: Request) {
       truncated,
       created: result.created.length,
       attached: result.attached,
+      reused: result.reused,
       approved: result.approved,
       model: result.model,
     });
     return jsonOk({ ...result, file: { name: file.name, pages, chars: text.length, truncated } });
   } catch (err) {
     console.error("[ai.file] generation failed", err);
+    if (err instanceof AiLimitError) return jsonError(err.code === "BUDGET" ? 429 : 409, err.message, err.code === "BUDGET" ? "AI_BUDGET" : "AI_DUPLICATE");
     const msg = err instanceof Error ? err.message : "Generation failed";
     return jsonError(502, `AI generation failed: ${msg.slice(0, 300)}`, "AI_ERROR");
   }

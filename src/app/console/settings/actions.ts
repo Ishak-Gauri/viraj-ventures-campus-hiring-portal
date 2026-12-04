@@ -26,6 +26,8 @@ const schema = z.object({
   aiMaxPerDifficulty: z.coerce.number().int().min(1, "Questions per difficulty: 1–100").max(100, "Questions per difficulty: 1–100"),
   aiMaxPerRequest: z.coerce.number().int().min(1, "Questions per request: 1–200").max(200, "Questions per request: 1–200"),
   aiDailyQuestionLimit: z.coerce.number().int().min(0, "Daily limit: 0 (unlimited) – 100,000").max(100000, "Daily limit: 0 (unlimited) – 100,000"),
+  aiDailyBudgetUsd: z.coerce.number().min(0, "Daily budget: 0 (no limit) – 10,000 USD").max(10000, "Daily budget: 0 (no limit) – 10,000 USD"),
+  aiMonthlyBudgetUsd: z.coerce.number().min(0, "Monthly budget: 0 (no limit) – 100,000 USD").max(100000, "Monthly budget: 0 (no limit) – 100,000 USD"),
   aiMaxUploadMB: z.coerce.number().int().min(1, "Upload size: 1–50 MB").max(50, "Upload size: 1–50 MB"),
   aiMaxSourceChars: z.coerce.number().int().min(5000, "Document text: 5,000–200,000 characters").max(200000, "Document text: 5,000–200,000 characters"),
   aiReviewConfidence: z.coerce.number().min(0, "Review confidence: 0–1").max(1, "Review confidence: 0–1"),

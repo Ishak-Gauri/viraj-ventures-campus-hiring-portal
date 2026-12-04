@@ -12,6 +12,11 @@ const schema = z.object({
   OPENAI_MODEL_EVALUATION: z.string().default("gpt-4.1-mini"),
   OPENAI_CONCURRENCY: z.coerce.number().int().min(1).default(8),
   OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60000),
+  OPENAI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  // Cloudflare AI Gateway (optional): https://gateway.ai.cloudflare.com/v1/{account_id}/{gateway_id}/openai
+  AI_GATEWAY_URL: z.union([z.literal(""), z.string().url()]).default(""),
+  // Token for an "Authenticated Gateway" (sent as cf-aig-authorization). Leave empty if not enabled.
+  CF_AIG_TOKEN: z.string().default(""),
   AI_REVIEW_CONFIDENCE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_REVIEW_SAMPLE_PERCENT: z.coerce.number().min(0).max(100).default(5),
 

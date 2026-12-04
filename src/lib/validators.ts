@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanExtra, normalize, validateField, type RegField } from "./registration-rules";
 
 const trimmed = (min = 1, max = 200) => z.string().trim().min(min).max(max);
 
@@ -54,22 +55,44 @@ export const questionInputSchema = z
 
 export type QuestionInput = z.infer<typeof questionInputSchema>;
 
+/** A registration field: normalised, then checked with the same rules the form uses. */
+const regField = (f: RegField, max = 300) =>
+  z
+    .string()
+    .max(max)
+    .optional()
+    .default("")
+    .transform((s) => normalize(f, s))
+    .superRefine((v, ctx) => {
+      const msg = validateField(f, v);
+      if (msg) ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
+    });
+
 export const registrationSchema = z.object({
   driveCode: trimmed(1, 80),
   roleId: z.string().trim().max(40).optional().default(""),
-  rollNumber: trimmed(1, 50).transform((s) => s.toUpperCase()),
-  fullName: trimmed(2, 120),
-  email: z.string().trim().toLowerCase().email("Enter a valid email address").max(200),
-  mobile: z
-    .string()
-    .trim()
-    .transform((s) => s.replace(/[\s-]/g, ""))
-    .pipe(z.string().regex(/^\+?[0-9]{10,15}$/, "Enter a valid mobile number (10–15 digits)")),
-  college: trimmed(2, 200),
-  course: trimmed(1, 120),
-  specialization: z.string().trim().max(120).optional().default(""),
-  graduationYear: z.coerce.number().int().min(2000).max(2100),
-  extra: z.record(z.string().max(500)).optional().default({}),
+  rollNumber: regField("rollNumber", 40),
+  fullName: regField("fullName"),
+  email: regField("email"),
+  mobile: regField("mobile", 30),
+  // College / course: strict character rules apply only to typed values — the route checks them
+  // when the drive has no fixed list (a value picked from the admin's list is matched instead).
+  college: z.string().max(300).optional().default("").transform((v) => normalize("college", v)).pipe(z.string().min(1, "Enter your college / university.").max(150)),
+  course: z.string().max(300).optional().default("").transform((v) => normalize("course", v)).pipe(z.string().min(1, "Enter your course.").max(60)),
+  specialization: regField("specialization"),
+  graduationYear: z
+    .union([z.string(), z.number()])
+    .transform((v) => String(v).trim())
+    .superRefine((v, ctx) => {
+      const msg = validateField("graduationYear", v);
+      if (msg) ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
+    })
+    .transform((v) => Number(v)),
+  extra: z
+    .record(z.string().max(500))
+    .optional()
+    .default({})
+    .transform((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.slice(0, 60), cleanExtra(v)]))),
   consent: z.literal(true, { errorMap: () => ({ message: "You must accept the privacy notice to continue" }) }),
 });
 

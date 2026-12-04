@@ -6,8 +6,9 @@ import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox, FormAlert } from "@/components/ui/form";
+import type { CandidatePaths } from "@/lib/candidate-urls";
 
-export function StartPanel() {
+export function StartPanel({ paths }: { paths: CandidatePaths }) {
   const router = useRouter();
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,8 +24,8 @@ export function StartPanel() {
         body: JSON.stringify({ acknowledged: true }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) return router.replace(data.redirect ?? "/assessment/take");
-      if (data.code === "ALREADY_SUBMITTED") return router.replace("/assessment/submitted");
+      if (res.ok) return router.replace(paths.take);
+      if (data.code === "ALREADY_SUBMITTED") return router.replace(paths.submitted);
       setError(data.error ?? "Could not start the assessment.");
     } catch {
       setError("Network error. Check your connection and try again.");

@@ -33,6 +33,22 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
+  // Friendly URLs from the product spec → the pages that already implement them.
+  // (Admin pages live under /console; /admin itself is the staff login.)
+  async redirects() {
+    return [
+      { source: "/drive/:code/register", destination: "/drive/:code", permanent: false },
+      { source: "/drive/:code/registered", destination: "/assessment", permanent: false },
+      { source: "/assessment/instructions", destination: "/assessment", permanent: false },
+      { source: "/candidate/dashboard", destination: "/assessment", permanent: false },
+      { source: "/admin/drives", destination: "/console/drives", permanent: false },
+      { source: "/admin/drives/:id/candidates", destination: "/console/candidates?drive=:id", permanent: false },
+      { source: "/admin/drives/:id", destination: "/console/drives/:id", permanent: false },
+      { source: "/admin/question-bank", destination: "/console/banks", permanent: false },
+      { source: "/admin/analytics", destination: "/console", permanent: false },
+      { source: "/admin/ai-usage", destination: "/console/ai-usage", permanent: false },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

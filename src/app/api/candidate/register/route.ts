@@ -7,6 +7,7 @@ import { setCandidateSession } from "@/lib/candidate-session";
 import { audit } from "@/lib/audit";
 import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
+import { validateField } from "@/lib/registration-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,15 @@ export async function POST(req: Request) {
 
     // Eligibility (SRD §5.1.1)
     const fields: Record<string, string> = {};
+    // Typed (free-text) college / course must follow the character rules; list values are matched below.
+    if (!drive.colleges.length) {
+      const m = validateField("college", d.college);
+      if (m) fields.college = m;
+    }
+    if (!drive.eligibleCourses.length) {
+      const m = validateField("course", d.course);
+      if (m) fields.course = m;
+    }
     if (drive.colleges.length && !drive.colleges.some((c) => norm(c) === norm(d.college)))
       fields.college = "Your college is not eligible for this drive.";
     if (drive.eligibleCourses.length && !drive.eligibleCourses.some((c) => norm(c) === norm(d.course)))

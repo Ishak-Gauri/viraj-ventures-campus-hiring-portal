@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   FileSearch,
+  Gauge,
   LayoutDashboard,
   Menu,
   ScrollText,
@@ -43,6 +44,7 @@ const ICONS = {
   links: Link2,
   banks: Library,
   settings: Settings,
+  ai: Gauge,
 };
 
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {

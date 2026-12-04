@@ -23,6 +23,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { cn } from "@/lib/utils";
 import { RichText } from "@/components/rich-text";
 import type { CandidateQuestionView } from "@/lib/types";
+import type { CandidatePaths } from "@/lib/candidate-urls";
 
 export interface ExamInitial {
   attemptId: string;
@@ -75,7 +76,7 @@ function fmt(ms: number) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor: ProctorConfig }) {
+export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; proctor: ProctorConfig; paths: CandidatePaths }) {
   const router = useRouter();
   const [questions, setQuestions] = useState<Q[]>(initial.questions);
   const [idx, setIdx] = useState(0);
@@ -141,7 +142,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
       if (code === "EXPIRED" || code === "ALREADY_SUBMITTED") {
         done.current = true;
         clearLocal();
-        router.replace("/assessment/submitted");
+        router.replace(paths.submitted);
         return true;
       }
       if (code === "SESSION_REPLACED" || code === "NO_SESSION" || code === "NOT_FOUND") {
@@ -329,13 +330,13 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
         const data = await res.json().catch(() => ({}));
         if (data.action === "SESSION_ELSEWHERE") {
           done.current = true;
-          window.location.replace("/assessment");
+          window.location.replace(paths.home);
           return;
         }
         if (data.action === "SUBMITTED") {
           done.current = true;
           clearLocal();
-          window.location.replace("/assessment/submitted?reason=tab");
+          window.location.replace(`${paths.submitted}?reason=tab`);
           return;
         }
         if (data.action === "WARN") {
@@ -457,7 +458,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
         if (res.ok) {
           done.current = true;
           clearLocal();
-          router.replace("/assessment/submitted");
+          router.replace(paths.submitted);
           return;
         }
         if (handleCode(data.code, data.error)) return;
@@ -466,7 +467,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
         if (reason === "TIMER_CLIENT") {
           // The server timer will auto-submit the saved answers.
           done.current = true;
-          router.replace("/assessment/submitted");
+          router.replace(paths.submitted);
           return;
         }
         setSubmitError("Could not submit. Check your connection and try again — your saved answers are safe.");
@@ -762,7 +763,7 @@ export function ExamClient({ initial, proctor }: { initial: ExamInitial; proctor
 
       {/* Fatal: session replaced / expired */}
       <Modal open={!!fatal} onClose={() => {}} title={fatal?.title ?? ""} size="sm" dismissible={false}
-        footer={<Button onClick={() => router.replace("/assessment")}>Continue</Button>}>
+        footer={<Button onClick={() => router.replace(paths.home)}>Continue</Button>}>
         <p className="text-sm text-slate-700">{fatal?.message}</p>
       </Modal>
 

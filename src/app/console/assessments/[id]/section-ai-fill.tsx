@@ -74,7 +74,8 @@ export function AiQuestionPanel({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Generation failed");
       setDone(
-        `${data.created.length} question(s) added to the ${roleName ?? "role"} bank` +
+        (data.reused ? `${data.reused} ready question(s) reused from the bank (no AI cost) · ` : "") +
+        `${data.created.length} new question(s) added to the ${roleName ?? "role"} bank` +
           (sectionId ? ` · ${data.attached} added to this section` : "") +
           (data.approved ? ` · ${data.approved} approved` : " · approve them before use") +
           (data.rejected?.length ? ` · ${data.rejected.length} discarded` : "") +
