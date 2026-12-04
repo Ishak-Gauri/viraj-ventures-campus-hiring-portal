@@ -1,4 +1,3 @@
-import "server-only";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
 import { audit } from "./audit";
