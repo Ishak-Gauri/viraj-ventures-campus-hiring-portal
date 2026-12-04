@@ -16,6 +16,8 @@ import { StatusBadge } from "@/components/ui/badge";
 import { ConfirmSubmitButton } from "@/components/ui/submit-button";
 import { driveLive, assessmentLive } from "@/lib/drive-live";
 import { Trash2 } from "lucide-react";
+import { getSettings } from "@/lib/settings";
+import { describeDefaultRule } from "@/lib/proctoring";
 
 export const metadata = { title: "Edit drive" };
 
@@ -61,6 +63,7 @@ export default async function EditDrivePage({ params, searchParams }: { params: 
   ];
   const live = driveLive(drive) && checks.every((c) => c.ok);
 
+  const defaultTabRule = describeDefaultRule(await getSettings());
   return (
     <>
       <PageHeader
@@ -169,6 +172,7 @@ export default async function EditDrivePage({ params, searchParams }: { params: 
       </Card>
 
       <DriveForm
+        defaultTabRule={defaultTabRule}
         action={saveDrive.bind(null, drive.id)}
         assessments={assessments}
         locked={drive._count.candidates > 0}
@@ -184,6 +188,8 @@ export default async function EditDrivePage({ params, searchParams }: { params: 
           startsAt: drive.startsAt?.toISOString() ?? null,
           endsAt: drive.endsAt?.toISOString() ?? null,
           customFields: (drive.customFields as unknown as DriveCustomField[] | null) ?? [],
+          tabSwitchPolicy: drive.tabSwitchPolicy,
+          tabSwitchWarnings: drive.tabSwitchWarnings,
         }}
       />
     </>

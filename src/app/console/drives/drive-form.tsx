@@ -23,7 +23,16 @@ export interface DriveFormValues {
   startsAt: string | null;
   endsAt: string | null;
   customFields: DriveCustomField[];
+  tabSwitchPolicy?: string | null;
+  tabSwitchWarnings?: number | null;
 }
+
+const TAB_OPTIONS = [
+  { value: "DEFAULT", title: "Use the default", text: "Follow Settings → Test security." },
+  { value: "SUBMIT", title: "Strict", text: "Submit the test on the first tab switch." },
+  { value: "WARN", title: "Warn first", text: "Show a warning; submit when the warnings run out." },
+  { value: "OFF", title: "Off", text: "Do not watch tab switching for this drive." },
+] as const;
 
 export function DriveForm({
   action,
@@ -31,6 +40,7 @@ export function DriveForm({
   assessments,
   locked,
   jobRoles,
+  defaultTabRule,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: DriveFormValues;
@@ -38,6 +48,8 @@ export function DriveForm({
   locked?: boolean;
   /** Only on the New drive page: pick job roles right away. */
   jobRoles?: RoleOption[];
+  /** The Settings rule in words, shown next to "Use the default". */
+  defaultTabRule?: string;
 }) {
   const [state, formAction] = useActionState(action, {});
   const f = state.fields ?? {};
@@ -46,6 +58,7 @@ export function DriveForm({
   const [code, setCode] = useState(values?.code ?? "");
   const codeTouched = useRef(!isNew);
   const [origin, setOrigin] = useState("");
+  const [tabPolicy, setTabPolicy] = useState<string>(values?.tabSwitchPolicy ?? "DEFAULT");
   useEffect(() => setOrigin(window.location.origin), []);
   const slug = (s: string) =>
     s
@@ -156,6 +169,41 @@ export function DriveForm({
           </CardBody>
         </Card>
       )}
+
+      <Card>
+        <CardHeader
+          title="Tab switching during the test"
+          description="What happens if a student switches tab, minimises the browser or leaves the test window. Students see this rule before they start."
+        />
+        <CardBody className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Tab switching rule">
+            {TAB_OPTIONS.map((o) => (
+              <label
+                key={o.value}
+                className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition ${tabPolicy === o.value ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-slate-200 hover:border-slate-300"}`}
+              >
+                <input
+                  type="radio"
+                  name="tabSwitchPolicy"
+                  value={o.value}
+                  checked={tabPolicy === o.value}
+                  onChange={() => setTabPolicy(o.value)}
+                  className="mt-0.5 h-4 w-4 accent-brand-600"
+                />
+                <span>
+                  <span className="block font-semibold text-slate-900">{o.title}</span>
+                  <span className="block text-xs text-slate-500">{o.value === "DEFAULT" && defaultTabRule ? defaultTabRule : o.text}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {tabPolicy === "WARN" && (
+            <Field label="Warnings before the test is submitted" htmlFor="tabSwitchWarnings" error={f.tabSwitchWarnings} hint="1 = one warning, then the next switch submits the test." className="max-w-xs">
+              <Input id="tabSwitchWarnings" name="tabSwitchWarnings" type="number" min={1} max={5} defaultValue={values?.tabSwitchWarnings ?? 1} />
+            </Field>
+          )}
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader title="Who can apply" description="Leave a box empty to allow everyone." />

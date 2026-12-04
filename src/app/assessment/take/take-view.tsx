@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 import { getCandidateSession } from "@/lib/candidate-session";
 import { getAttemptView } from "@/lib/attempt-service";
 import { ExamClient } from "./exam-client";
-import { getSettings } from "@/lib/settings";
 import { tabRuleText } from "@/lib/proctoring";
+import { proctorRuleForAttempt } from "@/lib/proctor-rule";
 import type { CandidatePaths } from "@/lib/candidate-urls";
 
 
@@ -19,6 +19,6 @@ export async function TakeView({ paths }: { paths: CandidatePaths }) {
   if (view.expiresAt && new Date(view.expiresAt).getTime() < Date.now() - 60_000) redirect(paths.submitted);
 
   const { nonce: _n, ...initial } = view;
-  const settings = await getSettings();
-  return <ExamClient initial={initial} paths={paths} proctor={{ policy: settings.tabSwitchPolicy, rule: tabRuleText(settings), strictFocus: settings.tabSwitchStrictFocus }} />;
+  const rule = await proctorRuleForAttempt(session.aid);
+  return <ExamClient initial={initial} paths={paths} proctor={{ policy: rule.policy, rule: tabRuleText(rule), strictFocus: rule.strictFocus }} />;
 }

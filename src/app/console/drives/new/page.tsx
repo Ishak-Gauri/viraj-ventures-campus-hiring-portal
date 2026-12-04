@@ -4,6 +4,8 @@ import { requireStaff } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/card";
 import { DriveForm } from "../drive-form";
 import { saveDrive } from "../actions";
+import { getSettings } from "@/lib/settings";
+import { describeDefaultRule } from "@/lib/proctoring";
 
 export const metadata = { title: "New drive" };
 
@@ -26,11 +28,13 @@ export default async function NewDrivePage() {
       },
     }),
   ]);
+  const defaultTabRule = describeDefaultRule(await getSettings());
   return (
     <>
       <PageHeader title="New recruitment drive" breadcrumb={<Link href="/console/drives">Recruitment drives</Link>} />
       <DriveForm
         action={saveDrive.bind(null, null)}
+        defaultTabRule={defaultTabRule}
         assessments={assessments}
         jobRoles={roles.map((r) => ({
           id: r.id,

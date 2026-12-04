@@ -2,7 +2,7 @@ import { staffOrResponse } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/api";
 import { aiGenerateSchema, zodMessage } from "@/lib/validators";
 import { generateBatch, readPlan } from "@/lib/ai/generate-batch";
-import { aiConfigured } from "@/lib/ai/openai";
+import { aiConfigured, friendlyAiError } from "@/lib/ai/openai";
 import { ExtractError, extractText } from "@/lib/ai/extract-text";
 import { audit } from "@/lib/audit";
 import { AiLimitError } from "@/lib/ai/usage";
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error("[ai.file] generation failed", err);
     if (err instanceof AiLimitError) return jsonError(err.code === "BUDGET" ? 429 : 409, err.message, err.code === "BUDGET" ? "AI_BUDGET" : "AI_DUPLICATE");
-    const msg = err instanceof Error ? err.message : "Generation failed";
+    const msg = friendlyAiError(err);
     return jsonError(502, `AI generation failed: ${msg.slice(0, 300)}`, "AI_ERROR");
   }
 }

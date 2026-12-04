@@ -19,6 +19,8 @@
     "dev:all": "concurrently -k -n web,worker -c blue,magenta \"npm:dev\" \"npm:worker:dev\""
   },
   "dependencies": {
+    "@langchain/core": "^1.5.2",
+    "@langchain/textsplitters": "^1.0.2",
     "@prisma/client": "^6.16.0",
     "bcryptjs": "^3.0.2",
     "clsx": "^2.1.1",

@@ -170,6 +170,9 @@ model Drive {
   endsAt          DateTime?
   status          DriveStatus @default(DRAFT)
   customFields    Json? // [{ key, label, required }]
+  // Tab-switch rule for this drive. null = use Settings → Test security.
+  tabSwitchPolicy   String? // SUBMIT (strict) | WARN (warn first) | OFF
+  tabSwitchWarnings Int? // warnings before auto-submit when WARN
   assessmentId    String?
   assessment      Assessment? @relation(fields: [assessmentId], references: [id])
   createdById     String?

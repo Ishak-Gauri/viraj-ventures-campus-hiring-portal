@@ -18,6 +18,7 @@ const schema = z.object({
 
   aiGenerationEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
   aiEvaluationEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
+  aiEvalMode: z.enum(["KEYWORD", "HYBRID", "AI"]).default("HYBRID"),
   aiGenerationModel: z.string().trim().max(60).regex(/^[a-zA-Z0-9._:-]*$/, "Model name can only contain letters, numbers, . _ : -").default(""),
   aiEvaluationModel: z.string().trim().max(60).regex(/^[a-zA-Z0-9._:-]*$/, "Model name can only contain letters, numbers, . _ : -").default(""),
   aiGenTemperature: z.coerce.number().min(0, "Generation temperature: 0–2").max(2, "Generation temperature: 0–2"),

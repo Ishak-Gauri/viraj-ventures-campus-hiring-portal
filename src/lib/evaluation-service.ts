@@ -4,7 +4,7 @@ import { prisma } from "./db";
 import { env } from "./env";
 import { enqueue } from "./jobs";
 import { aggregate, scoreObjective } from "./scoring";
-import { aiConfigured } from "./ai/openai";
+import { aiConfigured, friendlyAiError, isPermanentAiError } from "./ai/openai";
 import { getSettings } from "./settings";
 import { evaluateSubjective } from "./ai/evaluate-answer";
 import { AiLimitError } from "./ai/usage";
@@ -22,7 +22,10 @@ export async function scoreAttempt(attemptId: string) {
   });
   if (!attempt || attempt.state === "REGISTERED" || attempt.state === "IN_PROGRESS") return;
 
-  const aiOn = aiConfigured() && (await getSettings()).aiEvaluationEnabled;
+  // Written answers are queued for marking unless the mode is "AI only" and the AI is unavailable.
+  // KEYWORD / HYBRID marking works without an OpenAI key (keywords are free and run on the server).
+  const settings = await getSettings();
+  const aiOn = (aiConfigured() && settings.aiEvaluationEnabled) || settings.aiEvalMode !== "AI";
   const toEvaluate: string[] = [];
   const ops: Prisma.PrismaPromise<unknown>[] = [];
 
@@ -95,9 +98,9 @@ export async function evaluateAnswer(attemptQuestionId: string, isFinalTry: bool
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // Budget reached: retrying would not help — send straight to human review.
-    if (!isFinalTry && !(err instanceof AiLimitError)) {
+    const message = friendlyAiError(err);
+    // Budget reached / wrong key / no credit: retrying would not help — send straight to human review.
+    if (!isFinalTry && !(err instanceof AiLimitError) && !isPermanentAiError(err)) {
       await prisma.attemptQuestion.update({ where: { id: aq.id }, data: { aiError: message.slice(0, 1000) } });
       throw err;
     }
@@ -173,7 +176,8 @@ export async function aggregateAttempt(attemptId: string) {
 
 /** Re-run AI evaluation for an answer (e.g. after a rubric correction). Prior scores stay in audit. */
 export async function requestReEvaluation(attemptQuestionId: string) {
-  if (!env().OPENAI_API_KEY) throw new Error("AI is not configured");
+  if (!env().OPENAI_API_KEY && (await getSettings()).aiEvalMode === "AI")
+    throw new Error("AI is not configured. Set OPENAI_API_KEY, or choose Keyword/Hybrid marking in Settings → AI.");
   await prisma.attemptQuestion.update({ where: { id: attemptQuestionId }, data: { evalStatus: "PENDING_AI" } });
   await enqueue("answer.evaluate", { attemptQuestionId }, { maxAttempts: 4 });
 }

@@ -7,8 +7,8 @@ import { Card } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { StartPanel } from "./start-panel";
 import type { CandidatePaths } from "@/lib/candidate-urls";
-import { getSettings } from "@/lib/settings";
 import { tabRuleText } from "@/lib/proctoring";
+import { proctorRuleForAttempt } from "@/lib/proctor-rule";
 import { ShieldAlert } from "lucide-react";
 
 
@@ -47,7 +47,7 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
   if (attempt.state !== "REGISTERED") redirect(paths.submitted);
 
   const a = attempt.assessment;
-  const tabRule = tabRuleText(await getSettings());
+  const tabRule = tabRuleText(await proctorRuleForAttempt(session.aid));
   const snap = (a.publishedSnapshot ?? {}) as { totalQuestions?: number; totalMarks?: number; questionTypes?: string[]; sections?: { title: string; questionCount: number }[] };
 
   return (
