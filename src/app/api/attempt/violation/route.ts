@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       await saveResponses(c.aid, c.nonce, body.items.slice(0, 50)).catch(() => undefined);
     }
 
-    return jsonOk(await applyLeave(c, rule, vid));
+    return jsonOk(await applyLeave(c, rule, vid, vid?.startsWith("back-") ? "back" : "switch"));
   } catch (err) {
     return handleApiError(err);
   }

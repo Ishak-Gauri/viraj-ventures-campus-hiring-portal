@@ -320,6 +320,21 @@ export function ExamClient({
     };
   }, []);
 
+  // ─── Back button: the candidate stays on the test ──────────────────
+  // An extra history entry for this page means "Back" lands on the test again instead of the drive
+  // page; the press is reported as leaving the test (drive rule: strict = submit, warn = warning).
+  useEffect(() => {
+    const here = window.location.href;
+    window.history.pushState({ examGuard: true }, "", here);
+    const onPop = () => {
+      if (done.current) return;
+      window.history.pushState({ examGuard: true }, "", here);
+      window.dispatchEvent(new Event("exam:back"));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   // ─── Proctoring: tab switch / leaving the window ───────────────────
   useEffect(() => {
     if (proctor.policy === "OFF") return;
@@ -380,12 +395,12 @@ export function ExamClient({
       }
     };
 
-    const trigger = (hidden: boolean) => {
+    const trigger = (hidden: boolean, kind: "switch" | "back" = "switch") => {
       if (done.current || submittingRef.current || leaving.current) return;
       if (Date.now() - mountedAt.current < 3000) return; // page just loaded
       if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
       lastViolation.current = Date.now();
-      const vid = newId();
+      const vid = (kind === "back" ? "back-" : "") + newId();
       try {
         localStorage.setItem(VKEY, vid);
       } catch {}
@@ -423,6 +438,9 @@ export function ExamClient({
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", reconcile);
+    // Browser Back during the test (see the history guard below) counts as leaving the test.
+    const onBack = () => trigger(false, "back");
+    window.addEventListener("exam:back", onBack);
     // A leave stored before a reload / the browser discarding the tab (common on phones).
     const startup = setTimeout(() => void reconcile(), 1500);
     // Heartbeat while the page is open and visible: lets the server notice a closed test page.
@@ -440,6 +458,7 @@ export function ExamClient({
       clearInterval(beat);
       document.removeEventListener("visibilitychange", onVisiblePing);
       window.removeEventListener("online", reconcile);
+      window.removeEventListener("exam:back", onBack);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
