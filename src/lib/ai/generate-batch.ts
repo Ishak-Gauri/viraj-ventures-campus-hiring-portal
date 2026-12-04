@@ -120,15 +120,17 @@ export async function generateBatch(
           marks: base.marks,
           difficulty: p.difficulty,
           topic: { equals: base.topic, mode: "insensitive" },
-          flags: { isEmpty: true },
           id: { notIn: [...taken, ...reuseIds] },
         },
-        select: { id: true },
+        select: { id: true, flags: true },
         orderBy: [{ usageCount: "asc" }, { createdAt: "asc" }],
-        take: p.count,
+        take: p.count + 50,
       });
-      reuseIds.push(...found.map((q) => q.id));
-      if (p.count - found.length > 0) todo.push({ ...p, count: p.count - found.length });
+      // Skip flagged questions. Filtered here, not in SQL: an unset `flags` column is NULL in the
+      // database, which Prisma's `isEmpty` filter does not match.
+      const clean = found.filter((q) => !q.flags?.length).slice(0, p.count);
+      reuseIds.push(...clean.map((q) => q.id));
+      if (p.count - clean.length > 0) todo.push({ ...p, count: p.count - clean.length });
     }
     if (reuseIds.length) {
       const res = await prisma.sectionQuestion.createMany({
