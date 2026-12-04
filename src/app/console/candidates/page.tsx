@@ -166,11 +166,11 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
           <EmptyState title="No candidates match" description="Change the filters or decision tab." />
         ) : (
           <form>
-          {(canDecide || canExport || canDelete) && <BulkBar action={bulkDecision} canDecide={canDecide} canExport={canExport} deleteAction={bulkDeleteCandidates} canDelete={canDelete} />}
+          {(canDecide || canExport || canDelete) && <BulkBar action={bulkDecision} canDecide={canDecide} canExport={canExport} deleteAction={bulkDeleteCandidates} canDelete={canDelete} total={total} filters={Object.fromEntries(Object.entries(sp).filter(([k, v]) => k !== "page" && typeof v === "string" && v !== "")) as Record<string, string>} />}
           <Table className="min-w-[1000px]">
             <THead>
               <tr>
-                <TH className="w-10 text-center"><SelectAll /></TH>
+                <TH className="w-10 text-center"><SelectAll label="Select all on this page" /></TH>
                 <TH>Candidate</TH>
                 <TH>College / course</TH>
                 <TH>Test status</TH>

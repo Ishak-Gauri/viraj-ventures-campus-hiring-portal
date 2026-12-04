@@ -2,6 +2,7 @@ import { staffOrResponse } from "@/lib/auth";
 import { jsonError } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/settings";
+import { resolveSelection } from "@/lib/candidate-selection";
 import { buildCandidatesPdf, isSubmitted, loadCandidates } from "@/lib/pdf/candidate-report";
 
 export const dynamic = "force-dynamic";
@@ -14,9 +15,11 @@ const MAX = 100;
 export async function GET(req: Request) {
   const user = await staffOrResponse("candidates.export");
   if (user instanceof Response) return user;
-  const ids = new URL(req.url).searchParams.getAll("ids").filter(Boolean);
+  const sp = new URL(req.url).searchParams;
+  const sel = await resolveSelection((k) => sp.get(k), (k) => sp.getAll(k), MAX);
+  const ids = sel.ids;
   if (!ids.length) return jsonError(400, "Select at least one candidate.", "VALIDATION");
-  if (ids.length > MAX) return jsonError(400, `Select up to ${MAX} candidates per PDF.`, "VALIDATION");
+  if (sel.total > MAX) return jsonError(400, `Select up to ${MAX} candidates per PDF (${sel.total} selected).`, "VALIDATION");
 
   const cands = (await loadCandidates(ids)).filter(isSubmitted);
   if (!cands.length) return jsonError(409, "None of the selected candidates has submitted the test yet.", "NOT_SUBMITTED");

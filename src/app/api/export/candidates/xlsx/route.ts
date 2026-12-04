@@ -2,7 +2,8 @@ import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { staffOrResponse } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { candidateOrder, candidateWhere, type CandidateFilterParams } from "@/lib/candidate-filters";
+import { candidateOrder, candidateWhere } from "@/lib/candidate-filters";
+import { filtersFrom } from "@/lib/candidate-selection";
 import { getSettings } from "@/lib/settings";
 import type { SectionScore } from "@/lib/types";
 
@@ -26,8 +27,10 @@ export async function GET(req: Request) {
   if (user instanceof Response) return user;
 
   const url = new URL(req.url);
-  const ids = url.searchParams.getAll("ids").filter(Boolean).slice(0, 5000);
-  const params = Object.fromEntries([...url.searchParams].filter(([k]) => !["ids", "bulkDecision", "bulkComment"].includes(k))) as CandidateFilterParams;
+  // "Select all matching" sends the page filters instead of ids.
+  const all = url.searchParams.get("allMatching") === "1";
+  const ids = all ? [] : url.searchParams.getAll("ids").filter(Boolean).slice(0, 5000);
+  const params = filtersFrom((k) => url.searchParams.get(k));
   const settings = await getSettings();
   const rows = await prisma.candidate.findMany({
     where: ids.length ? { id: { in: ids } } : candidateWhere(params),
