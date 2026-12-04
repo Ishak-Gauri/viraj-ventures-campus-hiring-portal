@@ -339,8 +339,6 @@ export function CandidateEntry({
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.title}
-                  {r.duration ? ` — ${r.duration} min test` : ""}
-                  {r.questions ? ` · ${r.questions} questions` : ""}
                 </option>
               ))}
             </Select>
