@@ -8,7 +8,7 @@ import type { QuestionSnapshot } from "../types";
 
 const enabled = process.env.RUN_DB_TESTS === "1";
 
-type Mode = "ok" | "fail";
+type Mode = "ok" | "fail" | "unauthorized";
 let mode: Mode = "ok";
 const requests: { headers: http.IncomingHttpHeaders; body: string; url: string }[] = [];
 let server: http.Server;
@@ -49,9 +49,9 @@ const snap: QuestionSnapshot = {
   sectionTitle: "Written",
 };
 
-async function setBudget(daily: number, monthly = 0) {
+async function setBudget(daily: number, monthly = 0, aiEvalMode: "AI" | "HYBRID" | "KEYWORD" = "AI") {
   const s = await settingsMod.getSettings();
-  await settingsMod.saveSettings({ ...s, aiDailyBudgetUsd: daily, aiMonthlyBudgetUsd: monthly, aiReviewSamplePercent: 0 }, "test");
+  await settingsMod.saveSettings({ ...s, aiDailyBudgetUsd: daily, aiMonthlyBudgetUsd: monthly, aiReviewSamplePercent: 0, aiEvalMode, aiEvaluationEnabled: true }, "test");
 }
 
 before(async () => {
@@ -61,6 +61,10 @@ before(async () => {
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       requests.push({ headers: req.headers, body, url: req.url ?? "" });
+      if (mode === "unauthorized") {
+        res.writeHead(401, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ error: { message: "Incorrect API key provided: sk-test-not-real", type: "invalid_request_error", code: "invalid_api_key" } }));
+      }
       if (mode === "fail") {
         res.writeHead(500, { "content-type": "application/json" });
         return res.end(JSON.stringify({ error: { message: "upstream down" } }));
@@ -180,6 +184,34 @@ test("the same generation request cannot run twice at once (fingerprint lock)", 
   await usage.finishAiCall(first, { ok: true, model: "gpt-4.1-mini", inputTokens: 10, outputTokens: 10 });
   const again = await usage.reserveAiCall({ operation: "QUESTION_GENERATION", model: "gpt-4.1-mini", estimatedCostUsd: 0.001, fingerprint: fp });
   assert.ok(again.id, "after the first one finished, the same request is allowed again");
+});
+
+test("HYBRID: an off-topic answer is marked by keywords with no AI call", { skip: !enabled }, async () => {
+  await setBudget(0, 0, "HYBRID");
+  const r = await evaluateSubjective(snap, "Cricket is a popular sport played with a bat and a ball.");
+  assert.equal(r.score, 0);
+  assert.equal(r.model, "rule:keyword");
+  assert.equal(requests.length, 0, "clear case must not reach OpenAI");
+  assert.deepEqual((await prisma.aiUsage.findMany()).map((x) => x.status), ["SKIPPED"]);
+});
+
+test("HYBRID: a wrong/revoked OpenAI key falls back to keyword marks and asks for human review", { skip: !enabled }, async () => {
+  await setBudget(0, 0, "HYBRID");
+  mode = "unauthorized";
+  const r = await evaluateSubjective(snap, "An index helps the database find rows faster when reading data.");
+  assert.equal(requests.length, 1, "the unclear answer was sent to the AI");
+  assert.equal(r.model, "rule:keyword");
+  assert.equal(r.needsReview, true);
+  assert.ok(r.flags.includes("AI_UNAVAILABLE"));
+  assert.match(r.rationale, /API key is wrong or has been revoked/);
+  assert.ok(!/sk-test-not-real/.test(r.rationale), "the key must never appear in messages");
+});
+
+test("KEYWORD mode never calls the AI", { skip: !enabled }, async () => {
+  await setBudget(0, 0, "KEYWORD");
+  const r = await evaluateSubjective(snap, "An index speeds up reads but makes writes slower and uses more storage.");
+  assert.ok(r.score > 0);
+  assert.equal(requests.length, 0);
 });
 
 test("section fill reuses approved bank questions first and makes no AI call when the bank has enough", { skip: !enabled }, async () => {

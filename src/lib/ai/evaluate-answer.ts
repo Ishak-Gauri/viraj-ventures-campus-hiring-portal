@@ -1,8 +1,9 @@
 import { clampSubjective, round2 } from "../scoring";
 import type { QuestionSnapshot } from "../types";
-import { structuredCompletion } from "./openai";
+import { aiConfigured, friendlyAiError, isPermanentAiError, structuredCompletion } from "./openai";
 import { evalModel, getSettings } from "../settings";
-import { recordSkippedAiCall } from "./usage";
+import { AiLimitError, recordSkippedAiCall } from "./usage";
+import { keywordEvaluate, type KeywordResult } from "../keyword-eval";
 
 export const EVALUATION_PROMPT_VERSION = "eval-v1";
 
@@ -88,6 +89,7 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
   const settings = await getSettings();
   const model = evalModel(settings);
   const text = (answer ?? "").trim();
+  const mode = settings.aiEvalMode;
 
   const rubric =
     q.rubric && q.rubric.length
@@ -111,6 +113,19 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
     };
   }
 
+  // Keyword marking first (free). KEYWORD mode: always. HYBRID: when the case is clear, or when AI
+  // is off / not configured. Only HYBRID's unclear middle band and AI mode reach OpenAI.
+  const kw = keywordEvaluate(q, text);
+  const aiAvailable = aiConfigured() && settings.aiEvaluationEnabled;
+  if (mode === "KEYWORD" || !aiAvailable || (mode === "HYBRID" && kw.confidence >= 0.9)) {
+    await recordSkippedAiCall({
+      operation: "ANSWER_EVALUATION",
+      model: "rule:keyword",
+      note: `keyword marking (${mode}${aiAvailable ? "" : ", AI off"}): ${kw.score}/${q.marks}`,
+    });
+    return fromKeywords(kw, settings.aiReviewConfidence);
+  }
+
   // Input cap: about twice the allowed length (≈6 characters per word), never more than 20,000
   // characters. Stops pasted essays from multiplying the cost of one evaluation.
   const limit = Math.min(20000, Math.max(3000, (q.maxWords ?? 500) * 12));
@@ -129,7 +144,9 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
     .filter(Boolean)
     .join("\n\n");
 
-  const { data } = await structuredCompletion<RawEval>({
+  let data: RawEval;
+  try {
+    ({ data } = await structuredCompletion<RawEval>({
     model,
     system: SYSTEM,
     user,
@@ -143,7 +160,16 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
       expectedOutputTokens: 250 + rubric.length * 80,
       privatePayload: true,
     },
-  });
+  }));
+  } catch (err) {
+    // Hybrid: if the AI cannot be used (wrong key, no credit, budget reached), keep the keyword
+    // marks and send the answer to a human instead of leaving it without a score.
+    if (mode === "HYBRID" && (isPermanentAiError(err) || err instanceof AiLimitError)) {
+      const r = fromKeywords(kw, 1);
+      return { ...r, flags: [...r.flags, "AI_UNAVAILABLE"], rationale: `${r.rationale} AI marking was not possible: ${friendlyAiError(err)}` };
+    }
+    throw err;
+  }
 
   // Enforce rubric bounds server-side regardless of what the model returned.
   const criteria = rubric.map((r, i) => {
@@ -175,5 +201,21 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
     model,
     promptVersion: EVALUATION_PROMPT_VERSION,
     needsReview,
+  };
+}
+
+/** Keyword result in the same shape as an AI evaluation. Uncertain marks go to human review. */
+function fromKeywords(kw: KeywordResult, reviewBelow: number): EvaluationOutput {
+  return {
+    score: round2(kw.score),
+    criteria: kw.criteria,
+    rationale: kw.rationale,
+    strengths: kw.matched.length ? [`Mentions: ${kw.matched.join(", ")}`] : [],
+    missingConcepts: kw.missing,
+    confidence: kw.confidence,
+    flags: kw.flags,
+    model: "rule:keyword",
+    promptVersion: "keyword-v1",
+    needsReview: kw.confidence < reviewBelow || kw.flags.includes("IRRELEVANT"),
   };
 }

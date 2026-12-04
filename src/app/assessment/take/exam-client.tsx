@@ -314,51 +314,85 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
     if (proctor.policy === "OFF") return;
     let blurTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const trigger = async () => {
-      if (done.current || submittingRef.current || leaving.current) return;
-      if (Date.now() - mountedAt.current < 3000) return; // page just loaded
-      if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
-      lastViolation.current = Date.now();
+    // Each "leave" gets an id that is stored on the device first. Mobile browsers often freeze the
+    // page the moment it is hidden, so the report goes out with sendBeacon (survives backgrounding)
+    // and is sent again when the candidate returns (or reloads). The server counts each id once.
+    const VKEY = `cr:viol:${initial.attemptId}`;
+    const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+    const handle = (data: { action?: string; count?: number; remaining?: number }, items: { id: string; seq: number }[]) => {
+      if (data.action === "SESSION_ELSEWHERE") {
+        done.current = true;
+        window.location.replace(paths.home);
+        return;
+      }
+      if (data.action === "SUBMITTED") {
+        done.current = true;
+        clearLocal();
+        window.location.replace(`${paths.submitted}?reason=tab`);
+        return;
+      }
+      if (data.action === "WARN") {
+        for (const it of items) if (pending.current.get(it.id)?.seq === it.seq) pending.current.delete(it.id);
+        persist();
+        setTabWarning(
+          (data.remaining ?? 0) > 0
+            ? `You left the test window (warning ${data.count}). ${data.remaining} warning(s) left — next time after that, your test will be submitted automatically.`
+            : `You left the test window (warning ${data.count}). This was your last warning — leaving again will submit your test.`,
+        );
+      }
+    };
+
+    /** Send (or re-send) the stored leave and act on the answer. */
+    const reconcile = async () => {
+      let vid: string | null = null;
+      try {
+        vid = localStorage.getItem(VKEY);
+      } catch {}
+      if (!vid || done.current) return;
       const items = [...pending.current.values()];
       try {
         const res = await fetch("/api/attempt/violation", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items }),
+          body: JSON.stringify({ items, vid }),
           keepalive: true,
         });
+        if (!res.ok) return; // keep it stored; try again on the next return
         const data = await res.json().catch(() => ({}));
-        if (data.action === "SESSION_ELSEWHERE") {
-          done.current = true;
-          window.location.replace(paths.home);
-          return;
-        }
-        if (data.action === "SUBMITTED") {
-          done.current = true;
-          clearLocal();
-          window.location.replace(`${paths.submitted}?reason=tab`);
-          return;
-        }
-        if (data.action === "WARN") {
-          for (const it of items) if (pending.current.get(it.id)?.seq === it.seq) pending.current.delete(it.id);
-          persist();
-          setTabWarning(
-            data.remaining > 0
-              ? `You left the test window (warning ${data.count}). ${data.remaining} warning(s) left — next time after that, your test will be submitted automatically.`
-              : `You left the test window (warning ${data.count}). This was your last warning — leaving again will submit your test.`,
-          );
-        }
+        try {
+          localStorage.removeItem(VKEY);
+        } catch {}
+        handle(data, items);
       } catch {
-        /* offline: the server-side timer still applies */
+        /* offline: stays stored and is sent when back online / on next return */
       }
+    };
+
+    const trigger = (hidden: boolean) => {
+      if (done.current || submittingRef.current || leaving.current) return;
+      if (Date.now() - mountedAt.current < 3000) return; // page just loaded
+      if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
+      lastViolation.current = Date.now();
+      const vid = newId();
+      try {
+        localStorage.setItem(VKEY, vid);
+      } catch {}
+      if (hidden && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        const items = [...pending.current.values()];
+        const sent = navigator.sendBeacon("/api/attempt/violation", new Blob([JSON.stringify({ items, vid })], { type: "application/json" }));
+        if (sent) return; // the answer is collected by reconcile() when the page is visible again
+      }
+      void reconcile();
     };
 
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         // beforeunload fires before visibilitychange on refresh/close, so `leaving` is already set then.
-        if (!leaving.current) void trigger();
+        if (!leaving.current) trigger(true);
       } else {
         leaving.current = false; // user cancelled a leave prompt or came back
+        setTimeout(() => void reconcile(), 1200); // give an in-flight beacon time to arrive first
       }
     };
     // Window blur (clicking outside the browser) only counts in strict mode, after 3 s,
@@ -367,7 +401,7 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
       if (!proctor.strictFocus) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
-        if (!document.hasFocus() && document.visibilityState === "visible") void trigger();
+        if (!document.hasFocus() && document.visibilityState === "visible") trigger(false);
       }, 3000);
     };
     const onFocus = () => {
@@ -377,13 +411,18 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", reconcile);
+    // A leave stored before a reload / the browser discarding the tab (common on phones).
+    const startup = setTimeout(() => void reconcile(), 1500);
     return () => {
+      clearTimeout(startup);
+      window.removeEventListener("online", reconcile);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       if (blurTimer) clearTimeout(blurTimer);
     };
-  }, [proctor.policy, proctor.strictFocus, clearLocal, persist]);
+  }, [proctor.policy, proctor.strictFocus, clearLocal, persist, initial.attemptId, paths.home, paths.submitted]);
 
   // ─── Navigation ────────────────────────────────────────────────────
   const current = questions[idx];

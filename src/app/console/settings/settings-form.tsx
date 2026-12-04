@@ -103,10 +103,22 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
               <input type="checkbox" name="aiEvaluationEnabled" defaultChecked={values.aiEvaluationEnabled} className="mt-0.5 h-4 w-4 accent-brand-600" />
               <span>
                 <span className="block text-sm font-semibold text-slate-900">AI marking of subjective answers</span>
-                <span className="block text-xs text-slate-500">When off, subjective answers go straight to the manual review queue.</span>
+                <span className="block text-xs text-slate-500">When off, only keyword marking is used (no AI). Uncertain marks go to the review queue.</span>
               </span>
             </label>
           </div>
+
+          <Field
+            label="How written answers are marked"
+            htmlFor="aiEvalMode"
+            hint="Keyword match = 0 AI cost: marks come from how many key terms of the model answer and rubric the candidate covered (not exact wording). Hybrid = keywords for clear cases (very good / blank / off-topic), AI only for the rest. Every mark can be changed in the Review queue."
+          >
+            <Select id="aiEvalMode" name="aiEvalMode" defaultValue={values.aiEvalMode}>
+              <option value="KEYWORD">Keyword match only — no AI, no cost</option>
+              <option value="HYBRID">Hybrid — keywords first, AI only when unsure (recommended)</option>
+              <option value="AI">AI for every written answer (highest cost)</option>
+            </Select>
+          </Field>
 
           <datalist id="ai-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
           <div className="grid gap-5 md:grid-cols-2">

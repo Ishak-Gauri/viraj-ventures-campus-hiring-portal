@@ -9,7 +9,7 @@ import { CandidateEntry } from "./candidate-entry";
 import { assessmentLive, driveLive } from "@/lib/drive-live";
 import { getCandidateSession } from "@/lib/candidate-session";
 import { getSettings } from "@/lib/settings";
-import { tabRuleText } from "@/lib/proctoring";
+import { proctorRule, tabRuleText } from "@/lib/proctoring";
 import { LinkButton } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
     }));
   const snap = (drive.assessment?.publishedSnapshot ?? null) as { totalQuestions?: number } | null;
   const settings = await getSettings();
-  const tabRule = tabRuleText(settings);
+  const tabRule = tabRuleText(proctorRule(settings, drive));
 
   // Already registered in this browser? Offer to continue instead of registering again.
   const session = await getCandidateSession();

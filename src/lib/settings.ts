@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 
 export type TabSwitchPolicy = "OFF" | "WARN" | "SUBMIT";
+/** How written answers are marked: KEYWORD = no AI at all, HYBRID = keywords for clear cases + AI for the rest, AI = always AI. */
+export type EvalMode = "KEYWORD" | "HYBRID" | "AI";
 
 export interface AppSettings {
   companyName: string;
@@ -15,6 +17,7 @@ export interface AppSettings {
   // ── AI (ChatGPT) controls ──
   aiGenerationEnabled: boolean;
   aiEvaluationEnabled: boolean;
+  aiEvalMode: EvalMode;
   aiGenerationModel: string; // "" = use OPENAI_MODEL_GENERATION from .env
   aiEvaluationModel: string; // "" = use OPENAI_MODEL_EVALUATION from .env
   aiGenTemperature: number; // 0–2  (higher = more varied questions)
@@ -42,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   aiGenerationEnabled: true,
   aiEvaluationEnabled: true,
+  aiEvalMode: (["KEYWORD", "HYBRID", "AI"].includes(process.env.AI_EVAL_MODE ?? "") ? process.env.AI_EVAL_MODE : "HYBRID") as EvalMode,
   aiGenerationModel: "",
   aiEvaluationModel: "",
   aiGenTemperature: 0.7,

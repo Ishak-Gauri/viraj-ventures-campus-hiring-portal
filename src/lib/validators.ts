@@ -116,6 +116,13 @@ export const driveInputSchema = z.object({
   startsAt: z.coerce.date().optional().nullable(),
   endsAt: z.coerce.date().optional().nullable(),
   status: z.enum(["DRAFT", "OPEN", "CLOSED", "ARCHIVED"]),
+  // Tab-switch rule for this drive; DEFAULT = use Settings → Test security.
+  tabSwitchPolicy: z
+    .enum(["DEFAULT", "SUBMIT", "WARN", "OFF"])
+    .optional()
+    .default("DEFAULT")
+    .transform((v) => (v === "DEFAULT" ? null : v)),
+  tabSwitchWarnings: z.coerce.number().int().min(1, "Warnings: 1–5").max(5, "Warnings: 1–5").optional().nullable(),
   assessmentId: z.string().optional().nullable(),
   customFields: z
     .array(z.object({ key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,40}$/), label: trimmed(1, 80), required: z.boolean() }))

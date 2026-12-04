@@ -159,3 +159,22 @@ export function createLimiter(max: number) {
     });
   };
 }
+
+/** True for errors that retrying cannot fix (wrong/revoked key, no credit, no access to the model). */
+export function isPermanentAiError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  const code = (err as { code?: string } | null)?.code;
+  return status === 401 || status === 403 || code === "insufficient_quota" || code === "model_not_found";
+}
+
+/** Plain-language message for an OpenAI error (never includes the key itself). */
+export function friendlyAiError(err: unknown): string {
+  const status = (err as { status?: number } | null)?.status;
+  const code = (err as { code?: string } | null)?.code;
+  if (status === 401) return "OpenAI API key is wrong or has been revoked. Put a valid key in OPENAI_API_KEY in the server .env file and restart the app.";
+  if (code === "insufficient_quota") return "The OpenAI account has no credit left. Add billing/credit on platform.openai.com.";
+  if (status === 403 || code === "model_not_found") return "This OpenAI key cannot use the selected model. Pick another model in Settings → AI.";
+  if (status === 429) return "OpenAI rate limit reached — it will be retried automatically.";
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.replace(/sk-[A-Za-z0-9_*-]{6,}/g, "sk-…").slice(0, 300);
+}
