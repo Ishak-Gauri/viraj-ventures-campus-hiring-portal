@@ -98,7 +98,7 @@ jobs:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     concurrency:
       group: deploy-dev-server
       cancel-in-progress: false
@@ -129,19 +129,37 @@ jobs:
           username: ${{ secrets.DEV_SSH_USER }}
           key: ${{ secrets.DEV_SSH_KEY }}
           port: ${{ secrets.DEV_SSH_PORT || 22 }}
-          command_timeout: 20m
+          command_timeout: 45m
           envs: APP_DIR,PM2_NAME,APP_PORT,BRANCH
           script: |
             set -e
             export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
             cd "$APP_DIR"
+            # One deploy at a time on the server (a second run waits up to 15 min for the first).
+            exec 9>"$HOME/.deploy-devexam.lock"
+            flock -w 900 9 || { echo "✖ another deploy is still running on the server"; exit 1; }
             test -f .env || { echo "✖ $APP_DIR/.env is missing"; exit 1; }
             git fetch --prune origin "$BRANCH"
             git checkout -f -B "$BRANCH" "origin/$BRANCH"
             echo "▶ $(git log -1 --format='%h %s')"
-            npm ci --no-audit --no-fund
-            npx prisma migrate deploy
-            npm run build
+            # Reinstall packages only when package-lock.json changed (saves minutes on every deploy).
+            LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+            if [ -d node_modules ] && [ "$(cat node_modules/.lock-hash 2>/dev/null)" = "$LOCK_HASH" ]; then
+              echo "▶ install: package-lock.json unchanged — skipping npm ci"
+            else
+              echo "▶ install: npm ci"
+              # --ignore-scripts: no package install scripts (one of them — canvas — hung for 15+ min on
+              # this server). Prisma's engine comes from "prisma generate" below; sharp/esbuild ship binaries.
+              timeout 900 npm ci --no-audit --no-fund --loglevel=error --ignore-scripts
+              echo "$LOCK_HASH" > node_modules/.lock-hash
+            fi
+            test -f node_modules/next/dist/compiled/jest-worker/processChild.js || { echo "✖ node_modules is incomplete — delete it on the server and redeploy"; exit 1; }
+            timeout 300 npx prisma generate
+            echo "▶ migrate"
+            timeout 300 npx prisma migrate deploy
+            echo "▶ build"
+            timeout 900 npm run build
+            echo "▶ restart"
             if pm2 describe "$PM2_NAME" >/dev/null 2>&1; then
               PORT="$APP_PORT" pm2 restart "$PM2_NAME" --update-env
             else
