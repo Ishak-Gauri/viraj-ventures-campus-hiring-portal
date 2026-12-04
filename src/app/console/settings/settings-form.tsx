@@ -145,6 +145,12 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
               <Field label="Daily AI question limit" htmlFor="aiDailyQuestionLimit" hint="Controls OpenAI cost · 0 = unlimited · resets at midnight IST">
                 <Input id="aiDailyQuestionLimit" name="aiDailyQuestionLimit" type="number" min={0} max={100000} defaultValue={values.aiDailyQuestionLimit} />
               </Field>
+              <Field label="Daily AI budget (USD)" htmlFor="aiDailyBudgetUsd" hint="Hard stop for OpenAI spend per day · 0 = no limit · resets at midnight IST">
+                <Input id="aiDailyBudgetUsd" name="aiDailyBudgetUsd" type="number" min={0} max={10000} step={0.5} defaultValue={values.aiDailyBudgetUsd} />
+              </Field>
+              <Field label="Monthly AI budget (USD)" htmlFor="aiMonthlyBudgetUsd" hint="Hard stop per calendar month · 0 = no limit · see Console → AI usage">
+                <Input id="aiMonthlyBudgetUsd" name="aiMonthlyBudgetUsd" type="number" min={0} max={100000} step={1} defaultValue={values.aiMonthlyBudgetUsd} />
+              </Field>
               <Field label="Max output tokens per AI call" htmlFor="aiMaxOutputTokens" hint="1,000–32,000 · raise if you see “cut off by the token limit”">
                 <Input id="aiMaxOutputTokens" name="aiMaxOutputTokens" type="number" min={1000} max={32000} step={500} defaultValue={values.aiMaxOutputTokens} />
               </Field>

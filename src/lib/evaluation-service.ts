@@ -7,6 +7,7 @@ import { aggregate, scoreObjective } from "./scoring";
 import { aiConfigured } from "./ai/openai";
 import { getSettings } from "./settings";
 import { evaluateSubjective } from "./ai/evaluate-answer";
+import { AiLimitError } from "./ai/usage";
 import { audit } from "./audit";
 import type { QuestionSnapshot } from "./types";
 
@@ -95,7 +96,8 @@ export async function evaluateAnswer(attemptQuestionId: string, isFinalTry: bool
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (!isFinalTry) {
+    // Budget reached: retrying would not help — send straight to human review.
+    if (!isFinalTry && !(err instanceof AiLimitError)) {
       await prisma.attemptQuestion.update({ where: { id: aq.id }, data: { aiError: message.slice(0, 1000) } });
       throw err;
     }

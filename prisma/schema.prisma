@@ -497,3 +497,26 @@ model Setting {
   updatedBy String?
   updatedAt DateTime @updatedAt
 }
+
+// ─── AI usage & cost (one row per OpenAI call, plus blocked/skipped calls) ─────
+model AiUsage {
+  id                String   @id @default(cuid())
+  createdAt         DateTime @default(now())
+  operation         String // QUESTION_GENERATION | ANSWER_EVALUATION
+  model             String
+  status            String // RESERVED (in flight) | OK | ERROR | BLOCKED_BUDGET | BLOCKED_DUPLICATE | SKIPPED
+  inputTokens       Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  outputTokens      Int      @default(0)
+  costUsd           Float    @default(0)
+  estimatedCostUsd  Float    @default(0)
+  durationMs        Int?
+  gatewayCache      String? // HIT | MISS when routed through Cloudflare AI Gateway
+  userId            String?
+  fingerprint       String? // SHA-256 of the generation request (duplicate-request guard)
+  note              String?
+
+  @@index([createdAt])
+  @@index([operation, createdAt])
+  @@index([fingerprint, status])
+}
