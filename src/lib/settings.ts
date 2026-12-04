@@ -23,6 +23,8 @@ export interface AppSettings {
   aiMaxPerDifficulty: number; // questions per difficulty per request
   aiMaxPerRequest: number; // total questions per request
   aiDailyQuestionLimit: number; // AI questions per day (0 = unlimited)
+  aiDailyBudgetUsd: number; // max OpenAI spend per day in USD (0 = no limit) — resets at midnight IST
+  aiMonthlyBudgetUsd: number; // max OpenAI spend per calendar month in USD (0 = no limit)
   aiMaxUploadMB: number; // PDF/Word upload size
   aiMaxSourceChars: number; // document text sent to the AI
   aiReviewConfidence: number; // 0–1: below this the AI mark goes to the review queue
@@ -48,6 +50,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiMaxPerDifficulty: 25,
   aiMaxPerRequest: 50,
   aiDailyQuestionLimit: 500,
+  aiDailyBudgetUsd: Number(process.env.AI_DAILY_BUDGET_USD ?? 0),
+  aiMonthlyBudgetUsd: Number(process.env.AI_MONTHLY_BUDGET_USD ?? 0),
   aiMaxUploadMB: 15,
   aiMaxSourceChars: 60000,
   aiReviewConfidence: Number(process.env.AI_REVIEW_CONFIDENCE_THRESHOLD ?? 0.7),

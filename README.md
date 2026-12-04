@@ -121,6 +121,38 @@ GitHub → Settings → Secrets and variables → Actions needs: `DEV_SSH_HOST`,
 
 ---
 
+## 4b. AI cost controls
+
+Where OpenAI money is spent: **question generation** (only when an admin clicks Generate) and
+**marking written answers** (one call per written answer). Tests themselves never call the AI —
+questions come from the role banks, and MCQs are marked by plain code.
+
+- **Usage ledger** — every OpenAI call is stored in `AiUsage` (task, model, input / cached / output
+  tokens, cost from list prices, duration, gateway cache status). Blocked and avoided calls too.
+  **Console → AI usage & cost** (System Admin only) shows today/month spend, cost per task and model,
+  and the calls avoided. Prices live in `src/lib/ai/pricing.ts` (override with `AI_PRICING_JSON`).
+- **Budgets** — Settings → AI → daily / monthly budget in USD. Checked before every call inside a
+  Postgres advisory lock, so parallel requests cannot overshoot. Generation then returns HTTP 429;
+  a written answer goes to the human Review queue instead of being retried.
+- **Duplicate guard** — each generation request gets a SHA-256 fingerprint; the same request cannot
+  run twice at once (double clicks / two admins) → HTTP 409.
+- **Bank first** — “Fill this section with AI” first adds matching approved questions from the role
+  bank (same topic, type, marks, difficulty) and asks the AI only for the rest.
+- **Fewer tokens** — blank answers are scored 0 without AI; written answers are capped at about
+  twice the word limit; evaluation output is capped at 2,000 tokens; prompts put the long, stable
+  part (document, rules) first so OpenAI's automatic prompt caching bills it at the cached rate.
+- **Cloudflare AI Gateway (optional)** — set `AI_GATEWAY_URL` (and `CF_AIG_TOKEN` for an
+  authenticated gateway). Requests send `cf-aig-skip-cache: true` (generation must vary, answers are
+  per candidate) and, for answer marking, `cf-aig-collect-log-payload: false` so candidate answers
+  are not stored in Cloudflare logs. Use the gateway for analytics and rate limits, not caching.
+
+Friendly URLs: `/admin/drives`, `/admin/drives/:id`, `/admin/drives/:id/candidates`,
+`/admin/question-bank`, `/admin/analytics`, `/admin/ai-usage`, `/admin/attempts/:attemptId/report`,
+`/drive/:code/register`, `/drive/:code/registered`, `/assessment/instructions`, `/candidate/dashboard`
+redirect to the existing pages.
+
+---
+
 ## 5. Roles
 
 | Role | Can |

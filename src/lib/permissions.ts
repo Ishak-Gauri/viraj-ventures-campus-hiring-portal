@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   "candidates.delete": ["SYSTEM_ADMIN"],
   "audit.manage": ["SYSTEM_ADMIN"],
   "audit.view": ["SYSTEM_ADMIN"],
+  "ai.usage.view": ["SYSTEM_ADMIN"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

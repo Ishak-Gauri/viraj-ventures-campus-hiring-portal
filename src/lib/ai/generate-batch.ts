@@ -3,6 +3,7 @@ import { invalidateBlueprint } from "../blueprint";
 import type { DifficultyT } from "../types";
 import { generateQuestions, type GenerateConfig, type GenerateResult } from "./generate-questions";
 import { getSettings, type AppSettings } from "../settings";
+import { recordSkippedAiCall } from "./usage";
 
 export interface PlanItem {
   difficulty: DifficultyT;
@@ -65,6 +66,8 @@ const CHUNK = 15;
 export interface BatchResult extends GenerateResult {
   attached: number;
   approved: number;
+  /** Approved bank questions added to the section instead of generating new ones. */
+  reused: number;
 }
 
 /** Run each plan item, then optionally add the new questions to a section pool and approve them. */
@@ -72,7 +75,7 @@ export async function generateBatch(
   baseIn: Omit<GenerateConfig, "difficulty" | "count">,
   plan: PlanItem[],
   userId: string,
-  opts: { sectionId?: string; autoApprove?: boolean } = {},
+  opts: { sectionId?: string; autoApprove?: boolean; reuseBank?: boolean } = {},
 ): Promise<BatchResult> {
   let base = baseIn;
   let section: { id: string; assessmentId: string } | null = null;
@@ -98,10 +101,54 @@ export async function generateBatch(
     context: [role.description ? `Role description: ${role.description}` : "", base.context].filter(Boolean).join("\n"),
   };
 
-  await assertAiQuota(plan.reduce((a, p) => a + p.count, 0));
+  const out: BatchResult = { created: [], rejected: [], model: "", attached: 0, approved: 0, reused: 0 };
 
-  const out: BatchResult = { created: [], rejected: [], model: "", attached: 0, approved: 0 };
-  for (const p of plan) {
+  // Bank first: when filling a section, use matching APPROVED questions already in the role bank
+  // (same topic, type, marks and difficulty, not yet in this section, least-used first) and ask
+  // the AI only for what is still missing. Not for document-based generation.
+  let todo = plan;
+  if (section && opts.reuseBank !== false && !base.sourceText) {
+    const taken = new Set((await prisma.sectionQuestion.findMany({ where: { sectionId: section.id }, select: { questionId: true } })).map((x) => x.questionId));
+    const reuseIds: string[] = [];
+    todo = [];
+    for (const p of plan) {
+      const found = await prisma.question.findMany({
+        where: {
+          jobRoleId: role.id,
+          status: "APPROVED",
+          type: base.type,
+          marks: base.marks,
+          difficulty: p.difficulty,
+          topic: { equals: base.topic, mode: "insensitive" },
+          flags: { isEmpty: true },
+          id: { notIn: [...taken, ...reuseIds] },
+        },
+        select: { id: true },
+        orderBy: [{ usageCount: "asc" }, { createdAt: "asc" }],
+        take: p.count,
+      });
+      reuseIds.push(...found.map((q) => q.id));
+      if (p.count - found.length > 0) todo.push({ ...p, count: p.count - found.length });
+    }
+    if (reuseIds.length) {
+      const res = await prisma.sectionQuestion.createMany({
+        data: reuseIds.map((questionId) => ({ sectionId: section!.id, questionId })),
+        skipDuplicates: true,
+      });
+      out.reused = res.count;
+      out.attached += res.count;
+      invalidateBlueprint(section.assessmentId);
+      await recordSkippedAiCall({
+        operation: "QUESTION_GENERATION",
+        model: "bank",
+        userId,
+        note: `reused ${res.count} approved bank question(s) instead of generating`,
+      });
+    }
+  }
+
+  if (todo.length) await assertAiQuota(todo.reduce((a, p) => a + p.count, 0));
+  for (const p of todo) {
     for (let left = p.count; left > 0; left -= CHUNK) {
       const r = await generateQuestions({ ...base, difficulty: p.difficulty, count: Math.min(CHUNK, left) }, userId);
       out.created.push(...r.created);
@@ -122,7 +169,7 @@ export async function generateBatch(
       data: ids.map((questionId) => ({ sectionId: section!.id, questionId })),
       skipDuplicates: true,
     });
-    out.attached = res.count;
+    out.attached += res.count;
     invalidateBlueprint(section.assessmentId);
   }
   return out;

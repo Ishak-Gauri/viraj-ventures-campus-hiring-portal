@@ -23,6 +23,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     can(r, "candidates.view") && { href: "/console/reports", label: "Drive reports", icon: "report" },
     can(r, "users.manage") && { href: "/console/users", label: "Users & roles", icon: "users" },
     can(r, "audit.view") && { href: "/console/audit", label: "Audit log", icon: "audit" },
+    can(r, "ai.usage.view") && { href: "/console/ai-usage", label: "AI usage & cost", icon: "ai" },
     can(r, "settings.manage") && { href: "/console/settings", label: "Settings", icon: "settings" },
   ].filter(Boolean) as NavItem[];
 

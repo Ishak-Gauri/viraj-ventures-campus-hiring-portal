@@ -2,6 +2,7 @@ import { clampSubjective, round2 } from "../scoring";
 import type { QuestionSnapshot } from "../types";
 import { structuredCompletion } from "./openai";
 import { evalModel, getSettings } from "../settings";
+import { recordSkippedAiCall } from "./usage";
 
 export const EVALUATION_PROMPT_VERSION = "eval-v1";
 
@@ -93,8 +94,9 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
       ? q.rubric
       : [{ criterion: "Correctness and completeness versus the expected answer", maxMarks: q.marks, description: "" }];
 
-  // Blank answers: deterministic zero, no AI call.
+  // Blank answers: deterministic zero, no AI call (recorded so the saving shows on the usage page).
   if (wordCount(text) === 0) {
+    await recordSkippedAiCall({ operation: "ANSWER_EVALUATION", model, note: "blank answer — scored 0 without AI" });
     return {
       score: 0,
       criteria: rubric.map((r) => ({ criterion: r.criterion, score: 0, maxMarks: r.maxMarks, comment: "No answer provided." })),
@@ -109,12 +111,20 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
     };
   }
 
+  // Input cap: about twice the allowed length (≈6 characters per word), never more than 20,000
+  // characters. Stops pasted essays from multiplying the cost of one evaluation.
+  const limit = Math.min(20000, Math.max(3000, (q.maxWords ?? 500) * 12));
+  const truncated = text.length > limit;
+
+  // Static instructions first, then the question/rubric, then the candidate text — only the
+  // question content and the answer are sent; no name, email, college or any candidate identifier.
   const user = [
     `QUESTION (maximum ${q.marks} marks):\n${q.stem}`,
     q.expectedAnswer ? `EXPECTED ANSWER / GUIDANCE:\n${q.expectedAnswer}` : "",
     `RUBRIC:\n${rubric.map((r, i) => `${i + 1}. ${r.criterion} — max ${r.maxMarks}${r.description ? `: ${r.description}` : ""}`).join("\n")}`,
     q.minWords || q.maxWords ? `Expected length: ${q.minWords ?? 0}–${q.maxWords ?? "∞"} words (answer has ${wordCount(text)}).` : "",
-    `<candidate_response>\n${escapeTags(text.slice(0, 20000))}\n</candidate_response>`,
+    truncated ? `Note: the answer was longer than allowed; only the first ${limit} characters are shown.` : "",
+    `<candidate_response>\n${escapeTags(text.slice(0, limit))}\n</candidate_response>`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -126,7 +136,13 @@ export async function evaluateSubjective(q: QuestionSnapshot, answer: string): P
     schemaName: "answer_evaluation",
     schema: SCHEMA as unknown as Record<string, unknown>,
     temperature: settings.aiEvalTemperature,
-    maxTokens: settings.aiMaxOutputTokens,
+    // A rubric evaluation is a few hundred tokens; cap it so one bad call cannot run up the bill.
+    maxTokens: Math.min(settings.aiMaxOutputTokens, 2000),
+    meta: {
+      operation: "ANSWER_EVALUATION",
+      expectedOutputTokens: 250 + rubric.length * 80,
+      privatePayload: true,
+    },
   });
 
   // Enforce rubric bounds server-side regardless of what the model returned.
