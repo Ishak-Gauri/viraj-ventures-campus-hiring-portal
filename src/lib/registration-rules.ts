@@ -1,7 +1,15 @@
 // Candidate registration rules — ONE source used by the form (instant messages, input filters)
 // and by the server (zod schema in validators.ts). Pure functions: no imports, safe in the browser.
 
-export type RegField = "fullName" | "rollNumber" | "email" | "mobile" | "college" | "course" | "specialization" | "graduationYear";
+export type RegField =
+  | "fullName"
+  | "rollNumber"
+  | "email"
+  | "mobile"
+  | "college"
+  | "course"
+  | "specialization"
+  | "graduationYear";
 
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 const LETTER = /\p{L}/u;
@@ -9,7 +17,10 @@ const LETTER = /\p{L}/u;
 /** Characters allowed while typing (anything else is removed as the candidate types). */
 export const INPUT_FILTERS: Partial<Record<RegField, (s: string) => string>> = {
   fullName: (s) => s.replace(/[^\p{L}\p{M} .'-]/gu, ""),
-  rollNumber: (s) => s.replace(/\D/g, ""),
+
+  // Roll number: allow English letters, digits and hyphen only.
+  rollNumber: (s) => s.replace(/[^a-zA-Z0-9-]/g, ""),
+
   mobile: (s) => s.replace(/[^\d+ -]/g, ""),
   email: (s) => s.replace(/\s/g, ""),
   college: (s) => s.replace(/[^\p{L}\p{M}0-9 .,&()'/-]/gu, ""),
@@ -20,9 +31,11 @@ export const INPUT_FILTERS: Partial<Record<RegField, (s: string) => string>> = {
 /** Normalised value that is stored (same on client and server). */
 export function normalize(field: RegField, raw: string): string {
   const v = collapse(String(raw ?? ""));
+
   switch (field) {
     case "email":
       return v.replace(/\s/g, "").toLowerCase();
+
     case "mobile": {
       // Accept "+91 98765 43210", "098765-43210", "919876543210" → "9876543210"
       let d = v.replace(/[\s-]/g, "");
@@ -31,56 +44,98 @@ export function normalize(field: RegField, raw: string): string {
       else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
       return d;
     }
+
     case "rollNumber":
-      return v.replace(/\s/g, "");
+      // Remove spaces and store roll numbers in uppercase.
+      return v.replace(/\s/g, "").toUpperCase();
+
     default:
       return v;
   }
 }
 
 /** Error message for a value, or null when it is valid. `value` should already be normalised. */
-export function validateField(field: RegField, value: string, opts: { required?: boolean; now?: Date } = {}): string | null {
+export function validateField(
+  field: RegField,
+  value: string,
+  opts: { required?: boolean; now?: Date } = {},
+): string | null {
   const v = value ?? "";
   const required = opts.required ?? field !== "specialization";
+
   if (!v) return required ? REQUIRED[field] : null;
 
   switch (field) {
     case "fullName":
-      if (v.length < 2 || v.length > 80) return "Full name must be 2–80 characters.";
-      if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(v)) return "Use letters only in your name (spaces, dot, apostrophe and hyphen are allowed). No numbers or symbols.";
-      if ((v.match(/\p{L}/gu) ?? []).length < 2) return "Enter your real full name.";
+      if (v.length < 2 || v.length > 80)
+        return "Full name must be 2–80 characters.";
+      if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(v))
+        return "Use letters only in your name (spaces, dot, apostrophe and hyphen are allowed). No numbers or symbols.";
+      if ((v.match(/\p{L}/gu) ?? []).length < 2)
+        return "Enter your real full name.";
       return null;
+
     case "rollNumber":
-      if (!/^[0-9]+$/.test(v)) return "Roll number can contain digits (0–9) only — no letters, spaces or symbols.";
-      if (v.length < 4 || v.length > 20) return "Roll number must be 4–20 digits.";
-      if (/^0+$/.test(v)) return "Enter your actual roll number.";
+      // Allow letters, digits and hyphens only.
+      if (!/^[A-Z0-9-]+$/.test(v)) {
+        return "Roll number can contain letters, digits and hyphen (-) only.";
+      }
+
+      if (v.length < 4 || v.length > 50) {
+        return "Roll number must be 4–50 characters.";
+      }
+
+      if (/^0+$/.test(v)) {
+        return "Enter your actual roll number.";
+      }
+
       return null;
+
     case "email":
       if (v.length > 120) return "Email is too long.";
-      if (!/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v) || v.includes("..")) return "Enter a valid email address, e.g. name@gmail.com";
+      if (
+        !/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(v) ||
+        v.includes("..")
+      )
+        return "Enter a valid email address, e.g. name@gmail.com";
       return null;
+
     case "mobile":
-      if (!/^[0-9]{10}$/.test(v)) return "Enter a 10-digit Indian mobile number (you may add +91).";
-      if (!/^[6-9]/.test(v)) return "Indian mobile numbers start with 6, 7, 8 or 9.";
+      if (!/^[0-9]{10}$/.test(v))
+        return "Enter a 10-digit Indian mobile number (you may add +91).";
+      if (!/^[6-9]/.test(v))
+        return "Indian mobile numbers start with 6, 7, 8 or 9.";
       if (/^(\d)\1{9}$/.test(v)) return "Enter your actual mobile number.";
       return null;
+
     case "college":
-      if (v.length < 3 || v.length > 150) return "College name must be 3–150 characters.";
-      if (!/^[\p{L}\p{M}0-9 .,&()'/-]+$/u.test(v) || !LETTER.test(v)) return "College name can have letters, numbers, spaces and . , & ( ) ' / - only.";
+      if (v.length < 3 || v.length > 150)
+        return "College name must be 3–150 characters.";
+      if (!/^[\p{L}\p{M}0-9 .,&()'/-]+$/u.test(v) || !LETTER.test(v))
+        return "College name can have letters, numbers, spaces and . , & ( ) ' / - only.";
       return null;
+
     case "course":
-      if (v.length < 2 || v.length > 60) return "Course must be 2–60 characters, e.g. B.Tech";
-      if (!/^[\p{L}\p{M}0-9 .()&/-]+$/u.test(v) || !LETTER.test(v)) return "Course can have letters, numbers, spaces and . ( ) & / - only, e.g. B.Tech";
+      if (v.length < 2 || v.length > 60)
+        return "Course must be 2–60 characters, e.g. B.Tech";
+      if (!/^[\p{L}\p{M}0-9 .()&/-]+$/u.test(v) || !LETTER.test(v))
+        return "Course can have letters, numbers, spaces and . ( ) & / - only, e.g. B.Tech";
       return null;
+
     case "specialization":
       if (v.length > 80) return "Specialization must be at most 80 characters.";
-      if (!/^[\p{L}\p{M}0-9 .,()&/-]+$/u.test(v) || !LETTER.test(v)) return "Specialization can have letters, numbers, spaces and . , ( ) & / - only.";
+      if (!/^[\p{L}\p{M}0-9 .,()&/-]+$/u.test(v) || !LETTER.test(v))
+        return "Specialization can have letters, numbers, spaces and . , ( ) & / - only.";
       return null;
+
     case "graduationYear": {
       const y = Number(v);
       const now = (opts.now ?? new Date()).getFullYear();
+
       if (!Number.isInteger(y)) return "Select your graduation year.";
-      if (y < now - 5 || y > now + 5) return `Graduation year must be between ${now - 5} and ${now + 5}.`;
+      if (y < now - 5 || y > now + 5)
+        return `Graduation year must be between ${now - 5} and ${now + 5}.`;
+
       return null;
     }
   }
@@ -98,16 +153,23 @@ const REQUIRED: Record<RegField, string> = {
 };
 
 /** Validate a whole form. Returns { field: message } for every invalid field. */
-export function validateRegistration(values: Partial<Record<RegField, string>>, now?: Date): Partial<Record<RegField, string>> {
+export function validateRegistration(
+  values: Partial<Record<RegField, string>>,
+  now?: Date,
+): Partial<Record<RegField, string>> {
   const out: Partial<Record<RegField, string>> = {};
+
   for (const f of Object.keys(REQUIRED) as RegField[]) {
     const msg = validateField(f, normalize(f, values[f] ?? ""), { now });
     if (msg) out[f] = msg;
   }
+
   return out;
 }
 
 /** Custom (drive-specific) answers: plain text, no control characters or HTML brackets. */
 export function cleanExtra(v: string): string {
-  return collapse(String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "")).slice(0, 500);
+  return collapse(
+    String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, ""),
+  ).slice(0, 500);
 }
