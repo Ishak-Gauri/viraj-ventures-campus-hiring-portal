@@ -1,4 +1,3 @@
-import "server-only";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { fingerprint } from "./fingerprint";
 import { buildIndex, type DocIndex } from "./doc-retrieval";
