@@ -76,7 +76,18 @@ function fmt(ms: number) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; proctor: ProctorConfig; paths: CandidatePaths }) {
+export function ExamClient({
+  initial,
+  proctor,
+  paths,
+  initialWarning = null,
+}: {
+  initial: ExamInitial;
+  proctor: ProctorConfig;
+  paths: CandidatePaths;
+  /** Shown on load when the test was closed and opened again (counted as leaving). */
+  initialWarning?: string | null;
+}) {
   const router = useRouter();
   const [questions, setQuestions] = useState<Q[]>(initial.questions);
   const [idx, setIdx] = useState(0);
@@ -89,7 +100,7 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const [tabWarning, setTabWarning] = useState<string | null>(null);
+  const [tabWarning, setTabWarning] = useState<string | null>(initialWarning);
   const lastViolation = useRef(0);
 
   const pending = useRef(new Map<string, PendingItem>());
@@ -309,6 +320,21 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
     };
   }, []);
 
+  // ─── Back button: the candidate stays on the test ──────────────────
+  // An extra history entry for this page means "Back" lands on the test again instead of the drive
+  // page; the press is reported as leaving the test (drive rule: strict = submit, warn = warning).
+  useEffect(() => {
+    const here = window.location.href;
+    window.history.pushState({ examGuard: true }, "", here);
+    const onPop = () => {
+      if (done.current) return;
+      window.history.pushState({ examGuard: true }, "", here);
+      window.dispatchEvent(new Event("exam:back"));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   // ─── Proctoring: tab switch / leaving the window ───────────────────
   useEffect(() => {
     if (proctor.policy === "OFF") return;
@@ -369,12 +395,12 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
       }
     };
 
-    const trigger = (hidden: boolean) => {
+    const trigger = (hidden: boolean, kind: "switch" | "back" = "switch") => {
       if (done.current || submittingRef.current || leaving.current) return;
       if (Date.now() - mountedAt.current < 3000) return; // page just loaded
       if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
       lastViolation.current = Date.now();
-      const vid = newId();
+      const vid = (kind === "back" ? "back-" : "") + newId();
       try {
         localStorage.setItem(VKEY, vid);
       } catch {}
@@ -412,11 +438,27 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("online", reconcile);
+    // Browser Back during the test (see the history guard below) counts as leaving the test.
+    const onBack = () => trigger(false, "back");
+    window.addEventListener("exam:back", onBack);
     // A leave stored before a reload / the browser discarding the tab (common on phones).
     const startup = setTimeout(() => void reconcile(), 1500);
+    // Heartbeat while the page is open and visible: lets the server notice a closed test page.
+    const ping = () => {
+      if (done.current || document.visibilityState !== "visible") return;
+      void fetch("/api/attempt/ping", { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    const beat = setInterval(ping, 20_000);
+    const onVisiblePing = () => {
+      if (document.visibilityState === "visible") ping();
+    };
+    document.addEventListener("visibilitychange", onVisiblePing);
     return () => {
       clearTimeout(startup);
+      clearInterval(beat);
+      document.removeEventListener("visibilitychange", onVisiblePing);
       window.removeEventListener("online", reconcile);
+      window.removeEventListener("exam:back", onBack);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);

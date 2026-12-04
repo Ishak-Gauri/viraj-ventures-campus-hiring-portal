@@ -22,6 +22,8 @@ export interface GenerateConfig {
   language: string;
   sourceText?: string;
   sourceName?: string;
+  /** sourceText holds selected excerpts (RAG), not the whole document. */
+  sourceIsExcerpt?: boolean;
   audience?: "FRESHER" | "JUNIOR" | "EXPERIENCED";
   cognitive?: "ANY" | "RECALL" | "UNDERSTAND" | "APPLY" | "ANALYZE";
   style?: "ANY" | "CONCEPT" | "SCENARIO" | "CODE" | "NUMERICAL" | "CASE_STUDY";
@@ -138,7 +140,7 @@ Rules:
 function buildUserPrompt(c: GenerateConfig, avoid: string[]) {
   return [
     c.sourceText
-      ? `Generate the questions ONLY from this document${c.sourceName ? ` ("${c.sourceName}")` : ""}:\n<source_material>\n${c.sourceText.replace(/<\/?source_material>/gi, "")}\n</source_material>`
+      ? `Generate the questions ONLY from ${c.sourceIsExcerpt ? "these excerpts of the document" : "this document"}${c.sourceName ? ` ("${c.sourceName}")` : ""}:\n<source_material>\n${c.sourceText.replace(/<\/?source_material>/gi, "")}\n</source_material>`
       : "",
     c.jobRole ? `Target job role: ${c.jobRole} (fresher / campus hire). Make every question relevant to the day-to-day work of this role.` : "",
     `Subject/section: ${c.subject}`,

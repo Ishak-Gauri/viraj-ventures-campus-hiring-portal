@@ -29,7 +29,8 @@ export interface AppSettings {
   aiDailyBudgetUsd: number; // max OpenAI spend per day in USD (0 = no limit) — resets at midnight IST
   aiMonthlyBudgetUsd: number; // max OpenAI spend per calendar month in USD (0 = no limit)
   aiMaxUploadMB: number; // PDF/Word upload size
-  aiMaxSourceChars: number; // document text sent to the AI
+  aiMaxSourceChars: number; // document text read from an upload (whole file is indexed up to this)
+  aiDocContextChars: number; // document text sent per AI call — only the chunks that match the topic
   aiReviewConfidence: number; // 0–1: below this the AI mark goes to the review queue
   aiReviewSamplePercent: number; // % of AI marks randomly sent for human QA
 }
@@ -58,6 +59,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiMonthlyBudgetUsd: Number(process.env.AI_MONTHLY_BUDGET_USD ?? 0),
   aiMaxUploadMB: 15,
   aiMaxSourceChars: 60000,
+  aiDocContextChars: 12000,
   aiReviewConfidence: Number(process.env.AI_REVIEW_CONFIDENCE_THRESHOLD ?? 0.7),
   aiReviewSamplePercent: Number(process.env.AI_REVIEW_SAMPLE_PERCENT ?? 5),
 };

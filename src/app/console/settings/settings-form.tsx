@@ -169,7 +169,10 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
               <Field label="Max upload size (MB)" htmlFor="aiMaxUploadMB" hint="PDF / Word files for question generation (1–50)">
                 <Input id="aiMaxUploadMB" name="aiMaxUploadMB" type="number" min={1} max={50} defaultValue={values.aiMaxUploadMB} />
               </Field>
-              <Field label="Document text sent to AI (characters)" htmlFor="aiMaxSourceChars" hint="Longer documents are trimmed · 60,000 ≈ 15k tokens">
+              <Field label="Text sent per AI call from a document" htmlFor="aiDocContextChars" hint="Only the parts of the file that match the topic are sent (RAG) · 12,000 ≈ 3k tokens">
+                <Input id="aiDocContextChars" name="aiDocContextChars" type="number" min={2000} max={60000} step={1000} defaultValue={values.aiDocContextChars} />
+              </Field>
+              <Field label="Document text read from an upload (characters)" htmlFor="aiMaxSourceChars" hint="The file is indexed up to this length · longer files are trimmed">
                 <Input id="aiMaxSourceChars" name="aiMaxSourceChars" type="number" min={5000} max={200000} step={1000} defaultValue={values.aiMaxSourceChars} />
               </Field>
             </div>
