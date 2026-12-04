@@ -139,7 +139,7 @@ questions come from the role banks, and MCQs are marked by plain code.
 - **Bank first** — “Fill this section with AI” first adds matching approved questions from the role
   bank (same topic, type, marks, difficulty) and asks the AI only for the rest.
 - **Fewer tokens** — blank answers are scored 0 without AI; written answers are capped at about
-  twice the word limit; evaluation output is capped at 2,000 tokens; prompts put the long, stable
+  twice the word limit; evaluation output is capped at 1,000 tokens and kept brief; prompts put the long, stable
   part (document, rules) first so OpenAI's automatic prompt caching bills it at the cached rate.
 - **Cloudflare AI Gateway (optional)** — set `AI_GATEWAY_URL` (and `CF_AIG_TOKEN` for an
   authenticated gateway). Requests send `cf-aig-skip-cache: true` (generation must vary, answers are

@@ -250,7 +250,8 @@ export async function generateQuestions(config: GenerateConfig, userId: string):
   const { data, usage } = await structuredCompletion<{ questions: RawQuestion[] }>({
     model,
     system: SYSTEM,
-    user: buildUserPrompt(config, existing.slice(0, 25).map((e) => e.stem.slice(0, 160))),
+    // Short hint list only (~300 tokens) — near-duplicates are also caught locally after generation.
+    user: buildUserPrompt(config, existing.slice(0, 12).map((e) => e.stem.slice(0, 100))),
     schemaName: "question_batch",
     schema: SCHEMA as unknown as Record<string, unknown>,
     temperature: config.temperature ?? settings.aiGenTemperature,
