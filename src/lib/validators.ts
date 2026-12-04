@@ -71,7 +71,7 @@ const regField = (f: RegField, max = 300) =>
 export const registrationSchema = z.object({
   driveCode: trimmed(1, 80),
   roleId: z.string().trim().max(40).optional().default(""),
-  rollNumber: regField("rollNumber", 40),
+  rollNumber: regField("rollNumber", 60),
   fullName: regField("fullName"),
   email: regField("email"),
   mobile: regField("mobile", 30),

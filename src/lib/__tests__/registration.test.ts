@@ -7,11 +7,11 @@ const now = new Date("2026-12-04T10:00:00Z");
 const ok = (f: Parameters<typeof validateField>[0], v: string) => assert.equal(validateField(f, normalize(f, v), { now }), null, `${f}="${v}" should be valid`);
 const bad = (f: Parameters<typeof validateField>[0], v: string) => assert.notEqual(validateField(f, normalize(f, v), { now }), null, `${f}="${v}" should be rejected`);
 
-test("roll number: digits only, 4–20", () => {
-  ok("rollNumber", "2101234567");
-  ok("rollNumber", " 1234 ");
-  for (const v of ["21BCS1234", "12-34", "12.34", "abc", "123", "1".repeat(21), "0000", "١٢٣٤٥"]) bad("rollNumber", v);
-  assert.equal(INPUT_FILTERS.rollNumber!("21bcs-12#34"), "211234", "letters and symbols are removed while typing");
+test("roll number: letters, digits and hyphen, 4–50, stored in capitals", () => {
+  for (const v of ["2101234567", "21BCS1234", "CS-11", "cs-11", " 21 bcs 1234 "]) ok("rollNumber", v);
+  assert.equal(normalize("rollNumber", " cs-11 "), "CS-11");
+  for (const v of ["12_34", "12.34", "12/34", "CS@11", "123", "A".repeat(51), "0000", "१२३४"]) bad("rollNumber", v);
+  assert.equal(INPUT_FILTERS.rollNumber!("21bcs_12#34-a"), "21bcs1234-a", "symbols other than hyphen are removed while typing");
 });
 
 test("full name: letters, spaces and . ' - only", () => {
@@ -55,7 +55,7 @@ test("graduation year: within 5 years of now", () => {
 });
 
 test("whole form: every problem is reported at once", () => {
-  const errs = validateRegistration({ fullName: "A1", rollNumber: "AB12", email: "x", mobile: "123", college: "IIT Roorkee", course: "B.Tech", graduationYear: "2027" }, now);
+  const errs = validateRegistration({ fullName: "A1", rollNumber: "AB#12", email: "x", mobile: "123", college: "IIT Roorkee", course: "B.Tech", graduationYear: "2027" }, now);
   assert.deepEqual(Object.keys(errs).sort(), ["email", "fullName", "mobile", "rollNumber"]);
 });
 
