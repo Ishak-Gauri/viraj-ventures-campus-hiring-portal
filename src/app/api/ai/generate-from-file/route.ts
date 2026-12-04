@@ -78,6 +78,7 @@ export async function POST(req: Request) {
       created: result.created.length,
       attached: result.attached,
       reused: result.reused,
+      context: result.context,
       approved: result.approved,
       model: result.model,
     });

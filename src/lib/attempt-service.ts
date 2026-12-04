@@ -56,9 +56,9 @@ export async function startAttempt(attemptId: string, nonce: string) {
     { seed: attempt.id, shuffleQuestions: bp.shuffleQuestions, shuffleOptions: bp.shuffleOptions },
   );
 
-  const durationMs = bp.durationMinutes * 60_000;
-  let expiresAt = new Date(now.getTime() + durationMs);
-  if (drive.endsAt && drive.endsAt < expiresAt) expiresAt = drive.endsAt; // hard window close
+  // Every candidate gets the full test time shown on the drive page. The drive's end time only
+  // stops NEW starts (checked above) — it never shortens a test that has already started.
+  const expiresAt = new Date(now.getTime() + bp.durationMinutes * 60_000);
 
   return prisma.$transaction(
     async (tx) => {
@@ -283,4 +283,12 @@ export async function recordViolation(attemptId: string, nonce: string): Promise
     WHERE id = ${attemptId} AND state = 'IN_PROGRESS' AND "sessionNonce" = ${nonce}
     RETURNING "tabSwitchCount"`;
   return rows[0]?.tabSwitchCount ?? 0;
+}
+
+/** Heartbeat from an open test page. Returns false when the attempt is no longer active here. */
+export async function touchAttempt(attemptId: string, nonce: string): Promise<boolean> {
+  const n = await prisma.$executeRaw`
+    UPDATE "Attempt" SET "lastSeenAt" = ${SQL_NOW}
+    WHERE id = ${attemptId} AND state = 'IN_PROGRESS' AND "sessionNonce" = ${nonce}`;
+  return n > 0;
 }

@@ -4,6 +4,8 @@ import type { DifficultyT } from "../types";
 import { generateQuestions, type GenerateConfig, type GenerateResult } from "./generate-questions";
 import { getSettings, type AppSettings } from "../settings";
 import { recordSkippedAiCall } from "./usage";
+import { indexDocument } from "./doc-chunker";
+import { pickContext } from "./doc-retrieval";
 
 export interface PlanItem {
   difficulty: DifficultyT;
@@ -68,6 +70,8 @@ export interface BatchResult extends GenerateResult {
   approved: number;
   /** Approved bank questions added to the section instead of generating new ones. */
   reused: number;
+  /** For documents: which part of the file each AI call received (RAG). */
+  context?: string[];
 }
 
 /** Run each plan item, then optionally add the new questions to a section pool and approve them. */
@@ -150,9 +154,23 @@ export async function generateBatch(
   }
 
   if (todo.length) await assertAiQuota(todo.reduce((a, p) => a + p.count, 0));
+
+  // RAG for documents: index the file once (chunks + BM25), then each AI call gets only the chunks
+  // that match the topic — and different chunks from the previous call — instead of the whole file.
+  const settings = await getSettings();
+  const doc = base.sourceText ? await indexDocument(base.sourceText) : null;
+  const used = new Set<number>();
+  const query = [base.topic, base.subject, base.jobRole].filter(Boolean).join(" ");
+  out.context = [];
+
   for (const p of todo) {
     for (let left = p.count; left > 0; left -= CHUNK) {
-      const r = await generateQuestions({ ...base, difficulty: p.difficulty, count: Math.min(CHUNK, left) }, userId);
+      const ctx = doc ? pickContext(doc, query, settings.aiDocContextChars, used) : null;
+      if (ctx) out.context.push(ctx.note);
+      const r = await generateQuestions(
+        { ...base, ...(ctx ? { sourceText: ctx.text, sourceIsExcerpt: ctx.isExcerpt } : {}), difficulty: p.difficulty, count: Math.min(CHUNK, left) },
+        userId,
+      );
       out.created.push(...r.created);
       out.rejected.push(...r.rejected);
       out.model = r.model;

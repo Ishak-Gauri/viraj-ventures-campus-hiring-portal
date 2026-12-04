@@ -76,7 +76,18 @@ function fmt(ms: number) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; proctor: ProctorConfig; paths: CandidatePaths }) {
+export function ExamClient({
+  initial,
+  proctor,
+  paths,
+  initialWarning = null,
+}: {
+  initial: ExamInitial;
+  proctor: ProctorConfig;
+  paths: CandidatePaths;
+  /** Shown on load when the test was closed and opened again (counted as leaving). */
+  initialWarning?: string | null;
+}) {
   const router = useRouter();
   const [questions, setQuestions] = useState<Q[]>(initial.questions);
   const [idx, setIdx] = useState(0);
@@ -89,7 +100,7 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
-  const [tabWarning, setTabWarning] = useState<string | null>(null);
+  const [tabWarning, setTabWarning] = useState<string | null>(initialWarning);
   const lastViolation = useRef(0);
 
   const pending = useRef(new Map<string, PendingItem>());
@@ -414,8 +425,20 @@ export function ExamClient({ initial, proctor, paths }: { initial: ExamInitial; 
     window.addEventListener("online", reconcile);
     // A leave stored before a reload / the browser discarding the tab (common on phones).
     const startup = setTimeout(() => void reconcile(), 1500);
+    // Heartbeat while the page is open and visible: lets the server notice a closed test page.
+    const ping = () => {
+      if (done.current || document.visibilityState !== "visible") return;
+      void fetch("/api/attempt/ping", { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    const beat = setInterval(ping, 20_000);
+    const onVisiblePing = () => {
+      if (document.visibilityState === "visible") ping();
+    };
+    document.addEventListener("visibilitychange", onVisiblePing);
     return () => {
       clearTimeout(startup);
+      clearInterval(beat);
+      document.removeEventListener("visibilitychange", onVisiblePing);
       window.removeEventListener("online", reconcile);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);

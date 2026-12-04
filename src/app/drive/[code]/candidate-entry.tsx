@@ -21,7 +21,7 @@ interface Props {
   graduationYears: number[];
   customFields: DriveCustomField[];
   tabRule: string | null;
-  roles: { id: string; title: string }[];
+  roles: { id: string; title: string; duration?: number | null; questions?: number | null }[];
 }
 
 type Errors = Record<string, string>;
@@ -339,6 +339,8 @@ export function CandidateEntry({
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.title}
+                  {r.duration ? ` — ${r.duration} min test` : ""}
+                  {r.questions ? ` · ${r.questions} questions` : ""}
                 </option>
               ))}
             </Select>

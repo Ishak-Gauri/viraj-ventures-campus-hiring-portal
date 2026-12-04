@@ -71,7 +71,7 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
               <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
                 <Clock className="h-3.5 w-3.5" aria-hidden /> Duration
               </dt>
-              <dd className="mt-1 font-semibold text-slate-900">{roles.length ? "Depends on role" : `${drive.assessment?.durationMinutes ?? "—"} minutes`}</dd>
+              <dd className="mt-1 font-semibold text-slate-900">{roles.length ? durationLabel(roles.map((r) => r.duration)) : `${drive.assessment?.durationMinutes ?? "—"} minutes`}</dd>
             </Card>
             <Card className="p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -158,11 +158,18 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
               graduationYears={drive.graduationYears}
               customFields={(drive.customFields as unknown as DriveCustomField[] | null) ?? []}
               tabRule={tabRule}
-              roles={roles.map((r) => ({ id: r.id, title: r.title }))}
+              roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions }))}
             />
           )}
         </div>
       </div>
     </PublicShell>
   );
+}
+
+/** "46 minutes" when every role has the same test time, else "43–46 min (by role)". */
+function durationLabel(mins: number[]) {
+  const lo = Math.min(...mins);
+  const hi = Math.max(...mins);
+  return lo === hi ? `${lo} minutes` : `${lo}–${hi} min (by role)`;
 }
