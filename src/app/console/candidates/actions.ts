@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import type { ActionState } from "@/lib/action-state";
+import { resolveSelection } from "@/lib/candidate-selection";
 
 const decisionSchema = z.object({
   decision: z.enum(["UNDECIDED", "SELECTED", "CONDITIONALLY_SELECTED", "REJECTED", "ON_HOLD"]),
@@ -58,9 +59,11 @@ export async function quickDecision(attemptId: string, candidateId: string, deci
 /** Bulk decision for checked candidates (candidate ids in "ids"). */
 export async function bulkDecision(_: ActionState, fd: FormData): Promise<ActionState> {
   await requireStaff("candidates.decide");
-  const ids = fd.getAll("ids").map(String).filter(Boolean).slice(0, 500);
+  const sel = await resolveSelection((k) => fd.get(k), (k) => fd.getAll(k), 2000);
+  const ids = sel.ids;
   const parsed = decisionSchema.safeParse({ decision: fd.get("bulkDecision"), comment: fd.get("bulkComment") ?? "" });
   if (!ids.length) return { error: "Select at least one candidate." };
+  if (sel.total > ids.length) return { error: `Too many candidates (${sel.total}). Narrow the filters to ${ids.length} or fewer.` };
   if (!parsed.success) return { error: "Choose a valid decision." };
   const attempts = await prisma.attempt.findMany({ where: { candidateId: { in: ids } }, select: { id: true, candidateId: true } });
   let ok = 0;
@@ -104,8 +107,10 @@ async function removeCandidates(ids: string[], actorId: string) {
 
 export async function bulkDeleteCandidates(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("candidates.delete");
-  const ids = fd.getAll("ids").map(String).filter(Boolean);
+  const sel = await resolveSelection((k) => fd.get(k), (k) => fd.getAll(k), 2000);
+  const ids = sel.ids;
   if (!ids.length) return { error: "Select at least one candidate." };
+  if (sel.total > ids.length) return { error: `Too many candidates (${sel.total}). Narrow the filters to ${ids.length} or fewer.` };
   const n = await removeCandidates(ids, user.id);
   return { ok: true, message: `${n} candidate(s) deleted.` };
 }

@@ -9,19 +9,51 @@ import type { ActionState } from "@/lib/action-state";
 type Act = (s: ActionState, fd: FormData) => Promise<ActionState>;
 const noop: Act = async () => ({});
 
-export function BulkBar({ action, canDecide, canExport, deleteAction, canDelete = false }: { action: Act; canDecide: boolean; canExport: boolean; deleteAction?: Act; canDelete?: boolean }) {
+export function BulkBar({
+  action,
+  canDecide,
+  canExport,
+  deleteAction,
+  canDelete = false,
+  total = 0,
+  filters = {},
+}: {
+  action: Act;
+  canDecide: boolean;
+  canExport: boolean;
+  deleteAction?: Act;
+  canDelete?: boolean;
+  /** Candidates matching the current filters (all pages). */
+  total?: number;
+  /** Current page filters — sent instead of ids when "select all matching" is on. */
+  filters?: Record<string, string>;
+}) {
   const [decState, formAction, pending] = useActionState(action, {});
   const [delState, delAction, delPending] = useActionState(deleteAction ?? noop, {});
   const [last, setLast] = useState<"dec" | "del">("dec");
   const state = last === "del" ? delState : decState;
-  const [count, setCount] = useState(0);
+  const [checked, setChecked] = useState(0);
+  const [onPage, setOnPage] = useState(0);
+  const [allMatching, setAllMatching] = useState(false);
   const [decision, setDecision] = useState("SELECTED");
   const ref = useRef<HTMLDivElement>(null);
+
+  const boxes = () => [...(ref.current?.closest("form")?.querySelectorAll<HTMLInputElement>('input[type=checkbox][name="ids"]') ?? [])];
+  const setAll = (on: boolean) => {
+    boxes().forEach((b) => (b.checked = on));
+    ref.current?.closest("form")?.dispatchEvent(new Event("change", { bubbles: true }));
+  };
 
   useEffect(() => {
     const form = ref.current?.closest("form");
     if (!form) return;
-    const sync = () => setCount(form.querySelectorAll<HTMLInputElement>('input[type=checkbox][name="ids"]:checked').length);
+    const sync = () => {
+      const all = [...form.querySelectorAll<HTMLInputElement>('input[type=checkbox][name="ids"]')];
+      const n = all.filter((b) => b.checked).length;
+      setOnPage(all.length);
+      setChecked(n);
+      if (n < all.length) setAllMatching(false); // unticking any row leaves "all matching" mode
+    };
     form.addEventListener("change", sync);
     sync();
     return () => form.removeEventListener("change", sync);
@@ -29,20 +61,58 @@ export function BulkBar({ action, canDecide, canExport, deleteAction, canDelete 
 
   useEffect(() => {
     if (state.ok) {
-      const form = ref.current?.closest("form");
-      form?.querySelectorAll<HTMLInputElement>('input[type=checkbox][name="ids"]').forEach((b) => (b.checked = false));
-      form?.dispatchEvent(new Event("change", { bubbles: true }));
+      setAllMatching(false);
+      setAll(false);
     }
   }, [decState, delState]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const count = allMatching ? total : checked;
+  const pageAllChecked = onPage > 0 && checked === onPage;
+
   return (
     <div ref={ref} className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-      <p className="flex items-center gap-2 text-sm text-slate-700">
-        <CheckSquare className="h-4 w-4 text-brand-600" aria-hidden />
-        <b className="tabular-nums">{count}</b> selected
-        {state.error && <span className="text-red-600">· {state.error}</span>}
-        {state.message && <span className="text-emerald-700">· {state.message}</span>}
-      </p>
+      {allMatching && (
+        <>
+          <input type="hidden" name="allMatching" value="1" />
+          {Object.entries(filters).map(([k, v]) => (
+            <input key={k} type="hidden" name={k} value={v} />
+          ))}
+        </>
+      )}
+      <div className="min-w-0 space-y-1.5 text-sm text-slate-700">
+        <div className="flex flex-wrap items-center gap-2">
+          <CheckSquare className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />
+          <span className="whitespace-nowrap">
+            <b className="tabular-nums">{count}</b> selected
+          </span>
+          {!pageAllChecked ? (
+            <button type="button" onClick={() => setAll(true)} disabled={onPage === 0} className="whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-40">
+              Select all on this page ({onPage})
+            </button>
+          ) : null}
+          {count > 0 && (
+            <button type="button" onClick={() => { setAllMatching(false); setAll(false); }} className="whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+              Clear
+            </button>
+          )}
+        </div>
+        {pageAllChecked && total > onPage && (
+          <p className="text-xs text-slate-600">
+            {allMatching ? (
+              <>All <b>{total}</b> candidates matching the filters are selected (every page).</>
+            ) : (
+              <>
+                All {onPage} on this page are selected.{" "}
+                <button type="button" onClick={() => setAllMatching(true)} className="font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-800">
+                  Select all {total} matching candidates
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+        {state.message && <p className="text-xs text-emerald-700">{state.message}</p>}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {canDecide && (
           <>
@@ -103,7 +173,8 @@ export function BulkBar({ action, canDecide, canExport, deleteAction, canDelete 
             formNoValidate
             disabled={count === 0 || delPending}
             onClick={(e) => {
-              if (!window.confirm(`Permanently delete ${count} candidate(s) with their test answers? This cannot be undone.`)) e.preventDefault();
+              const what = allMatching ? `ALL ${count} candidates matching the filters (every page)` : `${count} candidate(s)`;
+              if (!window.confirm(`Permanently delete ${what} with their test answers? This cannot be undone.`)) e.preventDefault();
               else setLast("del");
             }}
             className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
