@@ -7,6 +7,7 @@ import { Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, FormAlert, Input, Select } from "@/components/ui/form";
 import type { DriveCustomField } from "@/lib/types";
+import { INPUT_FILTERS, normalize, validateField, validateRegistration, type RegField } from "@/lib/registration-rules";
 
 interface Props {
   driveCode: string;
@@ -28,11 +29,50 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
   const year = new Date().getFullYear();
   const years = graduationYears.length ? graduationYears : [year - 1, year, year + 1, year + 2];
 
+  // Remove characters that are never allowed while the candidate types (e.g. letters in roll number).
+  const filter = (field: RegField) => (e: React.FormEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    const clean = INPUT_FILTERS[field]?.(el.value) ?? el.value;
+    if (clean !== el.value) el.value = clean;
+    if (errors[field]) setErrors(({ [field]: _gone, ...rest }) => rest);
+  };
+  // Check a field as soon as the candidate leaves it.
+  const check = (field: RegField) => (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const value = normalize(field, e.currentTarget.value);
+    if (!e.currentTarget.value) return; // empty fields are reported on submit
+    const msg = validateField(field, value);
+    setErrors((prev) => {
+      const { [field]: _old, ...rest } = prev;
+      return msg ? { ...rest, [field]: msg } : rest;
+    });
+  };
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     const extra: Record<string, string> = {};
     for (const f of customFields) extra[f.key] = String(fd.get(`extra.${f.key}`) ?? "");
+
+    // Same rules as the server — catch mistakes before sending.
+    const local: Errors = {};
+    const values = Object.fromEntries(["fullName", "rollNumber", "email", "mobile", "college", "course", "specialization", "graduationYear"].map((k) => [k, String(fd.get(k) ?? "")]));
+    for (const [k, msg] of Object.entries(validateRegistration(values))) if (msg) local[k] = msg;
+    // Picked from the drive's own list → only "is it selected" matters.
+    if (colleges.length) local.college = values.college ? "" : "Select your college.";
+    if (courses.length) local.course = values.course ? "" : "Select your course.";
+    for (const k of Object.keys(local)) if (!local[k]) delete local[k];
+    if (roles.length && !fd.get("roleId")) local.roleId = "Select the role you are applying for.";
+    for (const f of customFields) if (f.required && !extra[f.key].trim()) local[`extra.${f.key}`] = `${f.label} is required.`;
+    if (fd.get("consent") !== "on") local.consent = "You must accept the privacy notice to continue.";
+    if (Object.keys(local).length) {
+      setErrors(local);
+      setMessage("Please correct the highlighted fields.");
+      const first = form.querySelector<HTMLElement>(`[name="${Object.keys(local)[0]}"]`);
+      first?.focus();
+      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     setErrors({});
@@ -86,14 +126,14 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
           </Field>
         )}
         <Field label="Full name" htmlFor="fullName" required error={err("fullName")}>
-          <Input id="fullName" name="fullName" autoComplete="name" required maxLength={120} {...inv("fullName")} />
+          <Input id="fullName" name="fullName" autoComplete="name" required maxLength={80} onInput={filter("fullName")} onBlur={check("fullName")} {...inv("fullName")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Roll number" htmlFor="rollNumber" required error={err("rollNumber")}>
-            <Input id="rollNumber" name="rollNumber" required maxLength={50} className="uppercase" {...inv("rollNumber")} />
+          <Field label="Roll number" htmlFor="rollNumber" required hint="Digits only, 4–20" error={err("rollNumber")}>
+            <Input id="rollNumber" name="rollNumber" required inputMode="numeric" maxLength={20} placeholder="e.g. 2101234567" onInput={filter("rollNumber")} onBlur={check("rollNumber")} {...inv("rollNumber")} />
           </Field>
           <Field label="Graduation year" htmlFor="graduationYear" required error={err("graduationYear")}>
-            <Select id="graduationYear" name="graduationYear" required defaultValue="" {...inv("graduationYear")}>
+            <Select id="graduationYear" name="graduationYear" required defaultValue="" onBlur={check("graduationYear")} {...inv("graduationYear")}>
               <option value="" disabled>Select year</option>
               {years.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
@@ -101,10 +141,10 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Email" htmlFor="email" required error={err("email")}>
-            <Input id="email" name="email" type="email" autoComplete="email" required {...inv("email")} />
+            <Input id="email" name="email" type="email" autoComplete="email" required maxLength={120} placeholder="name@gmail.com" onInput={filter("email")} onBlur={check("email")} {...inv("email")} />
           </Field>
           <Field label="Mobile number" htmlFor="mobile" required error={err("mobile")}>
-            <Input id="mobile" name="mobile" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98xxxxxxxx" required {...inv("mobile")} />
+            <Input id="mobile" name="mobile" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98xxxxxxxx" required maxLength={16} onInput={filter("mobile")} onBlur={check("mobile")} {...inv("mobile")} />
           </Field>
         </div>
         <Field label="College / University" htmlFor="college" required error={err("college")}>
@@ -114,7 +154,7 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
               {colleges.map((c) => <option key={c}>{c}</option>)}
             </Select>
           ) : (
-            <Input id="college" name="college" required maxLength={200} {...inv("college")} />
+            <Input id="college" name="college" required maxLength={150} onInput={filter("college")} onBlur={check("college")} {...inv("college")} />
           )}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -125,11 +165,11 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
                 {courses.map((c) => <option key={c}>{c}</option>)}
               </Select>
             ) : (
-              <Input id="course" name="course" placeholder="e.g. B.Tech" required {...inv("course")} />
+              <Input id="course" name="course" placeholder="e.g. B.Tech" required maxLength={60} onInput={filter("course")} onBlur={check("course")} {...inv("course")} />
             )}
           </Field>
-          <Field label="Specialization" htmlFor="specialization">
-            <Input id="specialization" name="specialization" placeholder="e.g. Computer Science" />
+          <Field label="Specialization" htmlFor="specialization" error={err("specialization")}>
+            <Input id="specialization" name="specialization" placeholder="e.g. Computer Science" maxLength={80} onInput={filter("specialization")} onBlur={check("specialization")} {...inv("specialization")} />
           </Field>
         </div>
         {customFields.map((f) => (

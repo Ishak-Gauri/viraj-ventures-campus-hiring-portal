@@ -1,0 +1,24 @@
+import { redirect } from "next/navigation";
+import { getCandidateSession } from "@/lib/candidate-session";
+import { getAttemptView } from "@/lib/attempt-service";
+import { ExamClient } from "./exam-client";
+import { getSettings } from "@/lib/settings";
+import { tabRuleText } from "@/lib/proctoring";
+import type { CandidatePaths } from "@/lib/candidate-urls";
+
+
+/** The test itself. Rendered at /assessment/{role}/{candidateId}/take. */
+export async function TakeView({ paths }: { paths: CandidatePaths }) {
+  const session = await getCandidateSession();
+  if (!session) redirect("/");
+  const view = await getAttemptView(session.aid);
+  if (!view) redirect("/");
+  if (view.nonce !== session.nonce) redirect(paths.home); // shows "session opened elsewhere"
+  if (view.state === "REGISTERED") redirect(paths.home);
+  if (view.state !== "IN_PROGRESS") redirect(paths.submitted);
+  if (view.expiresAt && new Date(view.expiresAt).getTime() < Date.now() - 60_000) redirect(paths.submitted);
+
+  const { nonce: _n, ...initial } = view;
+  const settings = await getSettings();
+  return <ExamClient initial={initial} paths={paths} proctor={{ policy: settings.tabSwitchPolicy, rule: tabRuleText(settings), strictFocus: settings.tabSwitchStrictFocus }} />;
+}
