@@ -1,13 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox, Field, FormAlert, Input, Select } from "@/components/ui/form";
+import {
+  Checkbox,
+  Field,
+  FormAlert,
+  Input,
+  Select,
+} from "@/components/ui/form";
 import type { DriveCustomField } from "@/lib/types";
-import { INPUT_FILTERS, normalize, validateField, validateRegistration, type RegField } from "@/lib/registration-rules";
 
 interface Props {
   driveCode: string;
@@ -21,163 +26,530 @@ interface Props {
 
 type Errors = Record<string, string>;
 
-export function CandidateEntry({ driveCode, colleges, courses, graduationYears, customFields, tabRule, roles }: Props) {
+export function CandidateEntry({
+  driveCode,
+  colleges,
+  courses,
+  graduationYears,
+  customFields,
+  tabRule,
+  roles,
+}: Props) {
   const router = useRouter();
+  const formRef = useRef<HTMLFormElement>(null);
+
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const year = new Date().getFullYear();
-  const years = graduationYears.length ? graduationYears : [year - 1, year, year + 1, year + 2];
 
-  // Remove characters that are never allowed while the candidate types (e.g. letters in roll number).
-  const filter = (field: RegField) => (e: React.FormEvent<HTMLInputElement>) => {
-    const el = e.currentTarget;
-    const clean = INPUT_FILTERS[field]?.(el.value) ?? el.value;
-    if (clean !== el.value) el.value = clean;
-    if (errors[field]) setErrors(({ [field]: _gone, ...rest }) => rest);
-  };
-  // Check a field as soon as the candidate leaves it.
-  const check = (field: RegField) => (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const value = normalize(field, e.currentTarget.value);
-    if (!e.currentTarget.value) return; // empty fields are reported on submit
-    const msg = validateField(field, value);
+  const year = new Date().getFullYear();
+
+  const years = graduationYears.length
+    ? graduationYears
+    : [year - 1, year, year + 1, year + 2];
+
+  // Clear the error when the user edits the corresponding field.
+  function clearFieldError(key: string) {
     setErrors((prev) => {
-      const { [field]: _old, ...rest } = prev;
-      return msg ? { ...rest, [field]: msg } : rest;
+      if (!prev[key]) return prev;
+
+      const updated = { ...prev };
+      delete updated[key];
+
+      if (Object.keys(updated).length === 0) {
+        setMessage(null);
+      }
+
+      return updated;
     });
-  };
+  }
+
+  // Roll number: allow letters, numbers and hyphen only.
+  function handleRollNumberChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+
+    const cursorPosition = input.selectionStart ?? input.value.length;
+
+    // Allow A-Z, a-z, 0-9 and hyphen (-).
+    const sanitizedValue = input.value.replace(/[^a-zA-Z0-9-]/g, "");
+
+    if (input.value !== sanitizedValue) {
+      const removedBeforeCursor = input.value
+        .slice(0, cursorPosition)
+        .replace(/[a-zA-Z0-9-]/g, "").length;
+
+      input.value = sanitizedValue;
+
+      const newPosition = Math.max(0, cursorPosition - removedBeforeCursor);
+
+      input.setSelectionRange(newPosition, newPosition);
+    }
+
+    clearFieldError("rollNumber");
+  }
+
+  // Scroll and focus the first field containing an error.
+  function focusFirstError(errorFields: Errors) {
+    const firstError = Object.keys(errorFields)[0];
+
+    if (!firstError) return;
+
+    requestAnimationFrame(() => {
+      const field = formRef.current?.elements.namedItem(
+        firstError,
+      ) as HTMLElement | null;
+
+      if (field) {
+        field.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+
+        field.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  // Validate form fields.
+  function validateForm(fd: FormData): Errors {
+    const validationErrors: Errors = {};
+
+    const fullName = String(fd.get("fullName") ?? "").trim();
+    const rollNumber = String(fd.get("rollNumber") ?? "").trim();
+    const email = String(fd.get("email") ?? "").trim();
+    const mobile = String(fd.get("mobile") ?? "").trim();
+    const college = String(fd.get("college") ?? "").trim();
+    const course = String(fd.get("course") ?? "").trim();
+
+    const graduationYear = String(fd.get("graduationYear") ?? "").trim();
+
+    const roleId = String(fd.get("roleId") ?? "").trim();
+
+    // Job role
+    if (roles.length > 0 && !roleId) {
+      validationErrors.roleId = "Please select a job role.";
+    }
+
+    // Full name
+    if (!fullName) {
+      validationErrors.fullName = "Please enter your full name.";
+    } else if (fullName.length > 120) {
+      validationErrors.fullName = "Name cannot exceed 120 characters.";
+    }
+
+    // Roll number: letters, numbers and hyphens only.
+    if (!rollNumber) {
+      validationErrors.rollNumber = "Please enter your roll number.";
+    } else if (!/^[a-zA-Z0-9-]+$/.test(rollNumber)) {
+      validationErrors.rollNumber =
+        "Only letters, numbers and hyphens (-) are allowed.";
+    } else if (rollNumber.length > 50) {
+      validationErrors.rollNumber = "Roll number cannot exceed 50 characters.";
+    }
+
+    // Graduation year
+    if (!graduationYear) {
+      validationErrors.graduationYear = "Please select your graduation year.";
+    }
+
+    // Email
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+    if (!email) {
+      validationErrors.email = "Please enter your email address.";
+    } else if (!emailRegex.test(email)) {
+      validationErrors.email = "Please enter a valid email address.";
+    }
+
+    // Mobile: exactly 10 digits, starting with 6, 7, 8 or 9.
+    if (!mobile) {
+      validationErrors.mobile = "Please enter your mobile number.";
+    } else if (!/^[6-9][0-9]{9}$/.test(mobile)) {
+      validationErrors.mobile =
+        "Mobile number must contain exactly 10 digits and start with 6, 7, 8 or 9.";
+    }
+
+    // College
+    if (!college) {
+      validationErrors.college = "Please select or enter your college.";
+    } else if (college.length > 200) {
+      validationErrors.college = "College name cannot exceed 200 characters.";
+    }
+
+    // Course
+    if (!course) {
+      validationErrors.course = "Please select or enter your course.";
+    }
+
+    // Custom fields
+    for (const f of customFields) {
+      const value = String(fd.get(`extra.${f.key}`) ?? "").trim();
+
+      if (f.required && !value) {
+        validationErrors[`extra.${f.key}`] = `${f.label} is required.`;
+      } else if (value.length > 500) {
+        validationErrors[`extra.${f.key}`] =
+          `${f.label} cannot exceed 500 characters.`;
+      }
+    }
+
+    // Consent
+    if (fd.get("consent") !== "on") {
+      validationErrors.consent =
+        "Please accept the privacy notice and assessment terms to continue.";
+    }
+
+    return validationErrors;
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget;
-    const fd = new FormData(form);
-    const extra: Record<string, string> = {};
-    for (const f of customFields) extra[f.key] = String(fd.get(`extra.${f.key}`) ?? "");
 
-    // Same rules as the server — catch mistakes before sending.
-    const local: Errors = {};
-    const values = Object.fromEntries(["fullName", "rollNumber", "email", "mobile", "college", "course", "specialization", "graduationYear"].map((k) => [k, String(fd.get(k) ?? "")]));
-    for (const [k, msg] of Object.entries(validateRegistration(values))) if (msg) local[k] = msg;
-    // Picked from the drive's own list → only "is it selected" matters.
-    if (colleges.length) local.college = values.college ? "" : "Select your college.";
-    if (courses.length) local.course = values.course ? "" : "Select your course.";
-    for (const k of Object.keys(local)) if (!local[k]) delete local[k];
-    if (roles.length && !fd.get("roleId")) local.roleId = "Select the role you are applying for.";
-    for (const f of customFields) if (f.required && !extra[f.key].trim()) local[`extra.${f.key}`] = `${f.label} is required.`;
-    if (fd.get("consent") !== "on") local.consent = "You must accept the privacy notice to continue.";
-    if (Object.keys(local).length) {
-      setErrors(local);
-      setMessage("Please correct the highlighted fields.");
-      const first = form.querySelector<HTMLElement>(`[name="${Object.keys(local)[0]}"]`);
-      first?.focus();
-      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (busy) return;
+
+    const fd = new FormData(e.currentTarget);
+
+    // Client-side validation.
+    const validationErrors = validateForm(fd);
+
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      setMessage("Please correct the highlighted fields to continue.");
+
+      focusFirstError(validationErrors);
       return;
     }
+
+    const extra: Record<string, string> = {};
+
+    for (const f of customFields) {
+      extra[f.key] = String(fd.get(`extra.${f.key}`) ?? "").trim();
+    }
+
     setBusy(true);
     setMessage(null);
     setErrors({});
+
     try {
       const res = await fetch("/api/candidate/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           driveCode,
           roleId: fd.get("roleId") ?? "",
-          rollNumber: fd.get("rollNumber"),
-          fullName: fd.get("fullName"),
-          email: fd.get("email"),
-          mobile: fd.get("mobile"),
-          college: fd.get("college"),
-          course: fd.get("course"),
-          specialization: fd.get("specialization") ?? "",
+          rollNumber: String(fd.get("rollNumber") ?? "")
+            .trim()
+            .toUpperCase(),
+          fullName: String(fd.get("fullName") ?? "").trim(),
+          email: String(fd.get("email") ?? "").trim(),
+          mobile: String(fd.get("mobile") ?? "").trim(),
+          college: String(fd.get("college") ?? "").trim(),
+          course: String(fd.get("course") ?? "").trim(),
+          specialization: String(fd.get("specialization") ?? "").trim(),
           graduationYear: fd.get("graduationYear"),
           extra,
           consent: fd.get("consent") === "on",
         }),
       });
+
       const data = await res.json().catch(() => ({}));
-      if (res.ok) return router.push(data.redirect ?? "/assessment");
-      setErrors(data.fields ?? {});
+
+      if (res.ok) {
+        router.push(data.redirect ?? "/assessment");
+        return;
+      }
+
+      // Backend validation errors.
+      const serverErrors: Errors = data.fields ?? {};
+
+      setErrors(serverErrors);
       setMessage(data.error ?? "Registration failed. Please try again.");
+
+      if (Object.keys(serverErrors).length > 0) {
+        focusFirstError(serverErrors);
+      } else {
+        formRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }
     } catch {
       setMessage("Network error. Please check your connection and try again.");
+
+      formRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   const err = (k: string) => errors[k];
-  const inv = (k: string) => (errors[k] ? { "aria-invalid": true as const, "aria-describedby": `${k}-error` } : {});
+
+  const inv = (k: string) =>
+    errors[k]
+      ? {
+          "aria-invalid": true as const,
+          "aria-describedby": `${k}-error`,
+        }
+      : {};
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="border-b border-brand-500/20 bg-ink px-6 py-4">
         <h2 className="font-semibold text-white">Candidate registration</h2>
-        <p className="text-xs text-slate-400">Fields marked * are required. Only one attempt is allowed per candidate.</p>
+
+        <p className="text-xs text-slate-400">
+          Fields marked * are required. Only one attempt is allowed per
+          candidate.
+        </p>
       </div>
-      <form onSubmit={onSubmit} noValidate className="space-y-4 p-6">
+
+      <form
+        ref={formRef}
+        onSubmit={onSubmit}
+        noValidate
+        className="space-y-4 p-6"
+      >
         {message && <FormAlert>{message}</FormAlert>}
 
+        {/* Job role */}
         {roles.length > 0 && (
-          <Field label="Applying for (job role)" htmlFor="roleId" required error={err("roleId")}>
-            <Select id="roleId" name="roleId" required defaultValue={roles.length === 1 ? roles[0].id : ""} {...inv("roleId")}>
-              <option value="" disabled>Select the role</option>
-              {roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+          <Field
+            label="Applying for (job role)"
+            htmlFor="roleId"
+            required
+            error={err("roleId")}
+          >
+            <Select
+              id="roleId"
+              name="roleId"
+              required
+              defaultValue={roles.length === 1 ? roles[0].id : ""}
+              onChange={() => clearFieldError("roleId")}
+              {...inv("roleId")}
+            >
+              <option value="" disabled>
+                Select the role
+              </option>
+
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title}
+                </option>
+              ))}
             </Select>
           </Field>
         )}
-        <Field label="Full name" htmlFor="fullName" required error={err("fullName")}>
-          <Input id="fullName" name="fullName" autoComplete="name" required maxLength={80} onInput={filter("fullName")} onBlur={check("fullName")} {...inv("fullName")} />
+
+        {/* Full name */}
+        <Field
+          label="Full name"
+          htmlFor="fullName"
+          required
+          error={err("fullName")}
+        >
+          <Input
+            id="fullName"
+            name="fullName"
+            autoComplete="name"
+            required
+            maxLength={120}
+            onChange={() => clearFieldError("fullName")}
+            {...inv("fullName")}
+          />
         </Field>
+
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Roll number" htmlFor="rollNumber" required hint="Digits only, 4–20" error={err("rollNumber")}>
-            <Input id="rollNumber" name="rollNumber" required inputMode="numeric" maxLength={20} placeholder="e.g. 2101234567" onInput={filter("rollNumber")} onBlur={check("rollNumber")} {...inv("rollNumber")} />
+          {/* Roll number */}
+          <Field
+            label="Roll number"
+            htmlFor="rollNumber"
+            required
+            error={err("rollNumber")}
+          >
+            <Input
+              id="rollNumber"
+              name="rollNumber"
+              required
+              maxLength={50}
+              className="uppercase"
+              autoComplete="off"
+              onChange={handleRollNumberChange}
+              {...inv("rollNumber")}
+            />
           </Field>
-          <Field label="Graduation year" htmlFor="graduationYear" required error={err("graduationYear")}>
-            <Select id="graduationYear" name="graduationYear" required defaultValue="" onBlur={check("graduationYear")} {...inv("graduationYear")}>
-              <option value="" disabled>Select year</option>
-              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+
+          {/* Graduation year */}
+          <Field
+            label="Graduation year"
+            htmlFor="graduationYear"
+            required
+            error={err("graduationYear")}
+          >
+            <Select
+              id="graduationYear"
+              name="graduationYear"
+              required
+              defaultValue=""
+              onChange={() => clearFieldError("graduationYear")}
+              {...inv("graduationYear")}
+            >
+              <option value="" disabled>
+                Select year
+              </option>
+
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
             </Select>
           </Field>
         </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
+          {/* Email */}
           <Field label="Email" htmlFor="email" required error={err("email")}>
-            <Input id="email" name="email" type="email" autoComplete="email" required maxLength={120} placeholder="name@gmail.com" onInput={filter("email")} onBlur={check("email")} {...inv("email")} />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              onChange={() => clearFieldError("email")}
+              {...inv("email")}
+            />
           </Field>
-          <Field label="Mobile number" htmlFor="mobile" required error={err("mobile")}>
-            <Input id="mobile" name="mobile" type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98xxxxxxxx" required maxLength={16} onInput={filter("mobile")} onBlur={check("mobile")} {...inv("mobile")} />
+
+          {/* Mobile */}
+          <Field
+            label="Mobile number"
+            htmlFor="mobile"
+            required
+            error={err("mobile")}
+          >
+            <Input
+              id="mobile"
+              name="mobile"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              placeholder="9876543210"
+              maxLength={10}
+              required
+              onChange={() => clearFieldError("mobile")}
+              {...inv("mobile")}
+            />
           </Field>
         </div>
-        <Field label="College / University" htmlFor="college" required error={err("college")}>
+
+        {/* College */}
+        <Field
+          label="College / University"
+          htmlFor="college"
+          required
+          error={err("college")}
+        >
           {colleges.length ? (
-            <Select id="college" name="college" required defaultValue="" {...inv("college")}>
-              <option value="" disabled>Select your college</option>
-              {colleges.map((c) => <option key={c}>{c}</option>)}
+            <Select
+              id="college"
+              name="college"
+              required
+              defaultValue=""
+              onChange={() => clearFieldError("college")}
+              {...inv("college")}
+            >
+              <option value="" disabled>
+                Select your college
+              </option>
+
+              {colleges.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </Select>
           ) : (
-            <Input id="college" name="college" required maxLength={150} onInput={filter("college")} onBlur={check("college")} {...inv("college")} />
+            <Input
+              id="college"
+              name="college"
+              required
+              maxLength={200}
+              onChange={() => clearFieldError("college")}
+              {...inv("college")}
+            />
           )}
         </Field>
+
         <div className="grid gap-4 sm:grid-cols-2">
+          {/* Course */}
           <Field label="Course" htmlFor="course" required error={err("course")}>
             {courses.length ? (
-              <Select id="course" name="course" required defaultValue="" {...inv("course")}>
-                <option value="" disabled>Select course</option>
-                {courses.map((c) => <option key={c}>{c}</option>)}
+              <Select
+                id="course"
+                name="course"
+                required
+                defaultValue=""
+                onChange={() => clearFieldError("course")}
+                {...inv("course")}
+              >
+                <option value="" disabled>
+                  Select course
+                </option>
+
+                {courses.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </Select>
             ) : (
-              <Input id="course" name="course" placeholder="e.g. B.Tech" required maxLength={60} onInput={filter("course")} onBlur={check("course")} {...inv("course")} />
+              <Input
+                id="course"
+                name="course"
+                placeholder="e.g. B.Tech"
+                required
+                onChange={() => clearFieldError("course")}
+                {...inv("course")}
+              />
             )}
           </Field>
-          <Field label="Specialization" htmlFor="specialization" error={err("specialization")}>
-            <Input id="specialization" name="specialization" placeholder="e.g. Computer Science" maxLength={80} onInput={filter("specialization")} onBlur={check("specialization")} {...inv("specialization")} />
+
+          {/* Specialization */}
+          <Field label="Specialization" htmlFor="specialization">
+            <Input
+              id="specialization"
+              name="specialization"
+              placeholder="e.g. Computer Science"
+            />
           </Field>
         </div>
+
+        {/* Custom fields */}
         {customFields.map((f) => (
-          <Field key={f.key} label={f.label} htmlFor={`extra.${f.key}`} required={f.required} error={err(`extra.${f.key}`)}>
-            <Input id={`extra.${f.key}`} name={`extra.${f.key}`} required={f.required} maxLength={500} {...inv(`extra.${f.key}`)} />
+          <Field
+            key={f.key}
+            label={f.label}
+            htmlFor={`extra.${f.key}`}
+            required={f.required}
+            error={err(`extra.${f.key}`)}
+          >
+            <Input
+              id={`extra.${f.key}`}
+              name={`extra.${f.key}`}
+              required={f.required}
+              maxLength={500}
+              onChange={() => clearFieldError(`extra.${f.key}`)}
+              {...inv(`extra.${f.key}`)}
+            />
           </Field>
         ))}
 
+        {/* Tab monitoring rule */}
         {tabRule && (
           <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
@@ -185,21 +557,37 @@ export function CandidateEntry({ driveCode, colleges, courses, graduationYears, 
           </div>
         )}
 
+        {/* Consent */}
         <Checkbox
           name="consent"
           required
           label={
             <>
               I have read the{" "}
-              <Link href="/privacy" target="_blank" className="font-medium text-brand-700 underline">privacy notice</Link>{" "}
-              and agree that my responses are evaluated (including AI-assisted evaluation reviewed by HR) and that the test window is monitored for tab switching.
+              <Link
+                href="/privacy"
+                target="_blank"
+                className="font-medium text-brand-700 underline"
+              >
+                privacy notice
+              </Link>{" "}
+              and agree that my responses are evaluated (including AI-assisted
+              evaluation reviewed by HR) and that the test window is monitored
+              for tab switching.
             </>
           }
         />
-        {err("consent") && <p className="text-xs text-red-600">{err("consent")}</p>}
 
+        {err("consent") && (
+          <p className="text-xs text-red-600" role="alert">
+            {err("consent")}
+          </p>
+        )}
+
+        {/* Submit */}
         <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />} Register &amp; continue
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+          Register &amp; continue
         </Button>
       </form>
     </div>
