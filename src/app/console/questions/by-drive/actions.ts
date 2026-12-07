@@ -14,6 +14,7 @@ function refresh() {
   revalidatePath(PATH, "layout");
   revalidatePath("/console/questions");
   revalidatePath("/console/drives");
+  revalidatePath("/console/reports");
 }
 
 /** Active = approved (can be picked for tests). Inactive = archived (hidden from new tests). */

@@ -40,19 +40,6 @@ export default async function AccountPage() {
         </Card>
       </div>
 
-      {isAdmin && (
-        <Card className="mt-6">
-          <CardHeader title="Forgot the password?" description="If you cannot sign in, reset it on the server." />
-          <CardBody>
-            <p className="text-sm text-slate-700">Open the project folder on the server and run:</p>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 px-4 py-3 text-sm text-slate-100">npm run admin:reset-password</pre>
-            <p className="mt-2 text-sm text-slate-600">
-              It prints a new temporary password for the admin account once, in the terminal only. Sign in with it, then change it here.
-            </p>
-          </CardBody>
-        </Card>
-      )}
-
       {isAdmin && others.length > 0 && (
         <Card className="mt-6">
           <CardHeader
