@@ -1,7 +1,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCandidateSession } from "@/lib/candidate-session";
-import { PublicShell, SupportContact } from "@/components/public-shell";
+import { PublicShell } from "@/components/public-shell";
 import { Card } from "@/components/ui/card";
 import { formatDateTime, formatDuration } from "@/lib/utils";
 import { EndSession } from "./end-session";
@@ -66,10 +66,6 @@ export async function SubmittedView({ reason }: { reason?: string }) {
               </div>
             </dl>
           )}
-          <div className="mt-6 rounded-lg border border-brand-200 bg-brand-50/60 p-4 text-left">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-800">Questions? Contact</p>
-            <SupportContact />
-          </div>
           <p className="mt-6 text-xs text-slate-500">You have been logged out. You may now close this window.</p>
           <EndSession />
         </Card>
