@@ -8,6 +8,10 @@ import { AnswerCard } from "@/components/answer-card";
 import { DriveFilter } from "@/components/drive-filter";
 import { cn } from "@/lib/utils";
 import { Pagination, pageOf } from "@/components/pagination";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Trash2 } from "lucide-react";
+import { deleteLatestReview } from "./actions";
+import { EditReviewButton } from "./edit-button";
 
 export const metadata = { title: "Review queue" };
 
@@ -22,7 +26,7 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const tab = TABS.find((t) => t.key === sp.tab) ?? TABS[0];
   const page = pageOf(sp.page);
-  const PAGE_SIZE = 20;
+  const PAGE_SIZE = 10;
   const showIdentity = can(user.role, "candidates.view"); // evaluators review anonymously
 
   const baseWhere = {
@@ -73,20 +77,44 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
         </Card>
       ) : (
         <div className="space-y-3">
-          {rows.map((r) => (
-            <div key={r.id}>
-              <p className="mb-1 text-xs text-slate-500">
-                {showIdentity ? (
-                  <Link href={`/console/candidates/${r.attempt.candidate.id}`} className="font-medium text-brand-700 hover:underline">
-                    {r.attempt.candidate.fullName} ({r.attempt.candidate.rollNumber})
-                  </Link>
-                ) : (
-                  <span>Response #{r.attempt.id.slice(-6).toUpperCase()}</span>
-                )}
-              </p>
-              <AnswerCard row={r} canReview defaultOpen={tab.key === "needs"} />
-            </div>
-          ))}
+          <div className="max-h-[70vh] space-y-3 overflow-y-auto overscroll-contain rounded-xl pr-1" aria-label="Answers to review">
+            {rows.map((r) => {
+              const q = r.snapshot as unknown as { type?: string };
+              const subjective = q.type === "SUBJECTIVE";
+              const latest = r.reviews[0];
+              return (
+                <div key={r.id}>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">
+                      {showIdentity ? (
+                        <Link href={`/console/candidates/${r.attempt.candidate.id}`} className="font-medium text-brand-700 hover:underline">
+                          {r.attempt.candidate.fullName} ({r.attempt.candidate.rollNumber})
+                        </Link>
+                      ) : (
+                        <span>Response #{r.attempt.id.slice(-6).toUpperCase()}</span>
+                      )}
+                    </p>
+                    {subjective && (
+                      <div className="flex items-center gap-2">
+                        <EditReviewButton targetId={`aq-${r.id}`} />
+                        {latest && (
+                          <form action={deleteLatestReview.bind(null, r.id)}>
+                            <ConfirmButton
+                              message={`Delete the latest review (score ${latest.newScore} by ${latest.reviewer.name})? The score goes back to ${latest.previousScore ?? r.aiScore ?? "the AI score"}${r.reviews.length > 1 ? "" : " and the answer returns to Needs review"}.`}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete review
+                            </ConfirmButton>
+                          </form>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <AnswerCard row={r} canReview defaultOpen={tab.key === "needs"} />
+                </div>
+              );
+            })}
+          </div>
           <Card>
             <Pagination page={page} pageSize={PAGE_SIZE} total={counts[TABS.indexOf(tab)]} params={{ tab: tab.key, drive: sp.drive }} />
           </Card>

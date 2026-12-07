@@ -591,9 +591,9 @@ export function CandidateEntry({
 
         {/* Tab monitoring rule */}
         {tabRule && (
-          <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{tabRule}</span>
+          <div className="attention-danger flex gap-2.5 rounded-lg bg-red-50 p-3 text-xs text-red-800">
+            <ShieldAlert className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span className="font-semibold">{tabRule}</span>
           </div>
         )}
 

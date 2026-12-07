@@ -64,3 +64,41 @@ export async function reEvaluate(attemptQuestionId: string) {
   await audit({ type: "STAFF", id: user.id }, "score.reevaluation_requested", { type: "AttemptQuestion", id: attemptQuestionId });
   revalidatePath("/console/review");
 }
+
+/**
+ * Delete the latest human review of an answer (undo). The score goes back to what it was before
+ * that review. If no review is left, the answer goes back to "Needs review" so someone checks it again.
+ */
+export async function deleteLatestReview(attemptQuestionId: string) {
+  const user = await requireStaff("scores.review");
+  const aq = await prisma.attemptQuestion.findUnique({
+    where: { id: attemptQuestionId },
+    select: {
+      id: true,
+      attemptId: true,
+      aiScore: true,
+      reviews: { orderBy: { createdAt: "desc" }, take: 2, select: { id: true, newScore: true, previousScore: true, reason: true } },
+    },
+  });
+  if (!aq || aq.reviews.length === 0) return;
+  const [latest, before] = aq.reviews;
+
+  await prisma.$transaction([
+    prisma.scoreReview.delete({ where: { id: latest.id } }),
+    prisma.attemptQuestion.update({
+      where: { id: aq.id },
+      data: before
+        ? { finalScore: before.newScore, evalStatus: "REVIEWED" }
+        : { finalScore: latest.previousScore ?? aq.aiScore, evalStatus: "NEEDS_REVIEW" },
+    }),
+  ]);
+  await audit({ type: "STAFF", id: user.id }, "score.review_deleted", { type: "AttemptQuestion", id: aq.id }, {
+    attemptId: aq.attemptId,
+    deletedScore: latest.newScore,
+    restoredScore: before ? before.newScore : (latest.previousScore ?? aq.aiScore),
+    reason: latest.reason,
+  });
+  await aggregateAttempt(aq.attemptId);
+  revalidatePath("/console/review");
+  revalidatePath("/console/candidates");
+}

@@ -43,7 +43,7 @@ export function AnswerCard({ row, canReview, defaultOpen }: { row: AnswerRow; ca
   const scoreTone = row.finalScore == null ? "text-slate-400" : row.finalScore >= q.marks ? "text-emerald-700" : row.finalScore <= 0 ? "text-red-700" : "text-amber-700";
 
   return (
-    <details open={defaultOpen || needs} className={cn("group rounded-xl border bg-white", needs ? "border-amber-300" : "border-slate-200")}>
+    <details id={`aq-${row.id}`} open={defaultOpen || needs} className={cn("group rounded-xl border bg-white", needs ? "border-amber-300" : "border-slate-200")}>
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-slate-100 text-xs font-semibold text-slate-700">{row.position}</span>
         <span className="min-w-0 flex-1">
