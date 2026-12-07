@@ -286,7 +286,8 @@ export async function GET(req: Request) {
       (x, y) =>
         x.drive.name.localeCompare(y.drive.name) ||
         driveRank.get(x.id)!.rank - driveRank.get(y.id)!.rank ||
-        (x.attempt?.timeTakenSec ?? 1e9) - (y.attempt?.timeTakenSec ?? 1e9),
+        // same rank → names A to Z
+        x.fullName.localeCompare(y.fullName, "en", { sensitivity: "base" }),
     );
   for (const c of ranked) {
     const a = c.attempt!;
@@ -316,6 +317,7 @@ export async function GET(req: Request) {
   }
   board.getColumn("pct").numFmt = "0.0%";
   styleHeader(board);
+  board.getRow(1).height = 46; // room for long section names like "Aptitude & reasoning (marks)"
   board.views = [{ state: "frozen", xSplit: 5, ySplit: 1 }];
   if (ranked.length) board.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: board.columns.length } };
 

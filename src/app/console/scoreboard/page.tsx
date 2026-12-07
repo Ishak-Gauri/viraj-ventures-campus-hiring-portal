@@ -60,7 +60,7 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
     : [];
 
   // Rank on the whole drive (or role) first, then search and page — so ranks never change with filters.
-  const ranked = denseRank(attempts, (a) => a.percentage).sort((a, b) => a.rank - b.rank || (a.timeTakenSec ?? 1e9) - (b.timeTakenSec ?? 1e9));
+  const ranked = denseRank(attempts, (a) => a.percentage).sort((a, b) => a.rank - b.rank || a.candidate.fullName.localeCompare(b.candidate.fullName, "en", { sensitivity: "base" }));
   const filtered = q
     ? ranked.filter((a) =>
         [a.candidate.fullName, a.candidate.rollNumber, a.candidate.candidateCode ?? "", a.candidate.college].some((v) => v.toLowerCase().includes(q)),
@@ -242,7 +242,7 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
             <Pagination page={page} pageSize={size} total={filtered.length} params={params} />
           </Card>
           <p className="mt-3 text-xs text-slate-500">
-            Ranked by percentage. Equal scores share a rank and are listed by time taken (faster first). Red section marks = below that section’s cut-off.
+            Ranked by percentage. Equal scores share a rank and are listed by name (A–Z). Red section marks = below that section’s cut-off.
           </p>
         </>
       )}
