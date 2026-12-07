@@ -10,6 +10,7 @@ import { evaluateSubjective } from "./ai/evaluate-answer";
 import { AiLimitError } from "./ai/usage";
 import { audit } from "./audit";
 import type { QuestionSnapshot } from "./types";
+import { queueResultMail, queueSubmissionMail } from "./mail/notify";
 
 /** Step 1: deterministic objective scoring + queue subjective answers for AI. */
 export async function scoreAttempt(attemptId: string) {
@@ -21,6 +22,8 @@ export async function scoreAttempt(attemptId: string) {
     },
   });
   if (!attempt || attempt.state === "REGISTERED" || attempt.state === "IN_PROGRESS") return;
+  // Every submission (by the candidate, the timer or a tab switch) passes through here once.
+  await queueSubmissionMail(attemptId);
 
   // Written answers are queued for marking unless the mode is "AI only" and the AI is unavailable.
   // KEYWORD / HYBRID marking works without an OpenAI key (keywords are free and run on the server).
@@ -172,6 +175,7 @@ export async function aggregateAttempt(attemptId: string) {
     max: result.maxScore,
     recommendation: result.recommendation,
   });
+  await queueResultMail(attemptId); // first evaluation only (dedupe key) — later re-scoring does not re-send
 }
 
 /** Re-run AI evaluation for an answer (e.g. after a rubric correction). Prior scores stay in audit. */

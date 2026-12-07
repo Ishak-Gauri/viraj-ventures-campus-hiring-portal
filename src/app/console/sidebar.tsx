@@ -19,6 +19,7 @@ import {
   Library,
   Link2,
   Settings,
+  Trophy,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ const ICONS = {
   banks: Library,
   settings: Settings,
   ai: Gauge,
+  scoreboard: Trophy,
 };
 
 function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {

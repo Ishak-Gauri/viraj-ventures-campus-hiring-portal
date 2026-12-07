@@ -9,6 +9,7 @@ import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
 import { validateField } from "@/lib/registration-rules";
 import { experienceProblem } from "@/lib/eligibility";
+import { queueRegistrationMail } from "@/lib/mail/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +145,7 @@ export async function POST(req: Request) {
 
     await setCandidateSession({ sub: created.candidateId, aid: created.attemptId, nonce });
     await audit({ type: "CANDIDATE", id: created.candidateId }, "candidate.registered", { type: "Drive", id: drive.id });
+    await queueRegistrationMail(created.candidateId); // sent by the worker; never blocks registration
 
     return jsonOk({ ok: true, candidateId: created.code, redirect: "/assessment" });
   } catch (err) {

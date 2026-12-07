@@ -33,6 +33,12 @@ export interface AppSettings {
   aiDocContextChars: number; // document text sent per AI call — only the chunks that match the topic
   aiReviewConfidence: number; // 0–1: below this the AI mark goes to the review queue
   aiReviewSamplePercent: number; // % of AI marks randomly sent for human QA
+
+  // ── E-mail (Amazon SES via SMTP; login details live in .env) ──
+  emailCandidateRegistration: boolean; // candidate gets "Registration confirmed" with their Candidate ID
+  emailCandidateSubmission: boolean; // candidate gets "Test submitted"
+  emailTeamResults: boolean; // recruitment team gets every candidate's result with section marks
+  teamEmails: string; // recruitment team addresses, comma separated
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -62,6 +68,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiDocContextChars: 12000,
   aiReviewConfidence: Number(process.env.AI_REVIEW_CONFIDENCE_THRESHOLD ?? 0.7),
   aiReviewSamplePercent: Number(process.env.AI_REVIEW_SAMPLE_PERCENT ?? 5),
+
+  emailCandidateRegistration: true,
+  emailCandidateSubmission: true,
+  emailTeamResults: true,
+  teamEmails: process.env.RECRUITMENT_TEAM_EMAILS || "",
 };
 
 /** Model actually used (Settings override, else .env default). */

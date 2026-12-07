@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Download, Flag } from "lucide-react";
+import { Download, Flag, Trophy } from "lucide-react";
+import { EmailReportButton } from "./email-report-button";
+import { emailDriveReport } from "./actions";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -94,11 +96,20 @@ export default async function DriveReport({ params }: { params: Promise<{ id: st
         breadcrumb={<Link href="/console/reports">Drive reports</Link>}
         description="Aggregate figures only. Open candidate list for individual details."
         actions={
-          can(user.role, "candidates.export") && (
-            <a href={`/api/export/candidates/xlsx?drive=${drive.id}`} className="bg-gold-gradient inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-ink shadow-sm hover:brightness-105">
-              <Download className="h-4 w-4" /> Download Excel
-            </a>
-          )
+          <div className="flex flex-wrap items-start gap-2">
+            <Link
+              href={`/console/scoreboard?drive=${drive.id}`}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Trophy className="h-4 w-4" /> Scoreboard
+            </Link>
+            {can(user.role, "candidates.export") && <EmailReportButton action={emailDriveReport.bind(null, drive.id)} />}
+            {can(user.role, "candidates.export") && (
+              <a href={`/api/export/candidates/xlsx?drive=${drive.id}`} className="bg-gold-gradient inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-ink shadow-sm hover:brightness-105">
+                <Download className="h-4 w-4" /> Download Excel
+              </a>
+            )}
+          </div>
         }
       />
 
