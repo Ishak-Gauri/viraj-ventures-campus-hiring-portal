@@ -12,7 +12,7 @@ import { RoleForm } from "./role-forms";
 import { createRole, deleteRoleFromList, setRoleActive } from "./actions";
 
 export const metadata = { title: "Role banks" };
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 7;
 
 export default async function BanksPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   await requireStaff("banks.manage");
