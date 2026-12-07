@@ -64,7 +64,7 @@ export async function GET(req: Request) {
   const rankable = (c: (typeof rows)[number]) => (c.attempt?.state === "EVALUATED" ? c.attempt.percentage : null);
   for (const g of groups((c) => c.driveId)) for (const r of denseRank(g, rankable)) driveRank.set(r.id, { rank: r.rank, tied: r.tied });
   for (const g of groups((c) => `${c.driveId}|${c.roleId ?? ""}`)) for (const r of denseRank(g, rankable)) roleRank.set(r.id, { rank: r.rank, tied: r.tied });
-  const rankText = (x?: { rank: number; tied: boolean }) => (x ? (x.tied ? `${x.rank} (tie)` : x.rank) : "");
+  const rankText = (x?: { rank: number; tied: boolean }) => (x ? x.rank : "");
 
   // Every section title that appears → a "marks" and a "%" column each
   const sectionTitles = [...new Set(rows.flatMap((c) => ((c.attempt?.sectionScores as SectionScore[] | null) ?? []).map((s) => s.title)))];

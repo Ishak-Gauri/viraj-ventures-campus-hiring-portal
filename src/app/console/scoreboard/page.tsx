@@ -205,7 +205,6 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                               {a.rank === 1 ? <Trophy className={cn("h-4 w-4", medal)} aria-hidden /> : a.rank <= 3 ? <Medal className={cn("h-4 w-4", medal)} aria-hidden /> : null}
                               {a.rank}
                             </span>
-                            {a.tied && <span className="block text-[10px] font-medium uppercase text-slate-400">tie</span>}
                           </TD>
                           <TD className={cn("sticky left-20 z-10", a.rank === 1 ? "bg-amber-50" : "bg-white")}>
                             <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">
