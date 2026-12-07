@@ -85,7 +85,12 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
         </div>
 
         <Card className="mt-6 p-6">
-          <h2 className="font-semibold text-slate-900">Instructions</h2>
+          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
+            Instructions
+            <span className="attention-once inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+              <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Read carefully
+            </span>
+          </h2>
           <ul className="mt-4 space-y-3 text-sm text-slate-700">
             {snap.sections?.length ? (
               <li className="flex gap-3"><ListChecks className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
@@ -96,22 +101,27 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
                 <span>Question types: {snap.questionTypes.map((t) => TYPE_LABEL[t] ?? t).join(", ")}.</span></li>
             ) : null}
             <li className="flex gap-3"><Timer className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>The timer starts only when you click <b>Start assessment</b>. It is controlled by the server and keeps running if you close the browser or lose connection.</span></li>
+              <span>The timer starts only when you click <b>Start assessment</b>. <span className="mark-hl">It is controlled by the server and keeps running if you close the browser or lose connection.</span></span></li>
             <li className="flex gap-3"><Save className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
               <span>Answers are saved automatically. If your connection drops, keep the page open — answers sync when it returns.</span></li>
             <li className="flex gap-3"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
               <span>Use <b>Next</b>, <b>Previous</b> or the question palette to move freely between questions. Use <b>Mark for review</b> to revisit a question later.</span></li>
-            <li className="flex gap-3"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden />
-              <span>{a.negativeMarking ? "Negative marking applies: incorrect objective answers deduct the marks shown on the question. Unanswered questions score zero." : "There is no negative marking. Unanswered questions score zero."}</span></li>
+            <li className={a.negativeMarking ? "attention flex gap-3 rounded-lg border-2 bg-amber-50 p-3" : "flex gap-3"}><AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 text-amber-600${a.negativeMarking ? " blink-icon" : ""}`} aria-hidden />
+              <span>{a.negativeMarking ? <><b className="mark-hl">Negative marking applies:</b> incorrect objective answers deduct the marks shown on the question. Unanswered questions score zero.</> : "There is no negative marking. Unanswered questions score zero."}</span></li>
             <li className="flex gap-3"><Send className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>When time runs out, your saved answers are submitted automatically. After submission, answers cannot be changed.</span></li>
+              <span>When time runs out, your saved answers are submitted automatically. <span className="mark-hl">After submission, answers cannot be changed.</span></span></li>
             {tabRule && (
-              <li className="flex gap-3 rounded-lg bg-red-50 p-3 text-red-800"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <li className="attention-danger flex gap-3 rounded-lg bg-red-50 p-3 text-red-800"><ShieldAlert className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                 <span className="font-medium">{tabRule}</span></li>
             )}
           </ul>
           {a.instructions && (
-            <div className="mt-6 whitespace-pre-line rounded-lg bg-slate-50 p-4 text-sm text-slate-700">{a.instructions}</div>
+            <div className="attention mt-6 rounded-lg border-2 bg-amber-50 p-4 text-sm text-slate-800">
+              <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
+                <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Special instructions for this test
+              </p>
+              <div className="whitespace-pre-line">{a.instructions}</div>
+            </div>
           )}
         </Card>
 

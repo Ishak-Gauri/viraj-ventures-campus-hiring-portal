@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { experienceRuleText, yearsText } from "@/lib/eligibility";
-import { CalendarDays, Clock, ListChecks } from "lucide-react";
+import { AlertTriangle, CalendarDays, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { PublicShell } from "@/components/public-shell";
 import { Card } from "@/components/ui/card";
@@ -124,13 +124,21 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
             </Card>
           )}
 
-          <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-            <p className="font-medium">Before you begin</p>
+          <div className="attention mt-6 rounded-xl border-2 bg-amber-50 p-4 text-sm text-amber-900">
+            <p className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="blink-icon h-4 w-4 text-amber-600" aria-hidden /> Before you begin — please read
+            </p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               <li>Use a laptop or desktop with a current version of Chrome, Edge, Firefox or Safari.</li>
               <li>Ensure a stable internet connection. Answers are saved automatically.</li>
-              <li>The timer does not pause once you start — it continues even if you disconnect.</li>
-              {tabRule && <li className="font-medium">{tabRule}</li>}
+              <li>
+                <span className="mark-hl">The timer does not pause once you start</span> — it continues even if you disconnect.
+              </li>
+              {tabRule && (
+                <li className="font-semibold text-red-700">
+                  <span className="mark-hl">{tabRule}</span>
+                </li>
+              )}
             </ul>
           </div>
         </div>

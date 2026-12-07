@@ -644,13 +644,16 @@ export function ExamClient({
       </header>
 
       {proctor.rule && (
-        <div className="bg-red-600/95 px-4 py-1.5 text-center text-xs font-medium text-white">{proctor.rule}</div>
+        <div className="attention-once bg-red-600/95 px-4 py-1.5 text-center text-xs font-semibold text-white">
+          <AlertTriangle className="blink-icon mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+          {proctor.rule}
+        </div>
       )}
 
       {warning && (
         <div role="alert" className="mx-auto mt-3 flex max-w-7xl items-center justify-between gap-3 px-3 sm:px-6">
-          <div className="flex w-full items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-            <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" aria-hidden /> {warning}</span>
+          <div key={warning} className="attention-once flex w-full items-center justify-between rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900">
+            <span className="flex items-center gap-2"><AlertTriangle className="blink-icon h-4 w-4" aria-hidden /> {warning}</span>
             <button onClick={() => setWarning(null)} aria-label="Dismiss" className="rounded p-1 hover:bg-amber-100"><X className="h-4 w-4" /></button>
           </div>
         </div>
@@ -836,8 +839,8 @@ export function ExamClient({
           )}
           .
         </p>
-        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          Once submitted, your responses <b>cannot be changed</b>.
+        <p className="attention-once mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
+          Once submitted, your responses <b className="mark-hl">cannot be changed</b>.
         </p>
         {submitError && <p className="mt-3 text-sm text-red-700" role="alert">{submitError}</p>}
       </Modal>
@@ -856,7 +859,10 @@ export function ExamClient({
         size="sm"
         footer={<Button onClick={() => setTabWarning(null)}>I understand</Button>}
       >
-        <p className="text-sm text-red-700">{tabWarning}</p>
+        <p className="attention-once flex gap-2 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">
+          <AlertTriangle className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>{tabWarning}</span>
+        </p>
       </Modal>
 
       {/* Time-up overlay */}

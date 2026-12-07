@@ -36,11 +36,13 @@ export function StartPanel({ paths }: { paths: CandidatePaths }) {
   return (
     <Card className="mt-6 p-6">
       {error && <div className="mb-4"><FormAlert>{error}</FormAlert></div>}
+      <div className={ack ? "rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3" : "attention rounded-lg border-2 bg-amber-50 p-3"}>
       <Checkbox
         checked={ack}
         onChange={(e) => setAck(e.target.checked)}
         label="I have read and understood the instructions. I will attempt the assessment on my own without external help."
       />
+      </div>
       <Button size="lg" className="mt-5 w-full sm:w-auto" disabled={!ack || busy} onClick={start}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
         Start assessment

@@ -80,6 +80,45 @@
   }
 }
 
+/* ─── Student instructions: blink to catch the eye, then stay highlighted ───────────
+   .attention          amber box: blinks 4 times, then a soft glow that keeps pulsing
+   .attention-danger   same in red (tab-switch / auto-submit rules)
+   .attention-once     blinks 4 times only (used inside the running test, so it does not distract)
+   .blink-icon         a small icon that keeps blinking
+   .mark-hl            highlighter pen look for key words
+   Turned off for people who ask for reduced motion (rule above); the highlight colour stays. */
+@keyframes attn-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes attn-glow-amber {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.35); }
+}
+@keyframes attn-glow-red {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(220, 38, 38, 0.3); }
+}
+.attention {
+  border-color: rgb(245 158 11);
+  animation: attn-blink 0.7s ease-in-out 0s 4, attn-glow-amber 2.2s ease-in-out 2.8s infinite;
+}
+.attention-danger {
+  border: 1px solid rgb(220 38 38);
+  animation: attn-blink 0.7s ease-in-out 0s 4, attn-glow-red 2.2s ease-in-out 2.8s infinite;
+}
+.attention-once {
+  animation: attn-blink 0.7s ease-in-out 0s 4;
+}
+.blink-icon {
+  animation: attn-blink 1.2s ease-in-out infinite;
+}
+.mark-hl {
+  background: linear-gradient(transparent 50%, rgba(250, 204, 21, 0.55) 50%);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
 /* Metallic Gold Text */
 .text-gold-gradient {
   background: linear-gradient(
