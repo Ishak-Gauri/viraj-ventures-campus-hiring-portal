@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { Prisma } from "@prisma/client";
-import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trash2, UserPlus, Users, XCircle } from "lucide-react";
+import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trash2, Trophy, UserPlus, Users, XCircle } from "lucide-react";
 import { CopyLink } from "@/components/copy-link";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DriveFilter } from "@/components/drive-filter";
 import { formatDateTime, pct } from "@/lib/utils";
+import { denseRank } from "@/lib/leaderboard";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { DecisionSelect } from "./candidates/decision-select";
 import { deleteCandidateQuick } from "./candidates/actions";
@@ -51,12 +53,34 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             submittedAt: true,
             recommendation: true,
             hrDecision: true,
-            candidate: { select: { id: true, fullName: true, college: true, role: { select: { title: true } } } },
+            candidate: { select: { id: true, fullName: true, college: true, driveId: true, drive: { select: { name: true } }, role: { select: { title: true } } } },
           },
         }),
         prisma.attempt.count({ where: { ...where, state: "EVALUATED", hrDecision: "UNDECIDED" } }),
       ])
     : [[], 0];
+  // Scoreboard rank of each waiting candidate inside their own drive (same score = same rank).
+  const awaitDriveIds = [...new Set(awaiting.map((a) => a.candidate.driveId))];
+  const driveScores = awaitDriveIds.length
+    ? await prisma.attempt.findMany({
+        where: { state: "EVALUATED", percentage: { not: null }, candidate: { driveId: { in: awaitDriveIds } } },
+        select: { id: true, percentage: true, candidate: { select: { driveId: true } } },
+      })
+    : [];
+  const rankOf = new Map<string, { rank: number; tied: boolean; of: number }>();
+  for (const d of awaitDriveIds) {
+    const ranked = denseRank(
+      driveScores.filter((x) => x.candidate.driveId === d),
+      (x) => x.percentage,
+    );
+    for (const r of ranked) rankOf.set(r.id, { rank: r.rank, tied: r.tied, of: ranked.length });
+  }
+  // Group the waiting list by drive; drives with the newest submission come first.
+  const awaitingByDrive = awaitDriveIds.map((d) => ({
+    driveId: d,
+    name: awaiting.find((a) => a.candidate.driveId === d)?.candidate.drive.name ?? "—",
+    rows: awaiting.filter((a) => a.candidate.driveId === d),
+  }));
   const nowTs = new Date();
   const [openDrives, closedDrives] = await Promise.all([
     prisma.drive.count({ where: { status: "OPEN", OR: [{ endsAt: null }, { endsAt: { gt: nowTs } }] } }),
@@ -276,28 +300,67 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <TH>Submitted</TH>
                   <TH>Role</TH>
                   <TH className="text-right">Score</TH>
-                  <TH>Recommendation</TH>
+                  <TH className="text-center">Rank in drive</TH>
                   <TH>Decision</TH>
                 </tr>
               </THead>
               <TBody>
-                {awaiting.map((a) => (
-                  <TR key={a.id}>
-                    <TD>
-                      <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">{a.candidate.fullName}</Link>
-                      <p className="text-xs text-slate-500">{a.candidate.college}</p>
-                    </TD>
-                    <TD className="whitespace-nowrap text-xs text-slate-600">
-                      {a.submittedAt ? formatDateTime(a.submittedAt) : "—"}
-                      {a.submittedAt && nowTs.getTime() - a.submittedAt.getTime() < 24 * 3600_000 && (
-                        <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">New</span>
-                      )}
-                    </TD>
-                    <TD className="text-sm">{a.candidate.role?.title ?? "—"}</TD>
-                    <TD className="text-right font-semibold tabular-nums">{pct(a.percentage)}</TD>
-                    <TD><StatusBadge status={a.recommendation} /></TD>
-                    <TD><DecisionSelect attemptId={a.id} candidateId={a.candidate.id} current={a.hrDecision} /></TD>
-                  </TR>
+                {awaitingByDrive.map((g) => (
+                  <Fragment key={g.driveId}>
+                    <tr className="bg-slate-50">
+                      <td colSpan={6} className="border-y border-slate-200 px-4 py-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                            <BriefcaseBusiness className="h-4 w-4 text-brand-700" aria-hidden /> {g.name}
+                            <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">{g.rows.length} waiting</span>
+                          </span>
+                          <Link href={`/console/scoreboard?drive=${g.driveId}`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+                            <Trophy className="h-3.5 w-3.5" aria-hidden /> Scoreboard
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                    {g.rows.map((a) => {
+                      const r = rankOf.get(a.id);
+                      return (
+                        <TR key={a.id}>
+                          <TD>
+                            <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">{a.candidate.fullName}</Link>
+                            <p className="text-xs text-slate-500">{a.candidate.college}</p>
+                          </TD>
+                          <TD className="whitespace-nowrap text-xs text-slate-600">
+                            {a.submittedAt ? formatDateTime(a.submittedAt) : "—"}
+                            {a.submittedAt && nowTs.getTime() - a.submittedAt.getTime() < 24 * 3600_000 && (
+                              <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">New</span>
+                            )}
+                          </TD>
+                          <TD className="text-sm">{a.candidate.role?.title ?? "—"}</TD>
+                          <TD className="text-right font-semibold tabular-nums">{pct(a.percentage)}</TD>
+                          <TD className="text-center">
+                            {r ? (
+                              <span
+                                className={
+                                  r.rank === 1
+                                    ? "inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-900"
+                                    : r.rank <= 3
+                                      ? "inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-800"
+                                      : "inline-flex items-center gap-1 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700"
+                                }
+                                title={r.tied ? "Same score as another candidate" : undefined}
+                              >
+                                {r.rank === 1 && <Trophy className="h-3.5 w-3.5" aria-hidden />}#{r.rank}
+                                <span className="text-xs font-normal text-slate-500">/ {r.of}</span>
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                            {r?.tied && <span className="block text-[10px] uppercase text-slate-400">tie</span>}
+                          </TD>
+                          <TD><DecisionSelect attemptId={a.id} candidateId={a.candidate.id} current={a.hrDecision} /></TD>
+                        </TR>
+                      );
+                    })}
+                  </Fragment>
                 ))}
               </TBody>
             </Table>
