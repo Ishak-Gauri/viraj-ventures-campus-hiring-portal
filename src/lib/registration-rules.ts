@@ -133,8 +133,9 @@ export function validateField(
       const now = (opts.now ?? new Date()).getFullYear();
 
       if (!Number.isInteger(y)) return "Select your graduation year.";
-      if (y < now - 5 || y > now + 5)
-        return `Graduation year must be between ${now - 5} and ${now + 5}.`;
+      // Wide window so experienced candidates can apply; each drive can narrow it to its own years.
+      if (y < now - 30 || y > now + 6)
+        return `Graduation year must be between ${now - 30} and ${now + 6}.`;
 
       return null;
     }

@@ -44,3 +44,9 @@ export function audienceInstruction(level: string | undefined | null): string {
           : "Lead / expert level: test architecture, trade-offs at scale, mentoring and decision-making.";
   return `Candidates have ${years} of work experience. ${depth}`;
 }
+
+/** "Fresher", "3 years", "10+ years" for a stored number of years. */
+export function experienceText(years: number | null | undefined): string {
+  const y = Math.max(0, Math.min(10, Math.round(years ?? 0)));
+  return y === 0 ? "Fresher" : experienceLabel(levelForYears(y));
+}

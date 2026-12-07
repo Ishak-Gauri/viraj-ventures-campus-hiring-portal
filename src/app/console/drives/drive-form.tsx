@@ -10,6 +10,7 @@ import type { ActionState } from "@/lib/action-state";
 import type { DriveCustomField } from "@/lib/types";
 import { RegistrationFields } from "./registration-fields";
 import { RolePicker, type RoleOption } from "./role-picker";
+import { ExperienceRangePicker, GraduationYearPicker } from "./eligibility-pickers";
 
 export interface DriveFormValues {
   name: string;
@@ -20,6 +21,8 @@ export interface DriveFormValues {
   colleges: string[];
   eligibleCourses: string[];
   graduationYears: number[];
+  minExperienceYears?: number | null;
+  maxExperienceYears?: number | null;
   startsAt: string | null;
   endsAt: string | null;
   customFields: DriveCustomField[];
@@ -207,16 +210,23 @@ export function DriveForm({
 
       <Card>
         <CardHeader title="Who can apply" description="Leave a box empty to allow everyone." />
-        <CardBody className="grid gap-5 md:grid-cols-3">
-          <Field label="Colleges" htmlFor="colleges" hint="One college per line">
-            <Textarea id="colleges" name="colleges" rows={5} defaultValue={values?.colleges.join("\n")} />
-          </Field>
-          <Field label="Courses" htmlFor="eligibleCourses" hint="One course per line, e.g. B.Tech">
-            <Textarea id="eligibleCourses" name="eligibleCourses" rows={5} defaultValue={values?.eligibleCourses.join("\n")} />
-          </Field>
-          <Field label="Passing-out years" htmlFor="graduationYears" hint="Example: 2026, 2027" error={f.graduationYears}>
-            <Textarea id="graduationYears" name="graduationYears" rows={5} defaultValue={values?.graduationYears.join(", ")} />
-          </Field>
+        <CardBody className="space-y-6">
+          <div className="grid gap-5 md:grid-cols-2">
+            <Field label="Colleges" htmlFor="colleges" hint="One college per line">
+              <Textarea id="colleges" name="colleges" rows={5} defaultValue={values?.colleges.join("\n")} />
+            </Field>
+            <Field label="Courses" htmlFor="eligibleCourses" hint="One course per line, e.g. B.Tech">
+              <Textarea id="eligibleCourses" name="eligibleCourses" rows={5} defaultValue={values?.eligibleCourses.join("\n")} />
+            </Field>
+          </div>
+          <div className="grid gap-5 md:grid-cols-2">
+            <GraduationYearPicker initial={values?.graduationYears ?? []} error={f.graduationYears} />
+            <ExperienceRangePicker
+              initialMin={values?.minExperienceYears ?? null}
+              initialMax={values?.maxExperienceYears ?? null}
+              error={f.maxExperienceYears ?? f.minExperienceYears}
+            />
+          </div>
         </CardBody>
       </Card>
 

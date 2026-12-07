@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { experienceText } from "@/lib/experience-levels";
 import { prisma } from "@/lib/db";
 import { staffOrResponse } from "@/lib/auth";
 import { audit } from "@/lib/audit";
@@ -63,6 +64,7 @@ export async function GET(req: Request) {
     { header: "Course", key: "course", width: 14 },
     { header: "Specialization", key: "spec", width: 18 },
     { header: "Graduation year", key: "grad", width: 10 },
+    { header: "Experience", key: "exp", width: 12 },
     { header: "Drive", key: "drive", width: 24 },
     { header: "Job role", key: "role", width: 20 },
     { header: "Assessment", key: "assessment", width: 26 },
@@ -101,6 +103,7 @@ export async function GET(req: Request) {
       course: c.course,
       spec: c.specialization ?? "",
       grad: c.graduationYear,
+      exp: experienceText(c.experienceYears),
       drive: c.drive.name,
       role: c.role?.title ?? "",
       assessment: a?.assessment.title ?? "",

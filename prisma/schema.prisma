@@ -166,6 +166,9 @@ model Drive {
   colleges        String[] // empty = any college
   eligibleCourses String[] // empty = any course
   graduationYears Int[] // empty = any year
+  // Work experience needed, in years (null = no limit; 10 means 10 or more).
+  minExperienceYears Int?
+  maxExperienceYears Int?
   startsAt        DateTime?
   endsAt          DateTime?
   status          DriveStatus @default(DRAFT)
@@ -323,6 +326,7 @@ model Candidate {
   course         String
   specialization String?
   graduationYear Int
+  experienceYears Int     @default(0) // 0 = fresher, 10 = 10 or more
   extra          Json?
   consentAt      DateTime?
   createdAt      DateTime  @default(now())
