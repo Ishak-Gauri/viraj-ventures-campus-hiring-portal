@@ -50,6 +50,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           select: {
             id: true,
             percentage: true,
+            totalScore: true,
+            maxScore: true,
             submittedAt: true,
             recommendation: true,
             hrDecision: true,
@@ -366,7 +368,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                             )}
                           </TD>
                           <TD className="text-sm">{a.candidate.role?.title ?? "—"}</TD>
-                          <TD className="text-right font-semibold tabular-nums">{pct(a.percentage)}</TD>
+                          <TD className="text-right tabular-nums">
+                            <span className="text-base font-semibold text-slate-900">
+                              {a.totalScore ?? "—"}
+                              <span className="text-sm font-normal text-slate-500"> / {a.maxScore ?? "—"}</span>
+                            </span>
+                            <span className="block text-xs text-slate-500">{pct(a.percentage)}</span>
+                          </TD>
                           <TD className="text-center">
                             {r ? (
                               <span
