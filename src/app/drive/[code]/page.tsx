@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { experienceRuleText, yearsText } from "@/lib/eligibility";
 import { CalendarDays, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { PublicShell } from "@/components/public-shell";
@@ -35,6 +36,7 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
   if (!drive || drive.status === "DRAFT" || drive.status === "ARCHIVED") notFound();
 
   const now = new Date();
+  const expRule = experienceRuleText(drive.minExperienceYears, drive.maxExperienceYears);
   const closed = !driveLive(drive) || (drive.endsAt != null && now >= drive.endsAt);
   const roles = drive.roles
     .filter((r) => assessmentLive(r.assessment))
@@ -110,13 +112,14 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
             </Card>
           )}
 
-          {(drive.colleges.length > 0 || drive.eligibleCourses.length > 0 || drive.graduationYears.length > 0) && (
+          {(drive.colleges.length > 0 || drive.eligibleCourses.length > 0 || drive.graduationYears.length > 0 || expRule) && (
             <Card className="mt-6 p-5 text-sm">
               <h2 className="font-semibold text-slate-900">Eligibility</h2>
               <ul className="mt-2 space-y-1 text-slate-600">
                 {drive.colleges.length > 0 && <li>Colleges: {drive.colleges.join(", ")}</li>}
                 {drive.eligibleCourses.length > 0 && <li>Courses: {drive.eligibleCourses.join(", ")}</li>}
-                {drive.graduationYears.length > 0 && <li>Graduation year: {drive.graduationYears.join(", ")}</li>}
+                {drive.graduationYears.length > 0 && <li>Graduation year: {yearsText(drive.graduationYears)}</li>}
+                {expRule && <li>Work experience: {expRule}</li>}
               </ul>
             </Card>
           )}
@@ -156,6 +159,8 @@ export default async function DrivePage({ params }: { params: Promise<{ code: st
               colleges={drive.colleges}
               courses={drive.eligibleCourses}
               graduationYears={drive.graduationYears}
+              minExperienceYears={drive.minExperienceYears}
+              maxExperienceYears={drive.maxExperienceYears}
               customFields={(drive.customFields as unknown as DriveCustomField[] | null) ?? []}
               tabRule={tabRule}
               roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions }))}
