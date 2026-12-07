@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIENCE_VALUES } from "./experience-levels";
 import { cleanExtra, normalize, validateField, type RegField } from "./registration-rules";
 
 const trimmed = (min = 1, max = 200) => z.string().trim().min(min).max(max);
@@ -188,7 +189,7 @@ export const aiGenerateSchema = z.object({
   context: z.string().trim().max(4000).optional().default(""),
   language: z.string().trim().min(2).max(10).default("en"),
   // Prompt-engineering options (all optional; server turns them into fixed instructions)
-  audience: z.enum(["FRESHER", "JUNIOR", "EXPERIENCED"]).optional().default("FRESHER"),
+  audience: z.enum(AUDIENCE_VALUES).optional().default("FRESHER"),
   cognitive: z.enum(["ANY", "RECALL", "UNDERSTAND", "APPLY", "ANALYZE"]).optional().default("ANY"),
   style: z.enum(["ANY", "CONCEPT", "SCENARIO", "CODE", "NUMERICAL", "CASE_STUDY"]).optional().default("ANY"),
   explanation: z.enum(["SHORT", "DETAILED"]).optional().default("SHORT"),

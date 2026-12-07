@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { Field, Input, Select } from "@/components/ui/form";
+import { EXPERIENCE_LEVELS, experienceLabel, experienceYears, levelForYears } from "@/lib/experience-levels";
 
 interface PromptOpts {
   audience: string;
@@ -18,12 +19,11 @@ const PRESETS: { id: string; label: string; hint: string; opts: Omit<PromptOpts,
   { id: "practical", label: "Practical / scenario", hint: "Real work situations, apply the concept", opts: { audience: "FRESHER", cognitive: "APPLY", style: "SCENARIO", explanation: "SHORT", temperature: 0.7 } },
   { id: "code", label: "Code output & debugging", hint: "Short code snippets, predict output / find bug", opts: { audience: "FRESHER", cognitive: "ANALYZE", style: "CODE", explanation: "DETAILED", temperature: 0.4 } },
   { id: "aptitude", label: "Aptitude (numbers)", hint: "Calculation questions with exact answers", opts: { audience: "FRESHER", cognitive: "APPLY", style: "NUMERICAL", explanation: "DETAILED", temperature: 0.3 } },
-  { id: "screening", label: "Tough screening", hint: "Case studies that need judgement", opts: { audience: "JUNIOR", cognitive: "ANALYZE", style: "CASE_STUDY", explanation: "DETAILED", temperature: 0.8 } },
+  { id: "screening", label: "Tough screening", hint: "Case studies that need judgement", opts: { audience: "Y1", cognitive: "ANALYZE", style: "CASE_STUDY", explanation: "DETAILED", temperature: 0.8 } },
   { id: "recall", label: "Quick basics check", hint: "Short recall of facts and terms", opts: { audience: "FRESHER", cognitive: "RECALL", style: "CONCEPT", explanation: "SHORT", temperature: 0.5 } },
 ];
 
 const LABELS: Record<string, Record<string, string>> = {
-  audience: { FRESHER: "Freshers (no experience)", JUNIOR: "Junior (0–2 years)", EXPERIENCED: "Experienced (2+ years)" },
   cognitive: { ANY: "Mixed (AI decides)", RECALL: "Remember facts", UNDERSTAND: "Understand / explain", APPLY: "Apply to a problem", ANALYZE: "Analyse / debug / judge" },
   style: { ANY: "Mixed (AI decides)", CONCEPT: "Direct concept questions", SCENARIO: "Workplace scenarios", CODE: "Code snippets", NUMERICAL: "Numerical / calculation", CASE_STUDY: "Mini case study" },
   explanation: { SHORT: "Short (why the answer is right)", DETAILED: "Detailed (why each option is right/wrong)" },
@@ -61,9 +61,43 @@ export function PromptSettings({ defaultTemperature = 0.7, idPrefix = "ps", coll
           <option value="custom">Custom</option>
         </Select>
       </Field>
+      <Field
+        label={`Candidate experience: ${experienceLabel(opts.audience)}`}
+        htmlFor={`${idPrefix}-audience`}
+        className="mt-3"
+        hint="Pick from the list or drag the slider: Fresher (0) up to 10+ years."
+      >
+        <div className="space-y-2">
+          <Select
+            id={`${idPrefix}-audience`}
+            name="audience"
+            value={opts.audience}
+            onChange={(e) => setOpt("audience", e.target.value)}
+          >
+            {EXPERIENCE_LEVELS.map((l) => (
+              <option key={l} value={l}>{experienceLabel(l)}</option>
+            ))}
+          </Select>
+          <input
+            type="range"
+            min={0}
+            max={10}
+            step={1}
+            value={experienceYears(opts.audience)}
+            onChange={(e) => setOpt("audience", levelForYears(Number(e.target.value)))}
+            className="w-full accent-brand-600"
+            aria-label="Years of experience"
+          />
+          <div className="flex justify-between px-0.5 text-[10px] text-slate-500" aria-hidden>
+            {Array.from({ length: 11 }, (_, i) => (
+              <span key={i}>{i === 0 ? "0" : i === 10 ? "10+" : i}</span>
+            ))}
+          </div>
+        </div>
+      </Field>
       <div className="mt-3 grid grid-cols-2 gap-3">
-        {(["audience", "cognitive", "style", "explanation"] as const).map((k) => (
-          <Field key={k} label={{ audience: "Candidate level", cognitive: "Thinking level", style: "Question style", explanation: "Answer explanation" }[k]} htmlFor={`${idPrefix}-${k}`}>
+        {(["cognitive", "style", "explanation"] as const).map((k) => (
+          <Field key={k} label={{ cognitive: "Thinking level", style: "Question style", explanation: "Answer explanation" }[k]} htmlFor={`${idPrefix}-${k}`}>
             <Select id={`${idPrefix}-${k}`} name={k} value={opts[k]} onChange={(e) => setOpt(k, e.target.value)}>
               {Object.entries(LABELS[k]).map(([v, l]) => (
                 <option key={v} value={v}>{l}</option>
@@ -94,7 +128,7 @@ export function PromptSettings({ defaultTemperature = 0.7, idPrefix = "ps", coll
         <Input id={`${idPrefix}-avoid`} name="avoid" maxLength={1000} placeholder="e.g. history dates, trick questions" />
       </Field>
       <p className="mt-3 rounded-md bg-white px-3 py-2 text-xs leading-relaxed text-slate-600 ring-1 ring-slate-200">
-        <b>The AI will be told:</b> write for {LABELS.audience[opts.audience].toLowerCase()}, {LABELS.cognitive[opts.cognitive].toLowerCase()},{" "}
+        <b>The AI will be told:</b> write for {experienceYears(opts.audience) === 0 ? "freshers (no experience)" : `candidates with ${experienceLabel(opts.audience)} of experience`}, {LABELS.cognitive[opts.cognitive].toLowerCase()},{" "}
         {LABELS.style[opts.style].toLowerCase()}, {opts.explanation === "DETAILED" ? "detailed" : "short"} explanations. Plus the fixed safety rules: clear and unambiguous,
         no bias, no duplicates, one correct key.
       </p>
