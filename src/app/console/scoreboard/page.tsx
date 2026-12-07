@@ -50,7 +50,6 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
           totalScore: true,
           maxScore: true,
           sectionScores: true,
-          recommendation: true,
           hrDecision: true,
           timeTakenSec: true,
           candidate: { select: { id: true, fullName: true, rollNumber: true, candidateCode: true, college: true, role: { select: { title: true } } } },
@@ -190,7 +189,6 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                         </TH>
                       ))}
                       <TH className="text-right">Time</TH>
-                      <TH>Result</TH>
                       <TH>HR decision</TH>
                     </tr>
                   </thead>
@@ -230,7 +228,6 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                             );
                           })}
                           <TD className="whitespace-nowrap text-right text-xs tabular-nums text-slate-600">{a.timeTakenSec != null ? formatDuration(a.timeTakenSec) : "—"}</TD>
-                          <TD><StatusBadge status={a.recommendation} /></TD>
                           <TD><StatusBadge status={a.hrDecision} /></TD>
                         </TR>
                       );

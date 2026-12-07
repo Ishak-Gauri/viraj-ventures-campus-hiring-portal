@@ -98,6 +98,11 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                         <>
                           <Badge tone="amber">{hidden.label}</Badge>
                           <p className="mt-1 max-w-[180px] text-[11px] leading-snug text-amber-800">{hidden.hint}</p>
+                          {ended && (
+                            <Link href={`/console/drives/${d.id}#endsAt`} className="mt-1 inline-block text-[11px] font-semibold text-brand-700 hover:underline">
+                              Extend end date →
+                            </Link>
+                          )}
                         </>
                       ) : (
                         <StatusBadge status={d.status} />
@@ -144,6 +149,11 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                         <MenuDivider />
                         {d.status !== "OPEN" && d.status !== "ARCHIVED" && (
                           <form action={setDriveStatus.bind(null, d.id, "OPEN")}><button className={menuItem}><Play className="h-4 w-4" /> Open for registration</button></form>
+                        )}
+                        {d.status === "OPEN" && d.endsAt && d.endsAt <= now && (
+                          <Link href={`/console/drives/${d.id}?notice=${encodeURIComponent("Registration has ended. Please extend the end date (Registration ends) and save to reopen the drive.")}#endsAt`} className={menuItem}>
+                            <Play className="h-4 w-4" /> Reopen (extend end date)
+                          </Link>
                         )}
                         {d.status === "OPEN" && (
                           <form action={setDriveStatus.bind(null, d.id, "CLOSED")}><button className={menuItem}><Lock className="h-4 w-4" /> Close registration</button></form>

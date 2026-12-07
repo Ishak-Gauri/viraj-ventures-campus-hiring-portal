@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const HEADER = [
   "Candidate ID", "Internal ID", "Roll number", "Full name", "Email", "Mobile", "College", "Course", "Specialization", "Graduation year", "Experience",
   "Drive", "Job role", "Attempt state", "Started at", "Submitted at", "Time taken (s)", "Total score", "Max score", "Percentage",
-  "Weighted percentage", "Section scores", "Recommendation", "HR decision", "HR decision at",
+  "Weighted percentage", "Section scores", "HR decision", "HR decision at",
 ];
 
 /** Streams a CSV in batches of 1,000 so large drives export without loading everything into memory. */
@@ -50,7 +50,7 @@ export async function GET(req: Request) {
             chunk += csvRow([
               c.candidateCode ?? "", c.id, c.rollNumber, c.fullName, c.email, c.mobile, c.college, c.course, c.specialization, c.graduationYear, experienceText(c.experienceYears),
               c.drive.name, c.role?.title, a?.state, a?.startedAt, a?.submittedAt, a?.timeTakenSec, a?.totalScore, a?.maxScore, a?.percentage,
-              a?.weightedPercentage, sections, a?.recommendation, a?.hrDecision, a?.hrDecisionAt,
+              a?.weightedPercentage, sections, a?.hrDecision, a?.hrDecisionAt,
             ]);
           }
           controller.enqueue(enc.encode(chunk));

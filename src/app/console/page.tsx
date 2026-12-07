@@ -515,7 +515,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                     </TD>
                     <TD className="text-xs">{formatDateTime(a.submittedAt)}</TD>
                     <TD className="tabular-nums">{pct(a.percentage)}</TD>
-                    <TD>{a.state === "EVALUATED" ? <StatusBadge status={a.recommendation} /> : <StatusBadge status={a.state} />}</TD>
+                    <TD><StatusBadge status={a.state} /></TD>
                     {can(user.role, "candidates.delete") && (
                       <TD className="text-right">
                         <form action={deleteCandidateQuick.bind(null, a.candidate.id)}>
