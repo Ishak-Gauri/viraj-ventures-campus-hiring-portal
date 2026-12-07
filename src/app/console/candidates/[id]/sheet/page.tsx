@@ -103,7 +103,7 @@ export default async function AnswerSheet({ params }: { params: Promise<{ id: st
                 ["Score", `${n(a!.totalScore)} / ${n(a!.maxScore)}`],
                 ["Percentage", a!.percentage != null ? pct(a!.percentage) : "—"],
                 ["Answered", `${answered} / ${qs.length}`],
-                ["Result", titleCase(a!.recommendation ?? a!.state)],
+                ["Status", titleCase(a!.state)],
               ].map(([k, v]) => (
                 <div key={k} className="border-r border-slate-200 px-3 py-3 last:border-r-0">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{k}</p>

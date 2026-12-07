@@ -94,7 +94,6 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono font-semibold text-slate-800">ID {c.candidateCode ?? "—"}</span> · Roll {c.rollNumber} · <StatusBadge status={a?.state} />
-            {a?.recommendation && <>Recommendation: <StatusBadge status={a.recommendation} /></>}
             HR: <StatusBadge status={a?.hrDecision ?? "UNDECIDED"} />
           </span>
         }

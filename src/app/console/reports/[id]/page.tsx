@@ -21,7 +21,7 @@ export default async function DriveReport({ params }: { params: Promise<{ id: st
   const drive = await prisma.drive.findUnique({ where: { id }, select: { id: true, name: true, code: true } });
   if (!drive) notFound();
 
-  const [funnel, recs, decisions, buckets, colleges, sections, questions] = await Promise.all([
+  const [funnel, decisions, buckets, colleges, sections, questions] = await Promise.all([
     prisma.$queryRaw<{ registered: bigint; started: bigint; completed: bigint; evaluated: bigint; auto: bigint; avg_time: number | null; avg_pct: number | null; median_pct: number | null }[]>`
       SELECT count(*) AS registered,
              count(*) FILTER (WHERE a.state <> 'REGISTERED') AS started,
@@ -33,7 +33,6 @@ export default async function DriveReport({ params }: { params: Promise<{ id: st
              percentile_cont(0.5) WITHIN GROUP (ORDER BY a.percentage) FILTER (WHERE a.state = 'EVALUATED') AS median_pct
       FROM "Candidate" c JOIN "Attempt" a ON a."candidateId" = c.id
       WHERE c."driveId" = ${id}`,
-    prisma.attempt.groupBy({ by: ["recommendation"], where: { candidate: { driveId: id }, state: "EVALUATED" }, _count: { _all: true } }),
     prisma.attempt.groupBy({ by: ["hrDecision"], where: { candidate: { driveId: id } }, _count: { _all: true } }),
     prisma.$queryRaw<{ bucket: number; n: bigint }[]>`
       SELECT LEAST(width_bucket(a.percentage, 0, 100, 10), 10) AS bucket, count(*) AS n
@@ -73,7 +72,6 @@ export default async function DriveReport({ params }: { params: Promise<{ id: st
   const registered = n(f?.registered);
   const completed = n(f?.completed);
   const started = n(f?.started);
-  const r = Object.fromEntries(recs.map((x) => [x.recommendation ?? "NONE", x._count._all])) as Record<string, number>;
   const d = Object.fromEntries(decisions.map((x) => [x.hrDecision, x._count._all])) as Record<string, number>;
   const dist = Array.from({ length: 10 }, (_, i) => n(buckets.find((b) => Number(b.bucket) === i + 1)?.n));
   const maxDist = Math.max(1, ...dist);
@@ -140,12 +138,6 @@ export default async function DriveReport({ params }: { params: Promise<{ id: st
         <Card>
           <CardHeader title="Outcomes" />
           <CardBody className="space-y-4 text-sm">
-            <div>
-              <p className="mb-1 text-xs font-semibold uppercase text-slate-500">Recommendation</p>
-              {["QUALIFIED", "CONDITIONALLY_SELECTED", "NOT_QUALIFIED", "PENDING_HR_REVIEW"].map((k) => (
-                <p key={k} className="flex justify-between"><span>{titleCase(k)}</span><b className="tabular-nums">{r[k] ?? 0}</b></p>
-              ))}
-            </div>
             <div>
               <p className="mb-1 text-xs font-semibold uppercase text-slate-500">HR decision</p>
               {["SELECTED", "CONDITIONALLY_SELECTED", "ON_HOLD", "REJECTED", "UNDECIDED"].map((k) => (

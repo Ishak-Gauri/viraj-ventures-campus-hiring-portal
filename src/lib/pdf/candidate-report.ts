@@ -211,7 +211,6 @@ function renderCandidate(doc: Doc, c: Cand, meta: { company: string }) {
     ["Percentage", a.percentage != null ? `${num(a.percentage)}%` : "—"],
     ["Objective", num(a.objectiveScore)],
     ["Subjective", num(a.subjectiveScore)],
-    ["Recommendation", label(a.recommendation)],
     ["HR decision", `${label(a.hrDecision)}${a.hrDecider ? ` (by ${a.hrDecider.name}, ${fmt(a.hrDecisionAt)})` : ""}`],
   ]);
   const secs = (a.sectionScores as SectionScore[] | null) ?? [];

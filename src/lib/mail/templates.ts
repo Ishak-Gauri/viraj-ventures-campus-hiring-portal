@@ -206,7 +206,6 @@ export function teamResultEmail(b: Brand, d: ResultData): Mail {
     ...(d.role ? ([["Job role", d.role]] as [string, string][]) : []),
     ["Score", `${d.totalScore ?? "—"} / ${d.maxScore ?? "—"} (${fmtPct(d.percentage)})`],
     ["Rank in drive", d.rank ? `${d.rank.rank} of ${d.rank.of}` : "—"],
-    ["Recommendation", words(d.recommendation)],
     ["Time taken", fmtMin(d.timeTakenSec)],
     ["Left the test window", String(d.tabSwitches)],
     ["Submitted", REASON[d.submitReason ?? ""] ?? "—"],
@@ -241,7 +240,7 @@ ${button(d.candidateUrl, "Open candidate in the console")}`;
   ]);
   return {
     subject: `Result: ${d.name} — ${fmtPct(d.percentage)} · ${d.drive}${d.role ? ` · ${d.role}` : ""}`,
-    html: layout(b, { preheader: `${d.name}: ${fmtPct(d.percentage)}, ${words(d.recommendation)}`, title: "Candidate result", body }),
+    html: layout(b, { preheader: `${d.name}: ${fmtPct(d.percentage)}`, title: "Candidate result", body }),
     text,
   };
 }
@@ -294,7 +293,6 @@ ${A.sections.length ? h("Sections") + table(["Section", "Avg marks", "Avg %", "B
 ${h("Score distribution")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bars}</table>
 ${A.roles.length > 1 ? h("By job role") + table(["Role", "Registered", "Completed", "Avg %", "Qualified"], A.roles.map((r) => [r.name, String(r.registered), String(r.completed), fmtPct(r.avgPct), String(r.qualified)])) : ""}
 ${A.colleges.length ? h("By college (top 15)") + table(["College", "Registered", "Completed", "Avg %", "Qualified"], A.colleges.slice(0, 15).map((c) => [c.name, String(c.registered), String(c.completed), fmtPct(c.avgPct), String(c.qualified)])) : ""}
-${h("Recommendation")}${table(["Result", "Candidates"], A.recommendations.map((r) => [words(r.key), String(r.count)]))}
 ${button(d.scoreboardUrl, "Open the scoreboard")}
 <p style="font-size:12px;color:${MUTED}">Full details: <a href="${esc(d.reportUrl)}" style="color:${MUTED}">drive report</a> · download the Excel there for every candidate.</p>`;
   const text = textBlock([
