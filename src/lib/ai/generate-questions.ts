@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { audienceInstruction, experienceLabel, experienceYears, type Audience } from "../experience-levels";
 import { prisma } from "../db";
 import { findNearDuplicate, similarity } from "../text-similarity";
 import { questionInputSchema, type QuestionInput } from "../validators";
@@ -24,7 +25,7 @@ export interface GenerateConfig {
   sourceName?: string;
   /** sourceText holds selected excerpts (RAG), not the whole document. */
   sourceIsExcerpt?: boolean;
-  audience?: "FRESHER" | "JUNIOR" | "EXPERIENCED";
+  audience?: Audience;
   cognitive?: "ANY" | "RECALL" | "UNDERSTAND" | "APPLY" | "ANALYZE";
   style?: "ANY" | "CONCEPT" | "SCENARIO" | "CODE" | "NUMERICAL" | "CASE_STUDY";
   explanation?: "SHORT" | "DETAILED";
@@ -33,11 +34,6 @@ export interface GenerateConfig {
   temperature?: number;
 }
 
-const AUDIENCE: Record<string, string> = {
-  FRESHER: "Candidates are final-year students / fresh graduates with no work experience.",
-  JUNIOR: "Candidates have 0–2 years of experience (junior level).",
-  EXPERIENCED: "Candidates have 2+ years of experience; expect deeper, practical knowledge.",
-};
 const COGNITIVE: Record<string, string> = {
   RECALL: "Cognitive level: Remember — test recall of key facts, terms and definitions.",
   UNDERSTAND: "Cognitive level: Understand — ask candidates to explain, compare or interpret concepts.",
@@ -142,13 +138,13 @@ function buildUserPrompt(c: GenerateConfig, avoid: string[]) {
     c.sourceText
       ? `Generate the questions ONLY from ${c.sourceIsExcerpt ? "these excerpts of the document" : "this document"}${c.sourceName ? ` ("${c.sourceName}")` : ""}:\n<source_material>\n${c.sourceText.replace(/<\/?source_material>/gi, "")}\n</source_material>`
       : "",
-    c.jobRole ? `Target job role: ${c.jobRole} (fresher / campus hire). Make every question relevant to the day-to-day work of this role.` : "",
+    c.jobRole ? `Target job role: ${c.jobRole} (${experienceYears(c.audience) === 0 ? "fresher / campus hire" : `${experienceLabel(c.audience)} experience`}). Make every question relevant to the day-to-day work of this role.` : "",
     `Subject/section: ${c.subject}`,
     `Topic: ${c.topic}`,
     `Question type: ${TYPE_GUIDE[c.type]}`,
     `Marks per question: ${c.marks}`,
     `Language: ${c.language}`,
-    c.audience ? AUDIENCE[c.audience] : "",
+    c.audience ? audienceInstruction(c.audience) : "",
     c.cognitive && c.cognitive !== "ANY" ? COGNITIVE[c.cognitive] : "",
     c.style && c.style !== "ANY" ? STYLE[c.style] : "",
     c.explanation === "DETAILED"

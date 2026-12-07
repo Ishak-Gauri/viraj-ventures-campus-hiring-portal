@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Field, FormAlert, Input } from "@/components/ui/form";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { changeOwnPassword } from "../users/actions";
+import { changeOwnPassword } from "./actions";
 
 export function PasswordForm() {
   const [state, action] = useActionState(changeOwnPassword, {});
