@@ -8,6 +8,10 @@ export type JobPayloads = {
   "attempt.score": { attemptId: string };
   "answer.evaluate": { attemptQuestionId: string };
   "attempt.aggregate": { attemptId: string };
+  "mail.registered": { candidateId: string };
+  "mail.submitted": { attemptId: string };
+  "mail.result": { attemptId: string };
+  "mail.driveReport": { driveId: string; to: string[] };
 };
 export type JobType = keyof JobPayloads;
 

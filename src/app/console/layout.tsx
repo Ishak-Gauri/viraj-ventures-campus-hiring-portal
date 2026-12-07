@@ -20,6 +20,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
     can(r, "questions.generate") && { href: "/console/generate", label: "AI generator", icon: "generate" },
     can(r, "candidates.view") && { href: "/console/candidates", label: "Candidates", icon: "candidates" },
     can(r, "scores.review") && { href: "/console/review", label: "Review queue", icon: "review" },
+    can(r, "candidates.view") && { href: "/console/scoreboard", label: "Scoreboard", icon: "scoreboard" },
     can(r, "candidates.view") && { href: "/console/reports", label: "Drive reports", icon: "report" },
     can(r, "users.manage") && { href: "/console/account", label: "Admin account", icon: "users" },
     can(r, "audit.view") && { href: "/console/audit", label: "Audit log", icon: "audit" },

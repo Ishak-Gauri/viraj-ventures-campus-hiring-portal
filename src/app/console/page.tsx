@@ -42,11 +42,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     ? await Promise.all([
         prisma.attempt.findMany({
           where: { ...where, state: "EVALUATED", hrDecision: "UNDECIDED" },
-          orderBy: [{ percentage: { sort: "desc", nulls: "last" } }],
-          take: 10,
+          // Latest submissions first, so newly finished candidates always appear at the top.
+          orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { percentage: { sort: "desc", nulls: "last" } }],
+          take: 25,
           select: {
             id: true,
             percentage: true,
+            submittedAt: true,
             recommendation: true,
             hrDecision: true,
             candidate: { select: { id: true, fullName: true, college: true, role: { select: { title: true } } } },
@@ -256,7 +258,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Card className="mt-6">
           <CardHeader
             title="Awaiting your decision"
-            description={`${awaitingCount} evaluated candidate(s) without a final HR decision — highest scores first.`}
+            description={`${awaitingCount} evaluated candidate(s) without a final HR decision — latest submissions first.`}
             actions={
               <Link href={listHref({ state: "EVALUATED", decision: "UNDECIDED" })} className="text-sm font-medium text-brand-700 hover:underline">
                 View all
@@ -266,10 +268,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           {awaiting.length === 0 ? (
             <p className="p-6 text-sm text-slate-500">Nothing pending. 🎉</p>
           ) : (
-            <Table className="min-w-[640px]">
+            <div className="max-h-[520px] overflow-y-auto overscroll-contain">
+            <Table className="min-w-[760px]">
               <THead>
                 <tr>
                   <TH>Candidate</TH>
+                  <TH>Submitted</TH>
                   <TH>Role</TH>
                   <TH className="text-right">Score</TH>
                   <TH>Recommendation</TH>
@@ -283,6 +287,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">{a.candidate.fullName}</Link>
                       <p className="text-xs text-slate-500">{a.candidate.college}</p>
                     </TD>
+                    <TD className="whitespace-nowrap text-xs text-slate-600">
+                      {a.submittedAt ? formatDateTime(a.submittedAt) : "—"}
+                      {a.submittedAt && nowTs.getTime() - a.submittedAt.getTime() < 24 * 3600_000 && (
+                        <span className="ml-1.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">New</span>
+                      )}
+                    </TD>
                     <TD className="text-sm">{a.candidate.role?.title ?? "—"}</TD>
                     <TD className="text-right font-semibold tabular-nums">{pct(a.percentage)}</TD>
                     <TD><StatusBadge status={a.recommendation} /></TD>
@@ -291,6 +301,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 ))}
               </TBody>
             </Table>
+            </div>
           )}
         </Card>
       )}
