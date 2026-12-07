@@ -165,8 +165,8 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
           <div className="space-y-8">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-lg font-semibold text-slate-900">Instructions</h2>
-              <span className="attention-once inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Read carefully
+              <span className="attention-badge inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-300">
+                Read carefully
               </span>
             </div>
 
