@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Checkbox, FormAlert } from "@/components/ui/form";
 import type { CandidatePaths } from "@/lib/candidate-urls";
 
@@ -34,19 +33,26 @@ export function StartPanel({ paths }: { paths: CandidatePaths }) {
   }
 
   return (
-    <Card className="mt-6 p-6">
-      {error && <div className="mb-4"><FormAlert>{error}</FormAlert></div>}
-      <div className={ack ? "rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3" : "attention rounded-lg border-2 bg-amber-50 p-3"}>
-      <Checkbox
-        checked={ack}
-        onChange={(e) => setAck(e.target.checked)}
-        label="I have read and understood the instructions. I will attempt the assessment on my own without external help."
-      />
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+      <div className="bg-ink px-5 py-4">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-300">Ready to begin?</p>
+        <p className="mt-1 text-sm text-slate-300">The timer starts as soon as you click Start.</p>
       </div>
-      <Button size="lg" className="mt-5 w-full sm:w-auto" disabled={!ack || busy} onClick={start}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
-        Start assessment
-      </Button>
-    </Card>
+      <div className="p-5">
+        {error && <div className="mb-4"><FormAlert>{error}</FormAlert></div>}
+        <div className={ack ? "rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3" : "attention rounded-xl border-2 bg-amber-50 p-3"}>
+          <Checkbox
+            checked={ack}
+            onChange={(e) => setAck(e.target.checked)}
+            label="I have read and understood the instructions. I will attempt the assessment on my own without external help."
+          />
+        </div>
+        <Button size="lg" className="mt-4 w-full" disabled={!ack || busy} onClick={start}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+          Start assessment
+        </Button>
+        {!ack && <p className="mt-2 text-center text-xs text-slate-500">Tick the box above to enable Start.</p>}
+      </div>
+    </div>
   );
 }

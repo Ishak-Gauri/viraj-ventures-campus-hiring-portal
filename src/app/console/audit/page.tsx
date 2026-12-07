@@ -5,7 +5,7 @@ import { Card, PageHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/form";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { TBody, TD, TH, TR } from "@/components/ui/table";
 import { Pagination, pageOf } from "@/components/pagination";
 import { formatDateTime } from "@/lib/utils";
 import { can } from "@/lib/permissions";
@@ -14,7 +14,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { deleteAuditMatching, deleteAuditRows, purgeAuditOlderThan } from "./actions";
 
 export const metadata = { title: "Audit log" };
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 12;
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ action?: string; actor?: string; target?: string; page?: string }> }) {
   const user = await requireStaff("audit.view");
@@ -85,8 +85,9 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
             </ConfirmButton>
           </div>
         )}
-        <Table className="min-w-[900px]">
-          <THead>
+        <div className="max-h-[65vh] overflow-auto overscroll-contain">
+        <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-10 border-b-2 border-slate-300 bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
             <tr>
               {canManage && <TH className="w-10 text-center"><SelectAll /></TH>}
               <TH>Time</TH>
@@ -95,8 +96,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               <TH>Target</TH>
               <TH>Details</TH>
             </tr>
-          </THead>
+          </thead>
           <TBody>
+            {rows.length === 0 && (
+              <TR>
+                <TD colSpan={canManage ? 6 : 5} className="py-8 text-center text-slate-500">No audit entries match.</TD>
+              </TR>
+            )}
             {rows.map((r) => (
               <TR key={r.id}>
                 {canManage && (
@@ -118,7 +124,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               </TR>
             ))}
           </TBody>
-        </Table>
+        </table>
+        </div>
         </form>
         <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ ...sp, page: undefined }} />
       </Card>
