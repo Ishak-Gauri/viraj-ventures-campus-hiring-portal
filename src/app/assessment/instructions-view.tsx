@@ -1,23 +1,72 @@
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Clock, FileText, ListChecks, Save, Send, Timer } from "lucide-react";
+import {
+  AlertTriangle,
+  BadgeCheck,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Layers,
+  ListChecks,
+  MonitorSmartphone,
+  Save,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Timer,
+  Wifi,
+} from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCandidateSession } from "@/lib/candidate-session";
 import { PublicShell } from "@/components/public-shell";
-import { Card } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { StartPanel } from "./start-panel";
 import type { CandidatePaths } from "@/lib/candidate-urls";
 import { tabRuleText } from "@/lib/proctoring";
 import { proctorRuleForAttempt } from "@/lib/proctor-rule";
-import { ShieldAlert } from "lucide-react";
-
 
 const TYPE_LABEL: Record<string, string> = {
   SINGLE_CHOICE: "Single choice",
   MULTIPLE_CHOICE: "Multiple choice (one or more correct)",
   TRUE_FALSE: "True / False",
-  SUBJECTIVE: "Written (subjective)",
+  SUBJECTIVE: "Written answer",
 };
+
+type Tone = "brand" | "amber" | "red";
+
+/** One numbered instruction row. `tone` amber/red adds the highlight + blink for important rules. */
+function Rule({ n, icon: Icon, title, children, tone = "brand" }: { n: number; icon: typeof Clock; title: string; children: React.ReactNode; tone?: Tone }) {
+  const box =
+    tone === "red"
+      ? "attention-danger bg-red-50/80"
+      : tone === "amber"
+        ? "attention border-2 bg-amber-50/80"
+        : "border border-slate-200 bg-white hover:border-brand-300";
+  const dot = tone === "red" ? "bg-red-600 text-white" : tone === "amber" ? "bg-amber-500 text-white" : "bg-ink text-brand-300";
+  const iconTone = tone === "red" ? "text-red-600 blink-icon" : tone === "amber" ? "text-amber-600 blink-icon" : "text-brand-700";
+  return (
+    <li className={`flex gap-4 rounded-xl p-4 transition ${box}`}>
+      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums ${dot}`}>{n}</span>
+      <div className="min-w-0 flex-1">
+        <p className={`flex items-center gap-2 text-sm font-semibold ${tone === "red" ? "text-red-800" : "text-slate-900"}`}>
+          <Icon className={`h-4 w-4 shrink-0 ${iconTone}`} aria-hidden /> {title}
+        </p>
+        <div className={`mt-1 text-sm leading-relaxed ${tone === "red" ? "text-red-800" : "text-slate-600"}`}>{children}</div>
+      </div>
+    </li>
+  );
+}
+
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-3 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+        {label}
+        <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" aria-hidden />
+      </h3>
+      <ol className="space-y-3">{children}</ol>
+    </section>
+  );
+}
 
 /** Instructions + start screen. Rendered at /assessment/{role}/{candidateId}. */
 export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
@@ -29,7 +78,7 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
     select: {
       state: true,
       sessionNonce: true,
-      candidate: { select: { fullName: true, rollNumber: true, candidateCode: true, drive: { select: { name: true, code: true } } } },
+      candidate: { select: { fullName: true, rollNumber: true, candidateCode: true, drive: { select: { name: true, code: true } }, role: { select: { title: true } } } },
       assessment: {
         select: {
           title: true,
@@ -47,85 +96,167 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
   if (attempt.state !== "REGISTERED") redirect(paths.submitted);
 
   const a = attempt.assessment;
+  const c = attempt.candidate;
   const tabRule = tabRuleText(await proctorRuleForAttempt(session.aid));
   const snap = (a.publishedSnapshot ?? {}) as { totalQuestions?: number; totalMarks?: number; questionTypes?: string[]; sections?: { title: string; questionCount: number }[] };
+  const sections = snap.sections ?? [];
+
+  const stats = [
+    { icon: Clock, label: "Duration", value: `${a.durationMinutes} min` },
+    { icon: ListChecks, label: "Questions", value: snap.totalQuestions ?? "—" },
+    { icon: FileText, label: "Max marks", value: snap.totalMarks ?? "—" },
+    { icon: Layers, label: "Sections", value: sections.length || "—" },
+  ];
+
+  let n = 0;
+  const next = () => ++n;
 
   return (
     <PublicShell
       right={
         <span className="text-right text-sm leading-tight">
-          <span className="block font-medium text-slate-900">{attempt.candidate.fullName}</span>
-          <span className="block text-xs text-slate-500">{attempt.candidate.rollNumber}{attempt.candidate.candidateCode ? ` · ID ${attempt.candidate.candidateCode}` : ""}</span>
+          <span className="block font-medium text-slate-900">{c.fullName}</span>
+          <span className="block text-xs text-slate-500">
+            {c.rollNumber}
+            {c.candidateCode ? ` · ID ${c.candidateCode}` : ""}
+          </span>
         </span>
       }
     >
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-        <p className="text-sm font-medium text-brand-700">{attempt.candidate.drive.name}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{a.title}</h1>
-        {attempt.candidate.candidateCode && (
-          <p className="mt-3 inline-flex flex-wrap items-center gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm text-brand-900">
-            Your Candidate ID: <b className="font-mono tracking-wider">{attempt.candidate.candidateCode}</b>
-            <span className="text-xs text-brand-800">— note it down; quote it when you contact the recruitment team.</span>
-          </p>
-        )}
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        {/* Hero */}
+        <div className="relative overflow-hidden rounded-3xl bg-ink px-6 py-7 text-white shadow-xl sm:px-9 sm:py-9">
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl" aria-hidden />
+          <div className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-brand-300/10 blur-3xl" aria-hidden />
+          <div className="relative">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brand-300">
+              {c.drive.name}
+              {c.role ? ` · ${c.role.title}` : ""}
+            </p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-4xl">{a.title}</h1>
+            <p className="mt-2 max-w-2xl text-sm text-slate-300">
+              Welcome, {c.fullName.split(" ")[0]}. Please read every instruction below before you begin — the timer starts the moment you click{" "}
+              <b className="text-white">Start assessment</b>.
+            </p>
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
-          <Card className="p-4">
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><Clock className="h-3.5 w-3.5" aria-hidden /> Duration</p>
-            <p className="mt-1 text-xl font-semibold">{a.durationMinutes} min</p>
-          </Card>
-          <Card className="p-4">
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><ListChecks className="h-3.5 w-3.5" aria-hidden /> Questions</p>
-            <p className="mt-1 text-xl font-semibold">{snap.totalQuestions ?? "—"}</p>
-          </Card>
-          <Card className="p-4">
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500"><FileText className="h-3.5 w-3.5" aria-hidden /> Maximum marks</p>
-            <p className="mt-1 text-xl font-semibold">{snap.totalMarks ?? "—"}</p>
-          </Card>
+            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {stats.map((s) => (
+                <div key={s.label} className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur">
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                    <s.icon className="h-3.5 w-3.5 text-brand-300" aria-hidden /> {s.label}
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">{s.value}</p>
+                </div>
+              ))}
+            </div>
+
+            {c.candidateCode && (
+              <p className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-300/40 bg-brand-300/10 px-3 py-2 text-sm">
+                <BadgeCheck className="h-4 w-4 text-brand-300" aria-hidden />
+                Candidate ID <b className="font-mono tracking-widest text-brand-300">{c.candidateCode}</b>
+                <span className="text-xs text-slate-400">· note it down; quote it when you contact the recruitment team</span>
+              </p>
+            )}
+          </div>
         </div>
 
-        <Card className="mt-6 p-6">
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900">
-            Instructions
-            <span className="attention-once inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-              <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Read carefully
-            </span>
-          </h2>
-          <ul className="mt-4 space-y-3 text-sm text-slate-700">
-            {snap.sections?.length ? (
-              <li className="flex gap-3"><ListChecks className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-                <span>Sections: {snap.sections.map((s) => `${s.title} (${s.questionCount})`).join(" · ")}</span></li>
-            ) : null}
-            {snap.questionTypes?.length ? (
-              <li className="flex gap-3"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-                <span>Question types: {snap.questionTypes.map((t) => TYPE_LABEL[t] ?? t).join(", ")}.</span></li>
-            ) : null}
-            <li className="flex gap-3"><Timer className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>The timer starts only when you click <b>Start assessment</b>. <span className="mark-hl">It is controlled by the server and keeps running if you close the browser or lose connection.</span></span></li>
-            <li className="flex gap-3"><Save className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>Answers are saved automatically. If your connection drops, keep the page open — answers sync when it returns.</span></li>
-            <li className="flex gap-3"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>Use <b>Next</b>, <b>Previous</b> or the question palette to move freely between questions. Use <b>Mark for review</b> to revisit a question later.</span></li>
-            <li className={a.negativeMarking ? "attention flex gap-3 rounded-lg border-2 bg-amber-50 p-3" : "flex gap-3"}><AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 text-amber-600${a.negativeMarking ? " blink-icon" : ""}`} aria-hidden />
-              <span>{a.negativeMarking ? <><b className="mark-hl">Negative marking applies:</b> incorrect objective answers deduct the marks shown on the question. Unanswered questions score zero.</> : "There is no negative marking. Unanswered questions score zero."}</span></li>
-            <li className="flex gap-3"><Send className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden />
-              <span>When time runs out, your saved answers are submitted automatically. <span className="mark-hl">After submission, answers cannot be changed.</span></span></li>
-            {tabRule && (
-              <li className="attention-danger flex gap-3 rounded-lg bg-red-50 p-3 text-red-800"><ShieldAlert className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                <span className="font-medium">{tabRule}</span></li>
-            )}
-          </ul>
-          {a.instructions && (
-            <div className="attention mt-6 rounded-lg border-2 bg-amber-50 p-4 text-sm text-slate-800">
-              <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
-                <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Special instructions for this test
-              </p>
-              <div className="whitespace-pre-line">{a.instructions}</div>
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* Instructions */}
+          <div className="space-y-8">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-lg font-semibold text-slate-900">Instructions</h2>
+              <span className="attention-once inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Read carefully
+              </span>
             </div>
-          )}
-        </Card>
 
-        <StartPanel paths={paths} />
+            {a.instructions && (
+              <div className="attention rounded-2xl border-2 bg-amber-50 p-5 text-sm text-slate-800">
+                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-800">
+                  <AlertTriangle className="blink-icon h-3.5 w-3.5" aria-hidden /> Special instructions for this test
+                </p>
+                <div className="whitespace-pre-line leading-relaxed">{a.instructions}</div>
+              </div>
+            )}
+
+            <Group label="How the test works">
+              <Rule n={next()} icon={Timer} title="Server-controlled timer" tone="amber">
+                The timer starts only when you click <b>Start assessment</b>.{" "}
+                <span className="mark-hl">It keeps running if you close the browser or lose your connection</span> — it never pauses.
+              </Rule>
+              <Rule n={next()} icon={Save} title="Answers save automatically">
+                Every answer is saved as you go. If the internet drops, keep the page open — your answers are kept on this device and sync when it returns.
+              </Rule>
+              <Rule n={next()} icon={CheckCircle2} title="Move freely between questions">
+                Use <b>Next</b>, <b>Previous</b> or the question palette. Use <b>Mark for review</b> to come back to a question later.
+              </Rule>
+            </Group>
+
+            <Group label="Scoring">
+              {snap.questionTypes?.length ? (
+                <Rule n={next()} icon={FileText} title="Question types">
+                  {snap.questionTypes.map((t) => TYPE_LABEL[t] ?? t).join(" · ")}
+                </Rule>
+              ) : null}
+              <Rule n={next()} icon={AlertTriangle} title={a.negativeMarking ? "Negative marking applies" : "No negative marking"} tone={a.negativeMarking ? "amber" : "brand"}>
+                {a.negativeMarking ? (
+                  <>
+                    <span className="mark-hl">A wrong objective answer deducts the marks shown on the question.</span> Unanswered questions score zero — skip if you are unsure.
+                  </>
+                ) : (
+                  "Wrong answers do not cost marks. Unanswered questions score zero, so attempt every question."
+                )}
+              </Rule>
+            </Group>
+
+            <Group label="Rules & integrity">
+              <Rule n={next()} icon={Send} title="Automatic submission" tone="amber">
+                When time runs out, your saved answers are submitted automatically. <span className="mark-hl">After submission, answers cannot be changed.</span>
+              </Rule>
+              {tabRule && (
+                <Rule n={next()} icon={ShieldAlert} title="Stay on the test page" tone="red">
+                  <span className="font-medium">{tabRule}</span>
+                </Rule>
+              )}
+              <Rule n={next()} icon={ShieldCheck} title="Work on your own">
+                No outside help, other people or other devices. Only one session is allowed — opening the test elsewhere ends this one.
+              </Rule>
+            </Group>
+          </div>
+
+          {/* Right column */}
+          <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
+            {sections.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Test structure</p>
+                <ul className="mt-3 divide-y divide-slate-100">
+                  {sections.map((s, i) => (
+                    <li key={i} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">{i + 1}</span>
+                        <span className="truncate text-slate-800">{s.title}</span>
+                      </span>
+                      <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-800 ring-1 ring-brand-200">
+                        {s.questionCount} Q
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Before you start</p>
+              <ul className="mt-3 space-y-2.5 text-sm text-slate-700">
+                <li className="flex gap-2.5"><MonitorSmartphone className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden /> Laptop or desktop with Chrome, Edge, Firefox or Safari</li>
+                <li className="flex gap-2.5"><Wifi className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden /> Stable internet connection</li>
+                <li className="flex gap-2.5"><Clock className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden /> {a.durationMinutes} free minutes without interruption</li>
+              </ul>
+            </div>
+
+            <StartPanel paths={paths} />
+          </aside>
+        </div>
       </div>
     </PublicShell>
   );
