@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { Pagination, pageOf } from "@/components/pagination";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Trash2 } from "lucide-react";
-import { deleteLatestReview } from "./actions";
+import { removeFromQueue } from "./actions";
 import { EditReviewButton } from "./edit-button";
 
 export const metadata = { title: "Review queue" };
@@ -30,6 +30,7 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
   const showIdentity = can(user.role, "candidates.view"); // evaluators review anonymously
 
   const baseWhere = {
+    reviewHiddenAt: null, // answers removed with Delete never come back to the queue
     attempt: sp.drive ? { candidate: { driveId: sp.drive } } : {},
   };
   const [drives, counts, rows] = await Promise.all([
@@ -81,7 +82,6 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
             {rows.map((r) => {
               const q = r.snapshot as unknown as { type?: string };
               const subjective = q.type === "SUBJECTIVE";
-              const latest = r.reviews[0];
               return (
                 <div key={r.id}>
                   <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -97,16 +97,18 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
                     {subjective && (
                       <div className="flex items-center gap-2">
                         <EditReviewButton targetId={`aq-${r.id}`} />
-                        {latest && (
-                          <form action={deleteLatestReview.bind(null, r.id)}>
-                            <ConfirmButton
-                              message={`Delete the latest review (score ${latest.newScore} by ${latest.reviewer.name})? The score goes back to ${latest.previousScore ?? r.aiScore ?? "the AI score"}${r.reviews.length > 1 ? "" : " and the answer returns to Needs review"}.`}
-                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-medium text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete review
-                            </ConfirmButton>
-                          </form>
-                        )}
+                        <form action={removeFromQueue.bind(null, r.id)}>
+                          <ConfirmButton
+                            message={
+                              tab.key === "done"
+                                ? "Remove this answer from the review queue? The score stays as it is."
+                                : `Remove this answer from the review queue? Its score will be accepted as ${r.finalScore ?? r.aiScore ?? 0} / ${(r.snapshot as unknown as { marks: number }).marks}. You can still change it from the candidate's page.`
+                            }
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+                          </ConfirmButton>
+                        </form>
                       </div>
                     )}
                   </div>

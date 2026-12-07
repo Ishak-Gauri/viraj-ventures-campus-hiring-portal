@@ -425,6 +425,7 @@ model AttemptQuestion {
   aiEvaluatedAt   DateTime?
   aiError         String?
   finalScore      Float?
+  reviewHiddenAt  DateTime? // removed from the review queue by staff (Delete); the answer and score stay
 
   reviews ScoreReview[]
 
