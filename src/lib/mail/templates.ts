@@ -205,7 +205,7 @@ export function teamResultEmail(b: Brand, d: ResultData): Mail {
     ["Drive", d.drive],
     ...(d.role ? ([["Job role", d.role]] as [string, string][]) : []),
     ["Score", `${d.totalScore ?? "—"} / ${d.maxScore ?? "—"} (${fmtPct(d.percentage)})`],
-    ["Rank in drive", d.rank ? `${d.rank.rank}${d.rank.tied ? " (tie)" : ""} of ${d.rank.of}` : "—"],
+    ["Rank in drive", d.rank ? `${d.rank.rank} of ${d.rank.of}` : "—"],
     ["Recommendation", words(d.recommendation)],
     ["Time taken", fmtMin(d.timeTakenSec)],
     ["Left the test window", String(d.tabSwitches)],
@@ -289,7 +289,7 @@ ${kv([
   ["Average time", fmtMin(A.avgTimeSec)],
   ["Left the test window", `${A.tabSwitchers} candidate(s)`],
 ])}
-${d.top.length ? h("Top candidates") + table(["Rank", "Name", "College", "Score"], d.top.map((t) => [`${t.rank}${t.tied ? " (tie)" : ""}`, `${t.name}${t.role ? ` · ${t.role}` : ""}`, t.college, fmtPct(t.percentage)])) : ""}
+${d.top.length ? h("Top candidates") + table(["Rank", "Name", "College", "Score"], d.top.map((t) => [String(t.rank), `${t.name}${t.role ? ` · ${t.role}` : ""}`, t.college, fmtPct(t.percentage)])) : ""}
 ${A.sections.length ? h("Sections") + table(["Section", "Avg marks", "Avg %", "Below cut-off"], A.sections.map((s) => [s.title, s.avgObtained == null ? "—" : `${Math.round(s.avgObtained * 10) / 10} / ${s.max ?? "—"}`, fmtPct(s.avgPct), String(s.belowCutoff)])) : ""}
 ${h("Score distribution")}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${bars}</table>
 ${A.roles.length > 1 ? h("By job role") + table(["Role", "Registered", "Completed", "Avg %", "Qualified"], A.roles.map((r) => [r.name, String(r.registered), String(r.completed), fmtPct(r.avgPct), String(r.qualified)])) : ""}
@@ -303,7 +303,7 @@ ${button(d.scoreboardUrl, "Open the scoreboard")}
     `Average ${fmtPct(A.avgPct)} · Median ${fmtPct(A.medianPct)} · Top ${fmtPct(A.topPct)}`,
     "",
     "Top candidates:",
-    ...d.top.map((t) => `${t.rank}${t.tied ? " (tie)" : ""}. ${t.name} — ${t.college} — ${fmtPct(t.percentage)}`),
+    ...d.top.map((t) => `${t.rank}. ${t.name} — ${t.college} — ${fmtPct(t.percentage)}`),
     "",
     "Sections:",
     ...A.sections.map((s) => `${s.title}: avg ${fmtPct(s.avgPct)}, ${s.belowCutoff} below cut-off`),

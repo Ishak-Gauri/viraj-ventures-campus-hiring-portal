@@ -199,18 +199,49 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 {tests.map(({ key, label, roleId, t }) => {
                   const nq = (t.publishedSnapshot as { totalQuestions?: number } | null)?.totalQuestions;
                   return (
-                    <div key={key} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3 text-sm">
-                      <span className="flex min-w-[180px] items-center gap-2 font-semibold text-slate-900">
-                        <BriefcaseBusiness className="h-4 w-4 text-brand-600" aria-hidden /> {label}
-                      </span>
-                      <span className="flex items-center gap-1.5 text-slate-600"><FileText className="h-4 w-4 text-slate-400" aria-hidden /> {t.title} (v{t.version})</span>
-                      <span className="flex items-center gap-1.5 text-slate-600"><Clock className="h-4 w-4 text-slate-400" aria-hidden /> {t.durationMinutes} min{nq ? ` · ${nq} questions` : ""} · pass {t.passPercentage}%</span>
-                      <StatusBadge status={t.status} />
-                      <span className="ml-auto flex flex-wrap gap-3 text-sm font-medium">
-                        <Link href={`/console/questions/by-drive/test/${t.id}?drive=${driveInfo.id}${roleId ? `&role=${roleId}` : ""}`} className="text-brand-700 hover:underline">Questions</Link>
-                        <Link href={`/console/assessments/${t.id}`} className="text-brand-700 hover:underline">Open test</Link>
-                        <Link href={listHref(roleId && !roleSel ? { role: label } : {})} className="inline-flex items-center gap-1 text-brand-700 hover:underline"><Users className="h-3.5 w-3.5" /> Students</Link>
-                      </span>
+                    <div key={key} className="grid items-center gap-3 px-5 py-4 text-sm transition hover:bg-slate-50/70 lg:grid-cols-[minmax(0,1fr)_auto_auto]">
+                      {/* Role + test name */}
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 ring-1 ring-brand-200">
+                          <BriefcaseBusiness className="h-4 w-4 text-brand-700" aria-hidden />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">{label}</p>
+                          <p className="flex items-center gap-1 truncate text-xs text-slate-500">
+                            <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden /> {t.title} · v{t.version}
+                          </p>
+                        </div>
+                      </div>
+                      {/* Facts as chips */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                          <Clock className="h-3.5 w-3.5 text-slate-500" aria-hidden /> {t.durationMinutes} min
+                        </span>
+                        {nq ? <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{nq} questions</span> : null}
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">Pass {t.passPercentage}%</span>
+                        <StatusBadge status={t.status} />
+                      </div>
+                      {/* Actions */}
+                      <div className="flex flex-wrap items-center gap-1.5 lg:justify-end">
+                        <Link
+                          href={`/console/questions/by-drive/test/${t.id}?drive=${driveInfo.id}${roleId ? `&role=${roleId}` : ""}`}
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-800"
+                        >
+                          Questions
+                        </Link>
+                        <Link
+                          href={`/console/assessments/${t.id}`}
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-800"
+                        >
+                          Open test
+                        </Link>
+                        <Link
+                          href={listHref(roleId && !roleSel ? { role: label } : {})}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-ink px-3 text-xs font-semibold text-brand-300 hover:brightness-125"
+                        >
+                          <Users className="h-3.5 w-3.5" aria-hidden /> Students
+                        </Link>
+                      </div>
                     </div>
                   );
                 })}
@@ -346,7 +377,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                                       ? "inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-800"
                                       : "inline-flex items-center gap-1 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700"
                                 }
-                                title={r.tied ? "Same score as another candidate" : undefined}
                               >
                                 {r.rank === 1 && <Trophy className="h-3.5 w-3.5" aria-hidden />}#{r.rank}
                                 <span className="text-xs font-normal text-slate-500">/ {r.of}</span>
@@ -354,7 +384,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                             ) : (
                               "—"
                             )}
-                            {r?.tied && <span className="block text-[10px] uppercase text-slate-400">tie</span>}
                           </TD>
                           <TD><DecisionSelect attemptId={a.id} candidateId={a.candidate.id} current={a.hrDecision} /></TD>
                         </TR>

@@ -57,7 +57,7 @@ test("team result mail lists section marks and rank", () => {
   });
   assert.match(m.subject, /80\.0%/);
   assert.match(m.text, /Aptitude: 8 \/ 10/);
-  assert.match(m.text, /Rank in drive: 1 \(tie\) of 12/);
+  assert.match(m.text, /Rank in drive: 1 of 12/);
 });
 
 test("drive report mail renders with an empty drive", () => {
