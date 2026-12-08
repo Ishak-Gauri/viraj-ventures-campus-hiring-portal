@@ -70,62 +70,198 @@
   user-select: none;
 }
 
-/* Reduced Motion */
+/* Reduced Motion
+   NOTE: the three .notice-* classes (the blinking "Before you begin" box and the
+   red tab-monitoring warning) are intentionally EXEMPT from this rule. They are
+   important rules the candidate must see, and the old rule here switched their
+   animation off completely on any PC with "Show animations" turned off in
+   Windows, which is why only one static shade was visible. */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *:not(.notice-amber):not(.notice-red),
+  *:not(.notice-amber):not(.notice-red)::before,
+  *:not(.notice-amber):not(.notice-red)::after {
     animation: none !important;
     transition: none !important;
   }
 }
 
-/* ─── Student instructions: premium attention effects (they keep repeating) ─────────
-   .attention          amber box: double blink every 5 s, a soft glow ring, and a light sheen
-                       sweeping across — repeats for as long as the page is open
-   .attention-danger   same in red (tab-switch / auto-submit rules)
-   .attention-once     blinks 4 times only (used inside the running test, so it does not distract)
+/* ─── Blinking notices (drive page + registration form) ──────────────────────────────
+   .notice-amber       "Before you begin" box: pale yellow <-> bright yellow + glow
+   .notice-red         tab-monitoring warning in the form: light red <-> strong red + glow
+   .notice-icon-blink  warning icon inside them: stays visible, gently pulses in size
+   One uniform colour family per box; no per-line highlights. */
+@keyframes notice-amber-blink {
+  0%,
+  100% {
+    background-color: #fffbeb;
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+  50% {
+    background-color: #fde68a;
+    border-color: #d97706;
+    box-shadow:
+      0 0 0 5px rgba(245, 158, 11, 0.3),
+      0 0 22px rgba(245, 158, 11, 0.5);
+  }
+}
+
+@keyframes notice-red-blink {
+  0%,
+  100% {
+    background-color: #fef2f2;
+    border-color: #fca5a5;
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+  50% {
+    background-color: #fecaca;
+    border-color: #dc2626;
+    box-shadow:
+      0 0 0 4px rgba(220, 38, 38, 0.25),
+      0 0 18px rgba(220, 38, 38, 0.45);
+  }
+}
+
+/* Icon never fades out: it stays fully visible and only pulses in size. */
+@keyframes notice-icon-blink {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+.notice-amber {
+  background-color: #fffbeb;
+  border-color: #f59e0b;
+  animation: notice-amber-blink 1.4s ease-in-out infinite;
+}
+
+.notice-red {
+  background-color: #fef2f2;
+  border-color: #dc2626;
+  animation: notice-red-blink 1.4s ease-in-out infinite;
+}
+
+.notice-icon-blink {
+  animation: notice-icon-blink 1.4s ease-in-out infinite;
+}
+
+/* With "reduce motion" the box colour blink stays (a safe ~0.7 Hz),
+   but the icon stays still. */
+@media (prefers-reduced-motion: reduce) {
+  .notice-icon-blink {
+    animation: none;
+  }
+}
+
+/* ─── Older attention effects (still used by the instructions / test screens) ───────
+   .attention          amber box: double blink every 5 s, glow ring and light sheen
+   .attention-danger   same in red
+   .attention-once     blinks 4 times only (used inside the running test)
    .attention-badge    small pill with a pulsing ring + live dot ("Read carefully")
    .blink-icon         a small icon that keeps blinking
    .mark-hl            highlighter pen: draws itself in, then shines every few seconds
-   Turned off for people who ask for reduced motion (rule above); the highlight colour stays. */
+   The drive page and registration form no longer use these; they use .notice-* above.
+   Turned off for people who ask for reduced motion (rule above). */
 @keyframes attn-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 /* Two quick blinks, then rest — one cycle every 5 s */
 @keyframes attn-double-blink {
-  0%, 18%, 100% { opacity: 1; }
-  4%, 12% { opacity: 0.45; }
-  8% { opacity: 1; }
+  0%,
+  18%,
+  100% {
+    opacity: 1;
+  }
+  4%,
+  12% {
+    opacity: 0.45;
+  }
+  8% {
+    opacity: 1;
+  }
 }
 @keyframes attn-glow-amber {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0), 0 1px 2px rgba(0, 0, 0, 0.04); }
-  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28), 0 8px 24px -8px rgba(245, 158, 11, 0.45); }
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(245, 158, 11, 0),
+      0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(245, 158, 11, 0.28),
+      0 8px 24px -8px rgba(245, 158, 11, 0.45);
+  }
 }
 @keyframes attn-glow-red {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 1px 2px rgba(0, 0, 0, 0.04); }
-  50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.24), 0 8px 24px -8px rgba(220, 38, 38, 0.45); }
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 rgba(220, 38, 38, 0),
+      0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+  50% {
+    box-shadow:
+      0 0 0 6px rgba(220, 38, 38, 0.24),
+      0 8px 24px -8px rgba(220, 38, 38, 0.45);
+  }
 }
 @keyframes attn-sheen {
-  0% { transform: translateX(-120%) skewX(-18deg); }
-  35%, 100% { transform: translateX(260%) skewX(-18deg); }
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  35%,
+  100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
 }
 @keyframes attn-ring {
-  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+  }
 }
 @keyframes attn-dot {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.6); opacity: 0.4; }
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.4;
+  }
 }
 @keyframes hl-draw {
-  from { background-size: 0% 100%; }
-  to { background-size: 100% 100%; }
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
 }
 @keyframes hl-shine {
-  0%, 80%, 100% { filter: brightness(1); }
-  88% { filter: brightness(1.12) saturate(1.3); }
+  0%,
+  80%,
+  100% {
+    filter: brightness(1);
+  }
+  88% {
+    filter: brightness(1.12) saturate(1.3);
+  }
 }
 
 .attention,
@@ -143,16 +279,25 @@
   width: 40%;
   pointer-events: none;
   z-index: 1;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.7),
+    transparent
+  );
   animation: attn-sheen 4.5s ease-in-out 1s infinite;
 }
 .attention {
   border-color: rgb(245 158 11);
-  animation: attn-double-blink 5s ease-in-out infinite, attn-glow-amber 2.5s ease-in-out infinite;
+  animation:
+    attn-double-blink 5s ease-in-out infinite,
+    attn-glow-amber 2.5s ease-in-out infinite;
 }
 .attention-danger {
   border: 1px solid rgb(220 38 38);
-  animation: attn-double-blink 5s ease-in-out 0.6s infinite, attn-glow-red 2.5s ease-in-out infinite;
+  animation:
+    attn-double-blink 5s ease-in-out 0.6s infinite,
+    attn-glow-red 2.5s ease-in-out infinite;
 }
 .attention-once {
   animation: attn-blink 0.7s ease-in-out 0s 4;
@@ -175,14 +320,19 @@
   animation: attn-blink 1.2s ease-in-out infinite;
 }
 .mark-hl {
-  background-image: linear-gradient(transparent 50%, rgba(250, 204, 21, 0.6) 50%);
+  background-image: linear-gradient(
+    transparent 50%,
+    rgba(250, 204, 21, 0.6) 50%
+  );
   background-repeat: no-repeat;
   background-size: 100% 100%;
   border-radius: 2px;
   padding: 0 2px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  animation: hl-draw 0.9s ease-out 0.4s both, hl-shine 5s ease-in-out 1.5s infinite;
+  animation:
+    hl-draw 0.9s ease-out 0.4s both,
+    hl-shine 5s ease-in-out 1.5s infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -62,10 +62,27 @@ const TEXT_DELAY = 2500;
 const VISIT_DELAY = 4000;
 const LETTERS = "ABCDEFGHIJ";
 
+/**
+ * Same page width as the home page and the rest of the candidate side
+ * (keep in sync with PUBLIC_CONTAINER in components/public-shell.tsx).
+ * Hard-coded here because this is a client component and public-shell is a server component.
+ */
+const CONTAINER = "mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-10";
+
 const lsKey = (id: string) => `cr:pending:${id}`;
-const isAnswered = (q: Q) => (q.type === "SUBJECTIVE" ? q.answerText.trim().length > 0 : q.answerOptionIds.length > 0);
+const isAnswered = (q: Q) =>
+  q.type === "SUBJECTIVE"
+    ? q.answerText.trim().length > 0
+    : q.answerOptionIds.length > 0;
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
-const withStatus = (q: Q): Q => ({ ...q, status: isAnswered(q) ? "ANSWERED" : q.status === "NOT_VISITED" ? "NOT_VISITED" : "NOT_ANSWERED" });
+const withStatus = (q: Q): Q => ({
+  ...q,
+  status: isAnswered(q)
+    ? "ANSWERED"
+    : q.status === "NOT_VISITED"
+      ? "NOT_VISITED"
+      : "NOT_ANSWERED",
+});
 
 function fmt(ms: number) {
   const t = Math.ceil(ms / 1000);
@@ -93,7 +110,9 @@ export function ExamClient({
   const [idx, setIdx] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [online, setOnline] = useState(true);
-  const [fatal, setFatal] = useState<{ title: string; message: string } | null>(null);
+  const [fatal, setFatal] = useState<{ title: string; message: string } | null>(
+    null,
+  );
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -117,7 +136,9 @@ export function ExamClient({
 
   // ─── Server-authoritative clock ────────────────────────────────────
   const offset = useRef(new Date(initial.serverNow).getTime() - Date.now());
-  const expiresAt = initial.expiresAt ? new Date(initial.expiresAt).getTime() : Date.now();
+  const expiresAt = initial.expiresAt
+    ? new Date(initial.expiresAt).getTime()
+    : Date.now();
   const [now, setNow] = useState(() => Date.now() + offset.current);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() + offset.current), 1000);
@@ -125,7 +146,9 @@ export function ExamClient({
   }, []);
   const remainingMs = Math.max(0, expiresAt - now);
   // Count-up clock: time used since the test started, out of the total allowed.
-  const startedAtMs = initial.startedAt ? new Date(initial.startedAt).getTime() : expiresAt;
+  const startedAtMs = initial.startedAt
+    ? new Date(initial.startedAt).getTime()
+    : expiresAt;
   const totalMs = Math.max(0, expiresAt - startedAtMs);
   const elapsedMs = Math.min(totalMs, Math.max(0, now - startedAtMs));
   const leaving = useRef(false); // true while the page is reloading / closing — never a violation
@@ -134,7 +157,11 @@ export function ExamClient({
   // ─── Persistence helpers ───────────────────────────────────────────
   const persist = useCallback(() => {
     try {
-      if (pending.current.size) localStorage.setItem(lsKey(initial.attemptId), JSON.stringify([...pending.current.values()]));
+      if (pending.current.size)
+        localStorage.setItem(
+          lsKey(initial.attemptId),
+          JSON.stringify([...pending.current.values()]),
+        );
       else localStorage.removeItem(lsKey(initial.attemptId));
     } catch {
       /* storage unavailable — server save still works */
@@ -156,11 +183,19 @@ export function ExamClient({
         router.replace(paths.submitted);
         return true;
       }
-      if (code === "SESSION_REPLACED" || code === "NO_SESSION" || code === "NOT_FOUND") {
+      if (
+        code === "SESSION_REPLACED" ||
+        code === "NO_SESSION" ||
+        code === "NOT_FOUND"
+      ) {
         done.current = true;
         setFatal({
-          title: code === "SESSION_REPLACED" ? "Session opened elsewhere" : "Session expired",
-          message: message ?? "Please resume your assessment from the drive page.",
+          title:
+            code === "SESSION_REPLACED"
+              ? "Session opened elsewhere"
+              : "Session expired",
+          message:
+            message ?? "Please resume your assessment from the drive page.",
         });
         return true;
       }
@@ -210,7 +245,9 @@ export function ExamClient({
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
-          for (const it of items) if (pending.current.get(it.id)?.seq === it.seq) pending.current.delete(it.id);
+          for (const it of items)
+            if (pending.current.get(it.id)?.seq === it.seq)
+              pending.current.delete(it.id);
           persist();
           retryDelay.current = 2000;
           if (typeof data.serverNow === "string") {
@@ -243,7 +280,12 @@ export function ExamClient({
       if (done.current) return;
       const seq = (seqs.current.get(id) ?? 0) + 1;
       seqs.current.set(id, seq);
-      pending.current.set(id, { ...(pending.current.get(id) ?? {}), ...patch, id, seq });
+      pending.current.set(id, {
+        ...(pending.current.get(id) ?? {}),
+        ...patch,
+        id,
+        seq,
+      });
       persist();
       setSaveState((s) => (s === "offline" ? s : "pending"));
       schedule(delay);
@@ -258,13 +300,23 @@ export function ExamClient({
   // ─── Recovery: restore unsent local answers after refresh ─────────
   useEffect(() => {
     try {
-      const savedIdx = Number(sessionStorage.getItem(`cr:idx:${initial.attemptId}`));
-      if (Number.isInteger(savedIdx) && savedIdx > 0 && savedIdx < initial.questions.length) setIdx(savedIdx);
+      const savedIdx = Number(
+        sessionStorage.getItem(`cr:idx:${initial.attemptId}`),
+      );
+      if (
+        Number.isInteger(savedIdx) &&
+        savedIdx > 0 &&
+        savedIdx < initial.questions.length
+      )
+        setIdx(savedIdx);
       const raw = localStorage.getItem(lsKey(initial.attemptId));
       if (!raw) return;
       const byId = new Map(initial.questions.map((q) => [q.id, q]));
-      const restore = (JSON.parse(raw) as PendingItem[]).filter((it) => byId.has(it.id) && it.seq > byId.get(it.id)!.saveSeq);
-      if (!restore.length) return localStorage.removeItem(lsKey(initial.attemptId));
+      const restore = (JSON.parse(raw) as PendingItem[]).filter(
+        (it) => byId.has(it.id) && it.seq > byId.get(it.id)!.saveSeq,
+      );
+      if (!restore.length)
+        return localStorage.removeItem(lsKey(initial.attemptId));
       for (const it of restore) {
         pending.current.set(it.id, it);
         seqs.current.set(it.id, it.seq);
@@ -304,7 +356,10 @@ export function ExamClient({
     };
     const pageHide = () => {
       if (!pending.current.size || done.current) return;
-      const blob = new Blob([JSON.stringify({ items: [...pending.current.values()] })], { type: "application/json" });
+      const blob = new Blob(
+        [JSON.stringify({ items: [...pending.current.values()] })],
+        { type: "application/json" },
+      );
       navigator.sendBeacon?.("/api/attempt/save", blob);
     };
     setOnline(navigator.onLine);
@@ -344,9 +399,15 @@ export function ExamClient({
     // page the moment it is hidden, so the report goes out with sendBeacon (survives backgrounding)
     // and is sent again when the candidate returns (or reloads). The server counts each id once.
     const VKEY = `cr:viol:${initial.attemptId}`;
-    const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+    const newId = () =>
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-    const handle = (data: { action?: string; count?: number; remaining?: number }, items: { id: string; seq: number }[]) => {
+    const handle = (
+      data: { action?: string; count?: number; remaining?: number },
+      items: { id: string; seq: number }[],
+    ) => {
       if (data.action === "SESSION_ELSEWHERE") {
         done.current = true;
         window.location.replace(paths.home);
@@ -359,7 +420,9 @@ export function ExamClient({
         return;
       }
       if (data.action === "WARN") {
-        for (const it of items) if (pending.current.get(it.id)?.seq === it.seq) pending.current.delete(it.id);
+        for (const it of items)
+          if (pending.current.get(it.id)?.seq === it.seq)
+            pending.current.delete(it.id);
         persist();
         setTabWarning(
           (data.remaining ?? 0) > 0
@@ -404,9 +467,18 @@ export function ExamClient({
       try {
         localStorage.setItem(VKEY, vid);
       } catch {}
-      if (hidden && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      if (
+        hidden &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.sendBeacon === "function"
+      ) {
         const items = [...pending.current.values()];
-        const sent = navigator.sendBeacon("/api/attempt/violation", new Blob([JSON.stringify({ items, vid })], { type: "application/json" }));
+        const sent = navigator.sendBeacon(
+          "/api/attempt/violation",
+          new Blob([JSON.stringify({ items, vid })], {
+            type: "application/json",
+          }),
+        );
         if (sent) return; // the answer is collected by reconcile() when the page is visible again
       }
       void reconcile();
@@ -427,7 +499,8 @@ export function ExamClient({
       if (!proctor.strictFocus) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
-        if (!document.hasFocus() && document.visibilityState === "visible") trigger(false);
+        if (!document.hasFocus() && document.visibilityState === "visible")
+          trigger(false);
       }, 3000);
     };
     const onFocus = () => {
@@ -446,7 +519,10 @@ export function ExamClient({
     // Heartbeat while the page is open and visible: lets the server notice a closed test page.
     const ping = () => {
       if (done.current || document.visibilityState !== "visible") return;
-      void fetch("/api/attempt/ping", { method: "POST", keepalive: true }).catch(() => undefined);
+      void fetch("/api/attempt/ping", {
+        method: "POST",
+        keepalive: true,
+      }).catch(() => undefined);
     };
     const beat = setInterval(ping, 20_000);
     const onVisiblePing = () => {
@@ -464,7 +540,15 @@ export function ExamClient({
       window.removeEventListener("focus", onFocus);
       if (blurTimer) clearTimeout(blurTimer);
     };
-  }, [proctor.policy, proctor.strictFocus, clearLocal, persist, initial.attemptId, paths.home, paths.submitted]);
+  }, [
+    proctor.policy,
+    proctor.strictFocus,
+    clearLocal,
+    persist,
+    initial.attemptId,
+    paths.home,
+    paths.submitted,
+  ]);
 
   // ─── Navigation ────────────────────────────────────────────────────
   const current = questions[idx];
@@ -488,7 +572,10 @@ export function ExamClient({
       setIdx(i);
       setPaletteOpen(false);
       setReviewOpen(false);
-      questionTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+      questionTop.current?.scrollIntoView({
+        block: "start",
+        behavior: "smooth",
+      });
     },
     [questions.length],
   );
@@ -527,7 +614,8 @@ export function ExamClient({
       submittingRef.current = true;
       setSubmitting(true);
       setSubmitError(null);
-      for (let i = 0; i < 3 && pending.current.size && !done.current; i++) await flushRef.current();
+      for (let i = 0; i < 3 && pending.current.size && !done.current; i++)
+        await flushRef.current();
       if (done.current) return;
       try {
         const res = await fetch("/api/attempt/submit", {
@@ -551,7 +639,9 @@ export function ExamClient({
           router.replace(paths.submitted);
           return;
         }
-        setSubmitError("Could not submit. Check your connection and try again — your saved answers are safe.");
+        setSubmitError(
+          "Could not submit. Check your connection and try again — your saved answers are safe.",
+        );
         submittingRef.current = false;
         setSubmitting(false);
       }
@@ -563,7 +653,9 @@ export function ExamClient({
     if (remainingMs <= 0) void submit("TIMER_CLIENT");
     else if (remainingMs <= 60_000 && !warned.current.one) {
       warned.current.one = true;
-      setWarning("1 minute remaining. Your answers will be submitted automatically when time runs out.");
+      setWarning(
+        "1 minute remaining. Your answers will be submitted automatically when time runs out.",
+      );
     } else if (remainingMs <= 5 * 60_000 && !warned.current.five) {
       warned.current.five = true;
       setWarning("5 minutes remaining.");
@@ -572,7 +664,13 @@ export function ExamClient({
 
   // ─── Derived ───────────────────────────────────────────────────────
   const counts = useMemo(() => {
-    const c = { total: questions.length, answered: 0, notAnswered: 0, notVisited: 0, marked: 0 };
+    const c = {
+      total: questions.length,
+      answered: 0,
+      notAnswered: 0,
+      notVisited: 0,
+      marked: 0,
+    };
     for (const q of questions) {
       if (q.status === "ANSWERED") c.answered++;
       else if (q.status === "NOT_VISITED") c.notVisited++;
@@ -583,10 +681,12 @@ export function ExamClient({
   }, [questions]);
 
   const sections = useMemo(() => {
-    const out: { id: string; title: string; items: { q: Q; i: number }[] }[] = [];
+    const out: { id: string; title: string; items: { q: Q; i: number }[] }[] =
+      [];
     questions.forEach((q, i) => {
       let s = out.find((x) => x.id === q.sectionId);
-      if (!s) out.push((s = { id: q.sectionId, title: q.sectionTitle, items: [] }));
+      if (!s)
+        out.push((s = { id: q.sectionId, title: q.sectionTitle, items: [] }));
       s.items.push({ q, i });
     });
     return out;
@@ -597,22 +697,34 @@ export function ExamClient({
   const low = remainingMs <= 5 * 60_000;
 
   const palette = (
-    <Palette sections={sections} currentIdx={idx} onSelect={goTo} counts={counts} />
+    <Palette
+      sections={sections}
+      currentIdx={idx}
+      onSelect={goTo}
+      counts={counts}
+    />
   );
 
   return (
     <div className="min-h-dvh bg-[#f6f4ef]">
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-brand-500/20 bg-ink text-white">
-        <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-3 py-2 sm:px-6">
-          <BrandMark compact />
+        <div
+          className={`${CONTAINER} flex min-h-16 items-center gap-2 py-2 sm:gap-3`}
+        >
+          <div className="min-w-0 shrink">
+            <BrandMark compact />
+          </div>
           <div className="hidden min-w-0 flex-1 sm:block">
-            <p className="break-words text-sm font-semibold text-white">{initial.assessmentTitle}</p>
+            <p className="break-words text-sm font-semibold text-white">
+              {initial.assessmentTitle}
+            </p>
             <p className="break-words text-xs text-slate-400">
-              {initial.candidateName} · {initial.rollNumber}{initial.candidateCode ? ` · ID ${initial.candidateCode}` : ""}
+              {initial.candidateName} · {initial.rollNumber}
+              {initial.candidateCode ? ` · ID ${initial.candidateCode}` : ""}
             </p>
           </div>
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <SaveIndicator state={online ? saveState : "offline"} />
             <div
               role="timer"
@@ -620,15 +732,34 @@ export function ExamClient({
               aria-label={`Time used ${fmt(elapsedMs)} of ${fmt(totalMs)}, ${fmt(remainingMs)} remaining`}
               title={`${fmt(remainingMs)} remaining`}
               className={cn(
-                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-sm font-semibold tabular-nums",
-                low ? "bg-red-600 text-white ring-1 ring-red-400 animate-pulse" : "bg-white/10 text-brand-200 ring-1 ring-brand-500/30",
+                "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 font-mono text-xs font-semibold tabular-nums sm:gap-1.5 sm:px-3 sm:text-sm",
+                low
+                  ? "bg-red-600 text-white ring-1 ring-red-400 animate-pulse"
+                  : "bg-white/10 text-brand-200 ring-1 ring-brand-500/30",
               )}
             >
-              <Timer className="h-4 w-4" aria-hidden />
-              {fmt(elapsedMs)}
-              <span className={low ? "text-white/80" : "text-slate-400"}>/ {fmt(totalMs)}</span>
+              <Timer
+                className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4"
+                aria-hidden
+              />
+              <span>{fmt(elapsedMs)}</span>
+              {/* total time is hidden only on very narrow phones (< 360px) so the timer never wraps */}
+              <span
+                className={cn(
+                  "max-[359px]:hidden",
+                  low ? "text-white/80" : "text-slate-400",
+                )}
+              >
+                / {fmt(totalMs)}
+              </span>
             </div>
-            <Button variant="secondary" size="sm" className="lg:hidden ring-1 ring-brand-500/30" onClick={() => setPaletteOpen(true)} aria-label="Open question palette">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="shrink-0 whitespace-nowrap lg:hidden ring-1 ring-brand-500/30"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open question palette"
+            >
               <LayoutGrid className="h-4 w-4" />
               <span className="tabular-nums">
                 {counts.answered}/{counts.total}
@@ -638,55 +769,96 @@ export function ExamClient({
         </div>
         {(!online || saveState === "offline") && (
           <div className="flex items-center justify-center gap-2 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900">
-            <CloudOff className="h-3.5 w-3.5" aria-hidden /> Connection lost — keep answering; your answers are kept on this device and will be saved when you reconnect. The timer keeps running.
+            <CloudOff className="h-3.5 w-3.5" aria-hidden /> Connection lost —
+            keep answering; your answers are kept on this device and will be
+            saved when you reconnect. The timer keeps running.
           </div>
         )}
       </header>
 
       {proctor.rule && (
         <div className="attention-once bg-red-600/95 px-4 py-1.5 text-center text-xs font-semibold text-white">
-          <AlertTriangle className="blink-icon mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
+          <AlertTriangle
+            className="blink-icon mr-1.5 inline h-3.5 w-3.5 align-[-2px]"
+            aria-hidden
+          />
           {proctor.rule}
         </div>
       )}
 
       {warning && (
-        <div role="alert" className="mx-auto mt-3 flex max-w-7xl items-center justify-between gap-3 px-3 sm:px-6">
-          <div key={warning} className="attention-once flex w-full items-center justify-between rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900">
-            <span className="flex items-center gap-2"><AlertTriangle className="blink-icon h-4 w-4" aria-hidden /> {warning}</span>
-            <button onClick={() => setWarning(null)} aria-label="Dismiss" className="rounded p-1 hover:bg-amber-100"><X className="h-4 w-4" /></button>
+        <div
+          role="alert"
+          className={`${CONTAINER} mt-3 flex items-center justify-between gap-3`}
+        >
+          <div
+            key={warning}
+            className="attention-once flex w-full items-center justify-between rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900"
+          >
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="blink-icon h-4 w-4" aria-hidden />{" "}
+              {warning}
+            </span>
+            <button
+              onClick={() => setWarning(null)}
+              aria-label="Dismiss"
+              className="rounded p-1 hover:bg-amber-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
 
-      <div className="mx-auto grid max-w-7xl gap-5 px-3 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div
+        className={`${CONTAINER} grid gap-5 py-5 lg:grid-cols-[minmax(0,1fr)_320px]`}
+      >
         {/* Question */}
-        <section ref={questionTop} aria-labelledby="q-title" className="scroll-mt-24 rounded-xl border border-slate-200 bg-white shadow-card">
+        <section
+          ref={questionTop}
+          aria-labelledby="q-title"
+          className="scroll-mt-24 rounded-xl border border-slate-200 bg-white shadow-card"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
             <div className="text-sm">
-              <span className="font-medium text-brand-700">{current.sectionTitle}</span>
+              <span className="font-medium text-brand-700">
+                {current.sectionTitle}
+              </span>
               <span className="mx-2 text-slate-300">|</span>
               <span id="q-title" className="font-semibold text-slate-900">
                 Question {idx + 1} of {questions.length}
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs">
-              <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 ring-1 ring-emerald-200">+{current.marks} marks</span>
+              <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 ring-1 ring-emerald-200">
+                +{current.marks} marks
+              </span>
               {current.negativeMarks > 0 && current.type !== "SUBJECTIVE" && (
-                <span className="rounded-md bg-red-50 px-2 py-0.5 font-medium text-red-700 ring-1 ring-red-200">−{current.negativeMarks} if wrong</span>
+                <span className="rounded-md bg-red-50 px-2 py-0.5 font-medium text-red-700 ring-1 ring-red-200">
+                  −{current.negativeMarks} if wrong
+                </span>
               )}
               {current.type === "MULTIPLE_CHOICE" && (
-                <span className="rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-brand-200">Select all that apply</span>
+                <span className="rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-brand-200">
+                  Select all that apply
+                </span>
               )}
             </div>
           </div>
 
           <div className="px-5 py-6 sm:px-7">
-            <RichText text={current.stem} className="no-select text-base leading-relaxed text-slate-900" />
+            <RichText
+              text={current.stem}
+              className="no-select text-base leading-relaxed text-slate-900"
+            />
 
             <div className="mt-6">
               {current.type === "SUBJECTIVE" ? (
-                <SubjectiveAnswer q={current} onChange={(t) => setText(current, t)} onBlur={() => void flushRef.current()} />
+                <SubjectiveAnswer
+                  q={current}
+                  onChange={(t) => setText(current, t)}
+                  onBlur={() => void flushRef.current()}
+                />
               ) : (
                 <fieldset>
                   <legend className="sr-only">Answer options</legend>
@@ -698,20 +870,35 @@ export function ExamClient({
                           key={o.id}
                           className={cn(
                             "flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 transition",
-                            selected ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                            selected
+                              ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500"
+                              : "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
                           )}
                         >
                           <input
-                            type={current.type === "MULTIPLE_CHOICE" ? "checkbox" : "radio"}
+                            type={
+                              current.type === "MULTIPLE_CHOICE"
+                                ? "checkbox"
+                                : "radio"
+                            }
                             name={`q-${current.id}`}
                             checked={selected}
                             onChange={() => selectOption(current, o.id)}
                             className="mt-1 h-4 w-4 shrink-0 accent-brand-700"
                           />
-                          <span className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-semibold", selected ? "bg-ink text-brand-300" : "bg-slate-100 text-slate-600")}>
+                          <span
+                            className={cn(
+                              "grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-semibold",
+                              selected
+                                ? "bg-ink text-brand-300"
+                                : "bg-slate-100 text-slate-600",
+                            )}
+                          >
                             {LETTERS[i]}
                           </span>
-                          <span className="no-select pt-0.5 text-sm text-slate-800">{o.text}</span>
+                          <span className="no-select pt-0.5 text-sm text-slate-800">
+                            {o.text}
+                          </span>
                         </label>
                       );
                     })}
@@ -723,11 +910,27 @@ export function ExamClient({
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
             <div className="flex flex-wrap gap-2">
-              <Button variant={current.markedForReview ? "secondary" : "outline"} size="sm" onClick={() => toggleMark(current)} aria-pressed={current.markedForReview}>
-                {current.markedForReview ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-                {current.markedForReview ? "Marked for review" : "Mark for review"}
+              <Button
+                variant={current.markedForReview ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => toggleMark(current)}
+                aria-pressed={current.markedForReview}
+              >
+                {current.markedForReview ? (
+                  <BookmarkCheck className="h-4 w-4" />
+                ) : (
+                  <Bookmark className="h-4 w-4" />
+                )}
+                {current.markedForReview
+                  ? "Marked for review"
+                  : "Mark for review"}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => clearResponse(current)} disabled={!isAnswered(current)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => clearResponse(current)}
+                disabled={!isAnswered(current)}
+              >
                 <Eraser className="h-4 w-4" /> Clear response
               </Button>
             </div>
@@ -750,31 +953,58 @@ export function ExamClient({
           </div>
         </section>
 
-        {/* Desktop palette */}
-        <aside className="hidden lg:block">
-          <div className="sticky top-24 space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card">{palette}</div>
-            <Button variant="secondary" className="w-full" onClick={() => setReviewOpen(true)}>
+        {/* Question palette + Review & submit.
+            Desktop (lg+): sticky column on the right.
+            Phone / tablet: always visible, directly BELOW the question. */}
+        <aside>
+          <div className="space-y-4 lg:sticky lg:top-24">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card">
+              {palette}
+            </div>
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => setReviewOpen(true)}
+            >
               Review &amp; submit
             </Button>
           </div>
         </aside>
       </div>
 
-      {/* Mobile palette drawer */}
+      {/* Mobile palette drawer (opened from the button in the header) */}
       {paletteOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Question palette">
-          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setPaletteOpen(false)} />
+        <div
+          className="fixed inset-0 z-40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Question palette"
+        >
+          <div
+            className="absolute inset-0 bg-slate-900/50"
+            onClick={() => setPaletteOpen(false)}
+          />
           <div className="absolute inset-y-0 right-0 flex w-[88%] max-w-sm flex-col bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
               <p className="font-semibold">Questions</p>
-              <button onClick={() => setPaletteOpen(false)} className="rounded-md p-1 hover:bg-slate-100" aria-label="Close">
+              <button
+                onClick={() => setPaletteOpen(false)}
+                className="rounded-md p-1 hover:bg-slate-100"
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">{palette}</div>
             <div className="border-t border-slate-100 p-4">
-              <Button variant="secondary" className="w-full" onClick={() => { setPaletteOpen(false); setReviewOpen(true); }}>
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => {
+                  setPaletteOpen(false);
+                  setReviewOpen(true);
+                }}
+              >
                 Review &amp; submit
               </Button>
             </div>
@@ -793,7 +1023,12 @@ export function ExamClient({
             <Button variant="outline" onClick={() => setReviewOpen(false)}>
               Back to questions
             </Button>
-            <Button onClick={() => { setReviewOpen(false); setConfirmOpen(true); }}>
+            <Button
+              onClick={() => {
+                setReviewOpen(false);
+                setConfirmOpen(true);
+              }}
+            >
               Submit assessment <Send className="h-4 w-4" />
             </Button>
           </>
@@ -802,12 +1037,24 @@ export function ExamClient({
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Total" value={counts.total} />
           <Stat label="Answered" value={counts.answered} tone="green" />
-          <Stat label="Unanswered" value={counts.notAnswered + counts.notVisited} tone="red" />
+          <Stat
+            label="Unanswered"
+            value={counts.notAnswered + counts.notVisited}
+            tone="red"
+          />
           <Stat label="Marked for review" value={counts.marked} tone="violet" />
         </dl>
-        <p className="mt-5 text-sm text-slate-600">Select any question to go back and change your answer.</p>
+        <p className="mt-5 text-sm text-slate-600">
+          Select any question to go back and change your answer.
+        </p>
         <div className="mt-3">
-          <Palette sections={sections} currentIdx={idx} onSelect={goTo} counts={counts} hideLegend />
+          <Palette
+            sections={sections}
+            currentIdx={idx}
+            onSelect={goTo}
+            counts={counts}
+            hideLegend
+          />
         </div>
       </Modal>
 
@@ -820,34 +1067,61 @@ export function ExamClient({
         dismissible={!submitting}
         footer={
           <>
-            <Button variant="outline" disabled={submitting} onClick={() => setConfirmOpen(false)}>
+            <Button
+              variant="outline"
+              disabled={submitting}
+              onClick={() => setConfirmOpen(false)}
+            >
               Cancel
             </Button>
-            <Button variant="success" disabled={submitting} onClick={() => void submit("CANDIDATE")}>
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            <Button
+              variant="success"
+              disabled={submitting}
+              onClick={() => void submit("CANDIDATE")}
+            >
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
               Yes, submit
             </Button>
           </>
         }
       >
         <p className="text-sm text-slate-700">
-          You have answered <b>{counts.answered}</b> of <b>{counts.total}</b> questions
+          You have answered <b>{counts.answered}</b> of <b>{counts.total}</b>{" "}
+          questions
           {counts.marked > 0 && (
             <>
-              {" "}and <b>{counts.marked}</b> are marked for review
+              {" "}
+              and <b>{counts.marked}</b> are marked for review
             </>
           )}
           .
         </p>
         <p className="attention-once mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-900">
-          Once submitted, your responses <b className="mark-hl">cannot be changed</b>.
+          Once submitted, your responses{" "}
+          <b className="mark-hl">cannot be changed</b>.
         </p>
-        {submitError && <p className="mt-3 text-sm text-red-700" role="alert">{submitError}</p>}
+        {submitError && (
+          <p className="mt-3 text-sm text-red-700" role="alert">
+            {submitError}
+          </p>
+        )}
       </Modal>
 
       {/* Fatal: session replaced / expired */}
-      <Modal open={!!fatal} onClose={() => {}} title={fatal?.title ?? ""} size="sm" dismissible={false}
-        footer={<Button onClick={() => router.replace(paths.home)}>Continue</Button>}>
+      <Modal
+        open={!!fatal}
+        onClose={() => {}}
+        title={fatal?.title ?? ""}
+        size="sm"
+        dismissible={false}
+        footer={
+          <Button onClick={() => router.replace(paths.home)}>Continue</Button>
+        }
+      >
         <p className="text-sm text-slate-700">{fatal?.message}</p>
       </Modal>
 
@@ -857,20 +1131,33 @@ export function ExamClient({
         onClose={() => setTabWarning(null)}
         title="Stay on the test page"
         size="sm"
-        footer={<Button onClick={() => setTabWarning(null)}>I understand</Button>}
+        footer={
+          <Button onClick={() => setTabWarning(null)}>I understand</Button>
+        }
       >
         <p className="attention-once flex gap-2 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700">
-          <AlertTriangle className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <AlertTriangle
+            className="blink-icon mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden
+          />
           <span>{tabWarning}</span>
         </p>
       </Modal>
 
       {/* Time-up overlay */}
       {submitting && remainingMs <= 0 && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-white/90 backdrop-blur" role="alert">
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-white/90 backdrop-blur"
+          role="alert"
+        >
           <div className="text-center">
-            <Loader2 className="mx-auto h-8 w-8 animate-spin text-brand-700" aria-hidden />
-            <p className="mt-3 font-semibold">Time is up — submitting your answers…</p>
+            <Loader2
+              className="mx-auto h-8 w-8 animate-spin text-brand-700"
+              aria-hidden
+            />
+            <p className="mt-3 font-semibold">
+              Time is up — submitting your answers…
+            </p>
           </div>
         </div>
       )}
@@ -880,13 +1167,24 @@ export function ExamClient({
 
 // ─── Sub-components ──────────────────────────────────────────────────
 
-function SubjectiveAnswer({ q, onChange, onBlur }: { q: Q; onChange: (t: string) => void; onBlur: () => void }) {
+function SubjectiveAnswer({
+  q,
+  onChange,
+  onBlur,
+}: {
+  q: Q;
+  onChange: (t: string) => void;
+  onBlur: () => void;
+}) {
   const n = words(q.answerText);
   const over = q.maxWords != null && n > q.maxWords;
   const under = q.minWords != null && n > 0 && n < q.minWords;
   return (
     <div>
-      <label htmlFor={`ans-${q.id}`} className="mb-2 block text-sm font-medium text-slate-700">
+      <label
+        htmlFor={`ans-${q.id}`}
+        className="mb-2 block text-sm font-medium text-slate-700"
+      >
         Your answer
       </label>
       <textarea
@@ -901,11 +1199,20 @@ function SubjectiveAnswer({ q, onChange, onBlur }: { q: Q; onChange: (t: string)
         placeholder="Type your answer here…"
       />
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs">
-        <span className={cn("tabular-nums", over ? "text-red-600" : under ? "text-amber-600" : "text-slate-500")}>
+        <span
+          className={cn(
+            "tabular-nums",
+            over ? "text-red-600" : under ? "text-amber-600" : "text-slate-500",
+          )}
+        >
           {n} word{n === 1 ? "" : "s"}
-          {q.minWords || q.maxWords ? ` · expected ${q.minWords ?? 0}–${q.maxWords ?? "∞"}` : ""}
+          {q.minWords || q.maxWords
+            ? ` · expected ${q.minWords ?? 0}–${q.maxWords ?? "∞"}`
+            : ""}
         </span>
-        <span className="text-slate-400">Saved automatically while you type</span>
+        <span className="text-slate-400">
+          Saved automatically while you type
+        </span>
       </div>
     </div>
   );
@@ -913,25 +1220,65 @@ function SubjectiveAnswer({ q, onChange, onBlur }: { q: Q; onChange: (t: string)
 
 function SaveIndicator({ state }: { state: SaveState }) {
   const map = {
-    saved: { icon: <Check className="h-3.5 w-3.5" />, text: "All changes saved", cls: "text-emerald-400" },
-    pending: { icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />, text: "Saving…", cls: "text-slate-400" },
-    saving: { icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />, text: "Saving…", cls: "text-slate-400" },
-    offline: { icon: <CloudOff className="h-3.5 w-3.5" />, text: "Offline — will retry", cls: "text-amber-400" },
+    saved: {
+      icon: <Check className="h-3.5 w-3.5" />,
+      text: "All changes saved",
+      cls: "text-emerald-400",
+    },
+    pending: {
+      icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />,
+      text: "Saving…",
+      cls: "text-slate-400",
+    },
+    saving: {
+      icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />,
+      text: "Saving…",
+      cls: "text-slate-400",
+    },
+    offline: {
+      icon: <CloudOff className="h-3.5 w-3.5" />,
+      text: "Offline — will retry",
+      cls: "text-amber-400",
+    },
   }[state];
   return (
-    <span role="status" aria-live="polite" className={cn("hidden items-center gap-1 text-xs font-medium md:flex", map.cls)}>
+    <span
+      role="status"
+      aria-live="polite"
+      className={cn(
+        "hidden items-center gap-1 text-xs font-medium md:flex",
+        map.cls,
+      )}
+    >
       {map.icon}
       {map.text}
     </span>
   );
 }
 
-function Stat({ label, value, tone = "slate" }: { label: string; value: number; tone?: "slate" | "green" | "red" | "violet" }) {
-  const tones = { slate: "text-slate-900", green: "text-emerald-700", red: "text-red-700", violet: "text-violet-700" };
+function Stat({
+  label,
+  value,
+  tone = "slate",
+}: {
+  label: string;
+  value: number;
+  tone?: "slate" | "green" | "red" | "violet";
+}) {
+  const tones = {
+    slate: "text-slate-900",
+    green: "text-emerald-700",
+    red: "text-red-700",
+    violet: "text-violet-700",
+  };
   return (
     <div className="rounded-lg bg-slate-50 p-3">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className={cn("mt-1 text-2xl font-semibold tabular-nums", tones[tone])}>{value}</dd>
+      <dd
+        className={cn("mt-1 text-2xl font-semibold tabular-nums", tones[tone])}
+      >
+        {value}
+      </dd>
     </div>
   );
 }
@@ -946,23 +1293,46 @@ function Palette({
   sections: { id: string; title: string; items: { q: Q; i: number }[] }[];
   currentIdx: number;
   onSelect: (i: number) => void;
-  counts: { answered: number; notAnswered: number; notVisited: number; marked: number };
+  counts: {
+    answered: number;
+    notAnswered: number;
+    notVisited: number;
+    marked: number;
+  };
   hideLegend?: boolean;
 }) {
   return (
     <div>
       {!hideLegend && (
         <ul className="mb-4 grid grid-cols-2 gap-2 text-xs text-slate-600">
-          <Legend cls="bg-emerald-600 border-emerald-600" label="Answered" n={counts.answered} />
-          <Legend cls="bg-red-50 border-red-300" label="Not answered" n={counts.notAnswered} />
-          <Legend cls="bg-white border-slate-300" label="Not visited" n={counts.notVisited} />
-          <Legend cls="bg-violet-600 border-violet-600" label="For review" n={counts.marked} />
+          <Legend
+            cls="bg-emerald-600 border-emerald-600"
+            label="Answered"
+            n={counts.answered}
+          />
+          <Legend
+            cls="bg-red-50 border-red-300"
+            label="Not answered"
+            n={counts.notAnswered}
+          />
+          <Legend
+            cls="bg-white border-slate-300"
+            label="Not visited"
+            n={counts.notVisited}
+          />
+          <Legend
+            cls="bg-violet-600 border-violet-600"
+            label="For review"
+            n={counts.marked}
+          />
         </ul>
       )}
       <div className="space-y-4">
         {sections.map((s) => (
           <div key={s.id}>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.title}</p>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {s.title}
+            </p>
             <div className="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-6">
               {s.items.map(({ q, i }) => (
                 <button
@@ -984,7 +1354,10 @@ function Palette({
                 >
                   {i + 1}
                   {q.markedForReview && q.status === "ANSWERED" && (
-                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" aria-hidden />
+                    <span
+                      className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500"
+                      aria-hidden
+                    />
                   )}
                 </button>
               ))}

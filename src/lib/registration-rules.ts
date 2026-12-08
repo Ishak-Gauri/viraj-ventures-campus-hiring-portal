@@ -61,7 +61,8 @@ export function validateField(
   opts: { required?: boolean; now?: Date } = {},
 ): string | null {
   const v = value ?? "";
-  const required = opts.required ?? field !== "specialization";
+  // Every field is required, including specialization.
+  const required = opts.required ?? true;
 
   if (!v) return required ? REQUIRED[field] : null;
 
@@ -76,13 +77,13 @@ export function validateField(
       return null;
 
     case "rollNumber":
-      // Allow letters, digits and hyphens only.
+      // Letters, digits and hyphens only. No minimum length: any number of digits is fine.
       if (!/^[A-Z0-9-]+$/.test(v)) {
         return "Roll number can contain letters, digits and hyphen (-) only.";
       }
 
-      if (v.length < 4 || v.length > 50) {
-        return "Roll number must be 4–50 characters.";
+      if (v.length > 50) {
+        return "Roll number can be at most 50 characters.";
       }
 
       if (/^0+$/.test(v)) {

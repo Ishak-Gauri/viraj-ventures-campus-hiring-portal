@@ -13,8 +13,17 @@ import {
   Select,
 } from "@/components/ui/form";
 import type { DriveCustomField } from "@/lib/types";
-import { EXPERIENCE_LEVELS, experienceLabel, experienceYears } from "@/lib/experience-levels";
-import { candidateYearChoices, experienceProblem, experienceRuleText } from "@/lib/eligibility";
+import {
+  EXPERIENCE_LEVELS,
+  experienceLabel,
+  experienceYears,
+} from "@/lib/experience-levels";
+import {
+  candidateYearChoices,
+  experienceProblem,
+  experienceRuleText,
+} from "@/lib/eligibility";
+import { normalize, validateField } from "@/lib/registration-rules";
 
 interface Props {
   driveCode: string;
@@ -25,7 +34,12 @@ interface Props {
   maxExperienceYears?: number | null;
   customFields: DriveCustomField[];
   tabRule: string | null;
-  roles: { id: string; title: string; duration?: number | null; questions?: number | null }[];
+  roles: {
+    id: string;
+    title: string;
+    duration?: number | null;
+    questions?: number | null;
+  }[];
 }
 
 type Errors = Record<string, string>;
@@ -123,6 +137,7 @@ export function CandidateEntry({
     const mobile = String(fd.get("mobile") ?? "").trim();
     const college = String(fd.get("college") ?? "").trim();
     const course = String(fd.get("course") ?? "").trim();
+    const specialization = String(fd.get("specialization") ?? "").trim();
 
     const graduationYear = String(fd.get("graduationYear") ?? "").trim();
 
@@ -140,15 +155,12 @@ export function CandidateEntry({
       validationErrors.fullName = "Name cannot exceed 120 characters.";
     }
 
-    // Roll number: letters, numbers and hyphens only.
-    if (!rollNumber) {
-      validationErrors.rollNumber = "Please enter your roll number.";
-    } else if (!/^[a-zA-Z0-9-]+$/.test(rollNumber)) {
-      validationErrors.rollNumber =
-        "Only letters, numbers and hyphens (-) are allowed.";
-    } else if (rollNumber.length > 50) {
-      validationErrors.rollNumber = "Roll number cannot exceed 50 characters.";
-    }
+    // Roll number: same shared rule as the server (letters, digits, hyphen; any length up to 50).
+    const rollMsg = validateField(
+      "rollNumber",
+      normalize("rollNumber", rollNumber),
+    );
+    if (rollMsg) validationErrors.rollNumber = rollMsg;
 
     // Graduation year
     if (!graduationYear) {
@@ -160,7 +172,11 @@ export function CandidateEntry({
     if (!experience) {
       validationErrors.experienceYears = "Please select your work experience.";
     } else {
-      const problem = experienceProblem(Number(experience), minExperienceYears, maxExperienceYears);
+      const problem = experienceProblem(
+        Number(experience),
+        minExperienceYears,
+        maxExperienceYears,
+      );
       if (problem) validationErrors.experienceYears = problem;
     }
 
@@ -192,6 +208,13 @@ export function CandidateEntry({
     if (!course) {
       validationErrors.course = "Please select or enter your course.";
     }
+
+    // Specialization (required)
+    const specMsg = validateField(
+      "specialization",
+      normalize("specialization", specialization),
+    );
+    if (specMsg) validationErrors.specialization = specMsg;
 
     // Custom fields
     for (const f of customFields) {
@@ -533,11 +556,20 @@ export function CandidateEntry({
           </Field>
 
           {/* Specialization */}
-          <Field label="Specialization" htmlFor="specialization">
+          <Field
+            label="Specialization"
+            htmlFor="specialization"
+            required
+            error={err("specialization")}
+          >
             <Input
               id="specialization"
               name="specialization"
               placeholder="e.g. Computer Science"
+              required
+              maxLength={80}
+              onChange={() => clearFieldError("specialization")}
+              {...inv("specialization")}
             />
           </Field>
         </div>
@@ -547,7 +579,11 @@ export function CandidateEntry({
           label="Work experience"
           htmlFor="experienceYears"
           required
-          hint={expRule ? `This drive needs: ${expRule}` : "Choose Fresher if you have not worked full-time yet."}
+          hint={
+            expRule
+              ? `This drive needs: ${expRule}`
+              : "Choose Fresher if you have not worked full-time yet."
+          }
           error={err("experienceYears")}
         >
           <Select
@@ -589,10 +625,16 @@ export function CandidateEntry({
           </Field>
         ))}
 
-        {/* Tab monitoring rule */}
+        {/* Tab monitoring rule: whole box blinks light red <-> strong red */}
         {tabRule && (
-          <div className="attention-danger flex gap-2.5 rounded-lg bg-red-50 p-3 text-xs text-red-800">
-            <ShieldAlert className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <div
+            role="note"
+            className="notice-red flex gap-2.5 rounded-lg border-2 p-3 text-xs text-red-900"
+          >
+            <ShieldAlert
+              className="notice-icon-blink mt-0.5 h-4 w-4 shrink-0 text-red-600"
+              aria-hidden
+            />
             <span className="font-semibold">{tabRule}</span>
           </div>
         )}
