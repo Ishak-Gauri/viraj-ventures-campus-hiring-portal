@@ -12,6 +12,7 @@ export type JobPayloads = {
   "mail.submitted": { attemptId: string };
   "mail.result": { attemptId: string };
   "mail.driveReport": { driveId: string; to: string[] };
+  "mail.campusRequest": { requestId: string; who: "team" | "coordinator" };
 };
 export type JobType = keyof JobPayloads;
 

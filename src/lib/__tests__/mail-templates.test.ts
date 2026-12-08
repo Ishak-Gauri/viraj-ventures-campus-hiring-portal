@@ -68,3 +68,34 @@ test("drive report mail renders with an empty drive", () => {
 test("team e-mail list: split, lowercase, dedupe, drop junk", () => {
   assert.deepEqual(parseEmails("HR@X.com, hr@x.com; lead@y.in  nope, a@b"), ["hr@x.com", "lead@y.in"]);
 });
+
+test("campus request mails: team gets contact + message, coordinator gets reference", async () => {
+  const { campusRequestAckEmail, campusRequestTeamEmail } = await import("../mail/templates");
+  const d = {
+    reference: "AB12CD",
+    collegeName: "Quantum University",
+    city: "Roorkee",
+    state: "Uttarakhand",
+    coordinatorName: "Dr. Anita Sharma",
+    designation: "TPO",
+    email: "tpo@q.ac.in",
+    phone: "9876543210",
+    website: null,
+    studentsCount: 250,
+    courses: "B.Tech CSE",
+    graduationYears: "2027",
+    preferredDates: null,
+    mode: "EITHER",
+    rolesInterested: null,
+    message: "<script>x</script>",
+    consoleUrl: "https://x.test/console/campus-requests",
+  };
+  const team = campusRequestTeamEmail(b, d, "Either is fine");
+  assert.match(team.subject, /Quantum University, Roorkee \(250 students\)/);
+  assert.match(team.text, /9876543210/);
+  assert.ok(!team.html.includes("<script>"));
+  const ack = campusRequestAckEmail(b, d, "Either is fine");
+  assert.match(ack.subject, /ref AB12CD/);
+  assert.match(ack.text, /Dear Anita/);
+  assert.ok(!ack.text.includes("9876543210"), "coordinator's own phone is not repeated back");
+});

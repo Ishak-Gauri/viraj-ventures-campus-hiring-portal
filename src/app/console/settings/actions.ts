@@ -14,6 +14,9 @@ const schema = z.object({
   supportName: z.string().trim().max(120).default(""),
   supportEmail: z.union([z.literal(""), z.string().trim().email("Enter a valid email")]),
   supportPhone: z.string().trim().max(30).default(""),
+  supportDesignation: z.string().trim().max(80).default(""),
+  supportHours: z.string().trim().max(80).default(""),
+  campusRequestsEnabled: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
   tabSwitchPolicy: z.enum(["OFF", "WARN", "SUBMIT"]),
   tabSwitchWarnings: z.coerce.number().int().min(0).max(10),
   tabSwitchStrictFocus: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
@@ -57,6 +60,7 @@ export async function saveSettingsAction(_: ActionState, fd: FormData): Promise<
     emailCandidateRegistration: "",
     emailCandidateSubmission: "",
     emailTeamResults: "",
+    campusRequestsEnabled: "",
     ...raw,
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid settings" };

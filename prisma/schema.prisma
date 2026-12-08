@@ -528,3 +528,31 @@ model AiUsage {
   @@index([operation, createdAt])
   @@index([fingerprint, status])
 }
+
+/// A college's request for a campus drive, sent by its placement coordinator from /campus-drive-request.
+model CampusRequest {
+  id              String   @id @default(cuid())
+  collegeName     String
+  city            String
+  state           String
+  coordinatorName String
+  designation     String
+  email           String
+  phone           String
+  website         String?
+  studentsCount   Int
+  courses         String
+  graduationYears String
+  preferredDates  String?
+  mode            String   @default("EITHER") // ON_CAMPUS | VIRTUAL | EITHER
+  rolesInterested String?
+  message         String?
+  status          String   @default("NEW") // NEW | CONTACTED | SCHEDULED | CLOSED
+  adminNote       String?
+  ipHash          String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email, createdAt])
+}

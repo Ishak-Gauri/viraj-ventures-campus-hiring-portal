@@ -327,3 +327,71 @@ export function parseEmails(s: string | null | undefined): string[] {
     ),
   ].slice(0, 20);
 }
+
+// ─── Campus drive request (college placement coordinator) ───────────────────
+
+export interface CampusRequestData {
+  reference: string;
+  collegeName: string;
+  city: string;
+  state: string;
+  coordinatorName: string;
+  designation: string;
+  email: string;
+  phone: string;
+  website: string | null;
+  studentsCount: number;
+  courses: string;
+  graduationYears: string;
+  preferredDates: string | null;
+  mode: string;
+  rolesInterested: string | null;
+  message: string | null;
+  consoleUrl: string;
+}
+
+function campusRows(d: CampusRequestData, modeText: string): [string, string][] {
+  return [
+    ["College", `${d.collegeName}, ${d.city}, ${d.state}`],
+    ...(d.website ? ([["Website", d.website]] as [string, string][]) : []),
+    ["Coordinator", `${d.coordinatorName} (${d.designation})`],
+    ["E-mail / mobile", `${d.email} · ${d.phone}`],
+    ["Eligible students", String(d.studentsCount)],
+    ["Courses", d.courses],
+    ["Passing-out year(s)", d.graduationYears],
+    ["Preferred dates", d.preferredDates ?? "—"],
+    ["Drive mode", modeText],
+    ["Roles of interest", d.rolesInterested ?? "—"],
+  ];
+}
+
+/** To the recruitment team: a new request to follow up. */
+export function campusRequestTeamEmail(b: Brand, d: CampusRequestData, modeText: string): Mail {
+  const rows = campusRows(d, modeText);
+  const body = `<p>A placement coordinator has asked for a campus drive.</p>
+${kv([["Reference", d.reference], ...rows])}
+${d.message ? `<p style="margin:14px 0 4px;font-weight:700">Message</p><div style="padding:12px 14px;background:#fafafa;border:1px solid #eee;border-radius:10px;white-space:pre-line">${esc(d.message)}</div>` : ""}
+${note(`Please contact <b>${esc(d.coordinatorName)}</b> within 2 working days — the coordinator was told to expect that.`)}
+${button(d.consoleUrl, "Open in Campus requests")}`;
+  return {
+    subject: `New campus drive request — ${d.collegeName}, ${d.city} (${d.studentsCount} students)`,
+    html: layout(b, { preheader: `${d.coordinatorName}, ${d.designation} · ${d.phone}`, title: "New campus drive request", body }),
+    text: textBlock([`New campus drive request (ref ${d.reference})`, ...rows.map(([k, v]) => `${k}: ${v}`), d.message ? `\nMessage:\n${d.message}` : null, "", d.consoleUrl]),
+  };
+}
+
+/** To the coordinator: we got it, here is who will call. */
+export function campusRequestAckEmail(b: Brand, d: CampusRequestData, modeText: string): Mail {
+  const first = d.coordinatorName.replace(/^(dr|prof|mr|mrs|ms)\.?\s+/i, "").split(" ")[0];
+  const rows = campusRows(d, modeText).filter(([k]) => k !== "E-mail / mobile");
+  const body = `<p>Dear ${esc(first)},</p>
+<p>Thank you for inviting <b>${esc(b.company)}</b> to <b>${esc(d.collegeName)}</b>. We have received your campus drive request.</p>
+${kv([["Reference", d.reference], ...rows])}
+${note("Our recruitment team will contact you within 2 working days to confirm the dates and share the drive link for your students.", "#065f46", "#ecfdf5", "#6ee7b7")}
+<p>If anything changes, simply reply to this e-mail${b.supportEmail ? ` or write to <a href="mailto:${esc(b.supportEmail)}">${esc(b.supportEmail)}</a>` : ""}.</p>`;
+  return {
+    subject: `Campus drive request received — ${d.collegeName} (ref ${d.reference})`,
+    html: layout(b, { preheader: "We will contact you within 2 working days.", title: "Request received", body }),
+    text: textBlock([`Dear ${first},`, "", `We have received your campus drive request for ${d.collegeName}.`, `Reference: ${d.reference}`, ...rows.map(([k, v]) => `${k}: ${v}`), "", "Our recruitment team will contact you within 2 working days."]),
+  };
+}

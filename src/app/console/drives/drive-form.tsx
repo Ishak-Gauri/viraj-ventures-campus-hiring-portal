@@ -39,7 +39,8 @@ const TAB_OPTIONS = [
 
 export function DriveForm({
   action,
-  values,
+  values: savedValues,
+  prefill,
   assessments,
   locked,
   jobRoles,
@@ -47,6 +48,8 @@ export function DriveForm({
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: DriveFormValues;
+  /** New drive only: start the form with these values (e.g. from a college's campus request). */
+  prefill?: Partial<DriveFormValues>;
   assessments: { id: string; title: string; status: string; version: number }[];
   locked?: boolean;
   /** Only on the New drive page: pick job roles right away. */
@@ -56,7 +59,25 @@ export function DriveForm({
 }) {
   const [state, formAction] = useActionState(action, {});
   const f = state.fields ?? {};
-  const isNew = !values;
+  const isNew = !savedValues;
+  const values: DriveFormValues | undefined =
+    savedValues ??
+    (prefill
+      ? {
+          name: "",
+          code: "",
+          description: "",
+          status: "DRAFT",
+          assessmentId: null,
+          colleges: [],
+          eligibleCourses: [],
+          graduationYears: [],
+          startsAt: null,
+          endsAt: null,
+          customFields: [],
+          ...prefill,
+        }
+      : undefined);
   const [name, setName] = useState(values?.name ?? "");
   const [code, setCode] = useState(values?.code ?? "");
   const codeTouched = useRef(!isNew);

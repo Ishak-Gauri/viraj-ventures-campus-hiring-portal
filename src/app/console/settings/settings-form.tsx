@@ -33,7 +33,10 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
       {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
 
       <Card>
-        <CardHeader title="Organisation & contact" description="Shown to candidates on the home page, footer, help page and after submission." />
+        <CardHeader
+          title="Organisation & HR contact"
+          description="Shown on the home page, footer, help page, drive pages and the campus drive request form for colleges."
+        />
         <CardBody className="grid gap-5 md:grid-cols-2">
           <Field label="Company name" htmlFor="companyName" required>
             <Input id="companyName" name="companyName" defaultValue={values.companyName} required />
@@ -47,6 +50,21 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
           <Field label="Contact phone" htmlFor="supportPhone">
             <Input id="supportPhone" name="supportPhone" defaultValue={values.supportPhone} placeholder="+91 98765 43210" />
           </Field>
+          <Field label="Designation" htmlFor="supportDesignation" hint="Optional, shown under the name">
+            <Input id="supportDesignation" name="supportDesignation" defaultValue={values.supportDesignation} placeholder="HR Manager — Campus Hiring" />
+          </Field>
+          <Field label="Office hours" htmlFor="supportHours" hint="Optional">
+            <Input id="supportHours" name="supportHours" defaultValue={values.supportHours} placeholder="Mon–Sat, 10 am – 6 pm IST" />
+          </Field>
+          <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-4 md:col-span-2">
+            <input type="checkbox" name="campusRequestsEnabled" defaultChecked={values.campusRequestsEnabled} className="mt-0.5 h-4 w-4 accent-brand-600" />
+            <span>
+              <span className="block text-sm font-semibold text-slate-900">Colleges can request a campus drive</span>
+              <span className="block text-xs text-slate-500">
+                Shows “Request a campus drive” on the home page. Requests appear under Campus requests and are e-mailed to the recruitment team.
+              </span>
+            </span>
+          </label>
         </CardBody>
       </Card>
 

@@ -10,6 +10,9 @@ export interface AppSettings {
   supportName: string;
   supportEmail: string;
   supportPhone: string;
+  supportDesignation: string; // e.g. "HR Manager" — shown under the contact name
+  supportHours: string; // e.g. "Mon–Sat, 10 am – 6 pm IST"
+  campusRequestsEnabled: boolean; // show the "Request a campus drive" form for colleges
   tabSwitchPolicy: TabSwitchPolicy; // OFF = ignore, WARN = allow N warnings then submit, SUBMIT = submit at first switch
   tabSwitchWarnings: number;
   tabSwitchStrictFocus: boolean; // also count clicking outside the browser window (not only tab switch / minimise)
@@ -46,6 +49,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   supportName: process.env.SUPPORT_NAME || "Recruitment Team",
   supportEmail: process.env.SUPPORT_EMAIL || "",
   supportPhone: process.env.SUPPORT_PHONE || "",
+  supportDesignation: "",
+  supportHours: "",
+  campusRequestsEnabled: true,
   tabSwitchPolicy: "SUBMIT",
   tabSwitchWarnings: 2,
   tabSwitchStrictFocus: false,
