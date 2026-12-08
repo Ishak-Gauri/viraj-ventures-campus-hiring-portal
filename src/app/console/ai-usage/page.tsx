@@ -8,6 +8,11 @@ import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui/card";
 import { Badge, type Tone } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/utils";
+import { Pagination, pageOf } from "@/components/pagination";
+import { SelectAll } from "@/components/select-all";
+import { ConfirmButton } from "@/components/confirm-button";
+import { Trash2 } from "lucide-react";
+import { deleteAiEvent, deleteAiEvents } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "AI usage & cost" };
@@ -15,14 +20,16 @@ export const metadata = { title: "AI usage & cost" };
 const usd = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : `$${n.toFixed(4)}`);
 const int = (n: number) => n.toLocaleString("en-IN");
 const OP_LABEL: Record<string, string> = { QUESTION_GENERATION: "Question generation", ANSWER_EVALUATION: "Written-answer marking" };
+const PAGE_SIZE = 10;
 const STATUS_TONE: Record<string, Tone> = { OK: "green", ERROR: "red", RESERVED: "amber", SKIPPED: "brand", BLOCKED_BUDGET: "red", BLOCKED_DUPLICATE: "amber" };
 
-export default async function AiUsagePage() {
+export default async function AiUsagePage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   await requireStaff("ai.usage.view");
+  const page = pageOf((await searchParams).page);
   const settings = await getSettings();
   const { day, month } = periodStartsIST();
 
-  const [monthGroups, todayAgg, statusCounts, recent, questionsServed, bankTotals] = await Promise.all([
+  const [monthGroups, todayAgg, statusCounts, recent, questionsServed, bankTotals, events, eventTotal] = await Promise.all([
     prisma.aiUsage.groupBy({
       by: ["operation", "model"],
       where: { createdAt: { gte: month }, status: { in: ["OK", "ERROR"] } },
@@ -31,9 +38,11 @@ export default async function AiUsagePage() {
     }),
     prisma.aiUsage.aggregate({ where: { createdAt: { gte: day }, status: { in: ["OK", "ERROR"] } }, _sum: { costUsd: true }, _count: { _all: true } }),
     prisma.aiUsage.groupBy({ by: ["operation", "status"], where: { createdAt: { gte: month } }, _count: { _all: true } }),
-    prisma.aiUsage.findMany({ orderBy: { createdAt: "desc" }, take: 25 }),
+    prisma.aiUsage.findMany({ orderBy: { createdAt: "desc" }, take: 25, select: { gatewayCache: true } }),
     prisma.attemptQuestion.count({ where: { attempt: { startedAt: { gte: month } } } }),
     prisma.question.groupBy({ by: ["source"], where: { status: "APPROVED" }, _count: { _all: true } }),
+    prisma.aiUsage.findMany({ orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+    prisma.aiUsage.count(),
   ]);
 
   const count = (op: string, status: string) => statusCounts.find((s) => s.operation === op && s.status === status)?._count._all ?? 0;
@@ -131,40 +140,91 @@ export default async function AiUsagePage() {
       </Card>
 
       <Card className="mt-6">
-        <CardHeader title="Latest 25 AI events" description="Includes avoided (SKIPPED) and blocked calls. Candidate answers are never stored here." />
-        <Table>
-          <THead>
-            <TR>
-              <TH>Time</TH>
-              <TH>Task</TH>
-              <TH>Status</TH>
-              <TH>Model</TH>
-              <TH className="text-right">Tokens in / cached / out</TH>
-              <TH className="text-right">Cost</TH>
-              <TH className="text-right">Time</TH>
-              <TH>Note</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {recent.map((r) => (
-              <TR key={r.id}>
-                <TD className="whitespace-nowrap">{formatDateTime(r.createdAt)}</TD>
-                <TD>{OP_LABEL[r.operation] ?? r.operation}</TD>
-                <TD>
-                  <Badge tone={STATUS_TONE[r.status] ?? "slate"}>{r.status.replace("_", " ")}</Badge>
-                  {r.gatewayCache && <Badge tone="violet" className="ml-1">CF {r.gatewayCache}</Badge>}
-                </TD>
-                <TD>{r.model}</TD>
-                <TD className="text-right tabular-nums">
-                  {int(r.inputTokens)} / {int(r.cachedInputTokens)} / {int(r.outputTokens)}
-                </TD>
-                <TD className="text-right tabular-nums">{usd(r.costUsd)}</TD>
-                <TD className="text-right tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : "—"}</TD>
-                <TD className="max-w-xs truncate text-slate-500" title={r.note ?? ""}>{r.note ?? ""}</TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        <CardHeader
+          title={`AI events (${int(eventTotal)})`}
+          description="Newest first, 10 per page. Includes avoided (SKIPPED) and blocked calls. Candidate answers are never stored here. Deleting an event also removes its cost from the totals above."
+        />
+        <form action={deleteAiEvents}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3 text-sm">
+            <span className="text-slate-500">Tick events, then delete them together — or use the bin on a row.</span>
+            <ConfirmButton
+              message="Delete the ticked AI events? Their cost will no longer count in today's and this month's totals."
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-sm font-medium text-red-700 hover:bg-red-50"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden /> Delete selected
+            </ConfirmButton>
+          </div>
+          <div className="max-h-[60vh] overflow-auto overscroll-contain">
+            <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+              <thead className="sticky top-0 z-10 border-b-2 border-slate-300 bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+                <tr>
+                  <TH className="w-10 text-center"><SelectAll label="Select all on this page" /></TH>
+                  <TH>Time</TH>
+                  <TH>Task</TH>
+                  <TH>Status</TH>
+                  <TH>Model</TH>
+                  <TH className="text-right">Tokens in / cached / out</TH>
+                  <TH className="text-right">Cost</TH>
+                  <TH className="text-right">Time</TH>
+                  <TH>Note</TH>
+                  <TH className="w-16 text-center">Delete</TH>
+                </tr>
+              </thead>
+              <TBody>
+                {events.length === 0 && (
+                  <TR>
+                    <TD colSpan={10} className="py-8 text-center text-slate-500">No AI events yet.</TD>
+                  </TR>
+                )}
+                {events.map((r) => {
+                  const running = r.status === "RESERVED";
+                  return (
+                    <TR key={r.id}>
+                      <TD className="text-center">
+                        <input
+                          type="checkbox"
+                          name="ids"
+                          value={r.id}
+                          disabled={running}
+                          aria-label={`Select event from ${formatDateTime(r.createdAt)}`}
+                          className="h-4 w-4 accent-brand-600"
+                        />
+                      </TD>
+                      <TD className="whitespace-nowrap">{formatDateTime(r.createdAt)}</TD>
+                      <TD className="whitespace-nowrap">{OP_LABEL[r.operation] ?? r.operation}</TD>
+                      <TD className="whitespace-nowrap">
+                        <Badge tone={STATUS_TONE[r.status] ?? "slate"}>{r.status.replace("_", " ")}</Badge>
+                        {r.gatewayCache && <Badge tone="violet" className="ml-1">CF {r.gatewayCache}</Badge>}
+                      </TD>
+                      <TD className="whitespace-nowrap font-mono text-xs">{r.model}</TD>
+                      <TD className="whitespace-nowrap text-right tabular-nums">
+                        {int(r.inputTokens)} / {int(r.cachedInputTokens)} / {int(r.outputTokens)}
+                      </TD>
+                      <TD className="text-right tabular-nums">{usd(r.costUsd)}</TD>
+                      <TD className="text-right tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : "—"}</TD>
+                      <TD className="max-w-xs truncate text-slate-500" title={r.note ?? ""}>{r.note ?? ""}</TD>
+                      <TD className="text-center">
+                        {running ? (
+                          <span className="text-xs text-slate-400" title="Call still running">—</span>
+                        ) : (
+                          <ConfirmButton
+                            formAction={deleteAiEvent.bind(null, r.id)}
+                            message={`Delete this ${OP_LABEL[r.operation] ?? r.operation} event (${usd(r.costUsd)})? Its cost will no longer count in the totals.`}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-red-200 bg-white text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden />
+                            <span className="sr-only">Delete</span>
+                          </ConfirmButton>
+                        )}
+                      </TD>
+                    </TR>
+                  );
+                })}
+              </TBody>
+            </table>
+          </div>
+        </form>
+        <Pagination page={page} pageSize={PAGE_SIZE} total={eventTotal} params={{}} />
       </Card>
     </>
   );

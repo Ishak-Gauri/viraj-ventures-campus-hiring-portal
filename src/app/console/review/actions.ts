@@ -64,3 +64,51 @@ export async function reEvaluate(attemptQuestionId: string) {
   await audit({ type: "STAFF", id: user.id }, "score.reevaluation_requested", { type: "AttemptQuestion", id: attemptQuestionId });
   revalidatePath("/console/review");
 }
+
+/**
+ * Delete = remove the answer from the review queue (all tabs). The candidate's answer is kept.
+ * If it was still waiting for review, its current score is accepted (AI score, or 0 when there
+ * is none) and a review note is saved, so the candidate's result can be completed.
+ */
+export async function removeFromQueue(attemptQuestionId: string) {
+  const user = await requireStaff("scores.review");
+  const aq = await prisma.attemptQuestion.findUnique({
+    where: { id: attemptQuestionId },
+    select: { id: true, attemptId: true, snapshot: true, aiScore: true, finalScore: true, evalStatus: true, attempt: { select: { state: true } } },
+  });
+  if (!aq) return;
+  if (aq.attempt.state === "REGISTERED" || aq.attempt.state === "IN_PROGRESS") return;
+  const snap = aq.snapshot as unknown as QuestionSnapshot;
+  const waiting = aq.evalStatus === "NEEDS_REVIEW" || aq.evalStatus === "AI_FAILED" || aq.evalStatus === "AI_SCORED";
+  const score = clampSubjective(aq.finalScore ?? aq.aiScore ?? 0, snap.marks);
+  const now = new Date();
+
+  await prisma.$transaction([
+    ...(waiting
+      ? [
+          prisma.scoreReview.create({
+            data: {
+              attemptQuestionId: aq.id,
+              reviewerId: user.id,
+              aiScore: aq.aiScore,
+              previousScore: aq.finalScore,
+              newScore: score,
+              reason: "Removed from the review queue (score accepted as shown).",
+            },
+          }),
+        ]
+      : []),
+    prisma.attemptQuestion.update({
+      where: { id: aq.id },
+      data: waiting ? { reviewHiddenAt: now, finalScore: score, evalStatus: "REVIEWED" } : { reviewHiddenAt: now },
+    }),
+  ]);
+  await audit({ type: "STAFF", id: user.id }, "score.removed_from_queue", { type: "AttemptQuestion", id: aq.id }, {
+    attemptId: aq.attemptId,
+    previousStatus: aq.evalStatus,
+    score: waiting ? score : aq.finalScore,
+  });
+  if (waiting) await aggregateAttempt(aq.attemptId);
+  revalidatePath("/console/review");
+  revalidatePath("/console/candidates");
+}

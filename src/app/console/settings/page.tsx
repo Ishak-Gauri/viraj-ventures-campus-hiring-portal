@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { aiConfigured } from "@/lib/ai/openai";
 import { PageHeader } from "@/components/ui/card";
 import { SettingsForm } from "./settings-form";
+import { TestEmailForm } from "./test-email-form";
+import { mailConfig, mailConfigured } from "@/lib/mail/mailer";
 
 export const metadata = { title: "Settings" };
 
@@ -20,12 +22,16 @@ export default async function SettingsPage() {
     evalModel: evalModel(values),
     envGen: process.env.OPENAI_MODEL_GENERATION || "gpt-4.1-mini",
     envEval: process.env.OPENAI_MODEL_EVALUATION || "gpt-4.1-mini",
+    mailReady: mailConfigured(),
+    mailFrom: mailConfig().from,
+    mailHost: mailConfig().host,
   };
   return (
     <>
       <PageHeader title="Settings" description="Organisation details, candidate contact, test-security rules and AI (ChatGPT) controls." />
       <div className="max-w-4xl">
         <SettingsForm values={values} info={info} />
+        <TestEmailForm ready={info.mailReady} />
       </div>
     </>
   );

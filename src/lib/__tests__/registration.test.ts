@@ -47,9 +47,10 @@ test("college, course, specialization: letters/numbers and a few punctuation mar
   assert.equal(validateField("specialization", "", { now }), null, "specialization is optional");
 });
 
-test("graduation year: within 5 years of now", () => {
+test("graduation year: wide window (experienced candidates too), drive narrows it", () => {
   ok("graduationYear", "2027");
-  bad("graduationYear", "2015");
+  ok("graduationYear", "2015");
+  bad("graduationYear", "1990");
   bad("graduationYear", "2040");
   bad("graduationYear", "abcd");
 });

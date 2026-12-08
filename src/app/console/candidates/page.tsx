@@ -10,7 +10,7 @@ import { Input, Select } from "@/components/ui/form";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Pagination, pageOf } from "@/components/pagination";
 import { candidateOrder, candidateWhere, type CandidateFilterParams } from "@/lib/candidate-filters";
-import { cn, formatDateTime, pct, titleCase } from "@/lib/utils";
+import { cn, formatDateTime, pct } from "@/lib/utils";
 import { DecisionSelect } from "./decision-select";
 import { BulkBar } from "./bulk-bar";
 import { bulkDecision, bulkDeleteCandidates } from "./actions";
@@ -140,10 +140,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
             <option value="EVALUATED">Evaluated</option>
             <option value="PENDING">Result pending review</option>
           </Select>
-          <Select name="rec" defaultValue={sp.rec ?? ""} aria-label="Recommendation">
-            <option value="">Recommendation: any</option>
-            {["QUALIFIED", "CONDITIONALLY_SELECTED", "NOT_QUALIFIED", "PENDING_HR_REVIEW"].map((r) => <option key={r} value={r}>{titleCase(r)}</option>)}
-          </Select>
+          {sp.rec && <input type="hidden" name="rec" value={sp.rec} />}
           <div className="grid grid-cols-2 gap-3">
             <Input name="min" type="number" min={0} max={100} placeholder="Min %" defaultValue={sp.min} aria-label="Minimum percentage" />
             <Input name="max" type="number" min={0} max={100} placeholder="Max %" defaultValue={sp.max} aria-label="Maximum percentage" />
@@ -175,7 +172,6 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
                 <TH>College / course</TH>
                 <TH>Test status</TH>
                 <TH className="text-right">Score</TH>
-                <TH>Recommendation</TH>
                 <TH>HR decision</TH>
               </tr>
             </THead>
@@ -216,7 +212,6 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
                       </>
                     ) : "—"}
                   </TD>
-                  <TD><StatusBadge status={c.attempt?.recommendation} /></TD>
                   <TD>
                     {c.attempt && canDecide ? (
                       <DecisionSelect attemptId={c.attempt.id} candidateId={c.id} current={c.attempt.hrDecision} disabled={c.attempt.state !== "EVALUATED"} />

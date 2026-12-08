@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUDIENCE_VALUES } from "./experience-levels";
 import { cleanExtra, normalize, validateField, type RegField } from "./registration-rules";
 
 const trimmed = (min = 1, max = 200) => z.string().trim().min(min).max(max);
@@ -88,6 +89,7 @@ export const registrationSchema = z.object({
       if (msg) ctx.addIssue({ code: z.ZodIssueCode.custom, message: msg });
     })
     .transform((v) => Number(v)),
+  experienceYears: z.coerce.number().int().min(0, "Select your work experience.").max(10, "Select your work experience.").optional().default(0),
   extra: z
     .record(z.string().max(500))
     .optional()
@@ -102,6 +104,11 @@ export const resumeSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
 });
 
+const optionalYears = z.preprocess(
+  (v) => (v === "" || v == null ? null : v),
+  z.coerce.number().int().min(0).max(10).nullable(),
+);
+
 export const driveInputSchema = z.object({
   name: trimmed(3, 160),
   code: z
@@ -112,7 +119,10 @@ export const driveInputSchema = z.object({
   description: z.string().trim().max(3000).optional().default(""),
   colleges: z.array(trimmed(1, 200)).default([]),
   eligibleCourses: z.array(trimmed(1, 120)).default([]),
-  graduationYears: z.array(z.coerce.number().int().min(2000).max(2100)).default([]),
+  graduationYears: z.array(z.coerce.number().int().min(1950, "Year too old").max(2100, "Year too far ahead")).max(60).default([]),
+  // Work experience in years, 0 = fresher, 10 = 10 or more. Empty = no limit.
+  minExperienceYears: optionalYears,
+  maxExperienceYears: optionalYears,
   startsAt: z.coerce.date().optional().nullable(),
   endsAt: z.coerce.date().optional().nullable(),
   status: z.enum(["DRAFT", "OPEN", "CLOSED", "ARCHIVED"]),
@@ -128,6 +138,9 @@ export const driveInputSchema = z.object({
     .array(z.object({ key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,40}$/), label: trimmed(1, 80), required: z.boolean() }))
     .max(10)
     .default([]),
+}).refine((d) => d.minExperienceYears == null || d.maxExperienceYears == null || d.minExperienceYears <= d.maxExperienceYears, {
+  path: ["maxExperienceYears"],
+  message: "Maximum experience must be the same as or more than the minimum.",
 });
 
 export const assessmentInputSchema = z
@@ -188,7 +201,7 @@ export const aiGenerateSchema = z.object({
   context: z.string().trim().max(4000).optional().default(""),
   language: z.string().trim().min(2).max(10).default("en"),
   // Prompt-engineering options (all optional; server turns them into fixed instructions)
-  audience: z.enum(["FRESHER", "JUNIOR", "EXPERIENCED"]).optional().default("FRESHER"),
+  audience: z.enum(AUDIENCE_VALUES).optional().default("FRESHER"),
   cognitive: z.enum(["ANY", "RECALL", "UNDERSTAND", "APPLY", "ANALYZE"]).optional().default("ANY"),
   style: z.enum(["ANY", "CONCEPT", "SCENARIO", "CODE", "NUMERICAL", "CASE_STUDY"]).optional().default("ANY"),
   explanation: z.enum(["SHORT", "DETAILED"]).optional().default("SHORT"),

@@ -11,6 +11,7 @@ import { claimJobs, completeJob, failJob, pruneJobs, recoverStaleJobs, type Clai
 import { aggregateAttempt, evaluateAnswer, scoreAttempt } from "@/lib/evaluation-service";
 import { sweepExpiredAttempts } from "@/lib/attempt-service";
 import { createLimiter } from "@/lib/ai/openai";
+import { sendDriveReportMail, sendRegistrationMail, sendResultMail, sendSubmissionMail } from "@/lib/mail/notify";
 
 
 let started = false;
@@ -34,6 +35,16 @@ export function startWorker({ embedded = false }: { embedded?: boolean } = {}) {
         );
       case "attempt.aggregate":
         return aggregateAttempt((job.payload as JobPayloads["attempt.aggregate"]).attemptId);
+      case "mail.registered":
+        return sendRegistrationMail((job.payload as JobPayloads["mail.registered"]).candidateId);
+      case "mail.submitted":
+        return sendSubmissionMail((job.payload as JobPayloads["mail.submitted"]).attemptId);
+      case "mail.result":
+        return sendResultMail((job.payload as JobPayloads["mail.result"]).attemptId);
+      case "mail.driveReport": {
+        const p = job.payload as JobPayloads["mail.driveReport"];
+        return sendDriveReportMail(p.driveId, p.to);
+      }
       default:
         throw new Error(`Unknown job type: ${String(job.type)}`);
     }

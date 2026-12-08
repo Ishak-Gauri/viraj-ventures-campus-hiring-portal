@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { experienceText } from "@/lib/experience-levels";
 import { prisma } from "@/lib/db";
 import { staffOrResponse } from "@/lib/auth";
 import { audit } from "@/lib/audit";
@@ -6,6 +7,8 @@ import { candidateOrder, candidateWhere } from "@/lib/candidate-filters";
 import { filtersFrom } from "@/lib/candidate-selection";
 import { getSettings } from "@/lib/settings";
 import type { SectionScore } from "@/lib/types";
+import { denseRank, sectionMarks } from "@/lib/leaderboard";
+import { driveAnalytics, type AnalyticsRow } from "@/lib/drive-analytics";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -49,11 +52,27 @@ export async function GET(req: Request) {
     },
   });
 
-  // Every section title that appears → one "% column" each
+  // Ranks: same percentage = same rank. "Drive rank" compares everyone in the drive by %,
+  // "Role rank" compares only candidates who took the same role's test.
+  const driveRank = new Map<string, { rank: number; tied: boolean }>();
+  const roleRank = new Map<string, { rank: number; tied: boolean }>();
+  const groups = (key: (c: (typeof rows)[number]) => string) => {
+    const m = new Map<string, typeof rows>();
+    for (const c of rows) m.set(key(c), [...(m.get(key(c)) ?? []), c]);
+    return [...m.values()];
+  };
+  const rankable = (c: (typeof rows)[number]) => (c.attempt?.state === "EVALUATED" ? c.attempt.percentage : null);
+  for (const g of groups((c) => c.driveId)) for (const r of denseRank(g, rankable)) driveRank.set(r.id, { rank: r.rank, tied: r.tied });
+  for (const g of groups((c) => `${c.driveId}|${c.roleId ?? ""}`)) for (const r of denseRank(g, rankable)) roleRank.set(r.id, { rank: r.rank, tied: r.tied });
+  const rankText = (x?: { rank: number; tied: boolean }) => (x ? x.rank : "");
+
+  // Every section title that appears → a "marks" and a "%" column each
   const sectionTitles = [...new Set(rows.flatMap((c) => ((c.attempt?.sectionScores as SectionScore[] | null) ?? []).map((s) => s.title)))];
 
   const columns: Partial<ExcelJS.Column>[] = [
     { header: "S.No", key: "sno", width: 6 },
+    { header: "Drive rank", key: "drank", width: 9 },
+    { header: "Role rank", key: "rrank", width: 9 },
     { header: "Candidate ID", key: "cid", width: 15 },
     { header: "Full name", key: "name", width: 24 },
     { header: "Roll number", key: "roll", width: 16 },
@@ -63,6 +82,7 @@ export async function GET(req: Request) {
     { header: "Course", key: "course", width: 14 },
     { header: "Specialization", key: "spec", width: 18 },
     { header: "Graduation year", key: "grad", width: 10 },
+    { header: "Experience", key: "exp", width: 12 },
     { header: "Drive", key: "drive", width: 24 },
     { header: "Job role", key: "role", width: 20 },
     { header: "Assessment", key: "assessment", width: 26 },
@@ -79,8 +99,10 @@ export async function GET(req: Request) {
     { header: "Max score", key: "max", width: 9 },
     { header: "Percentage", key: "pct", width: 11 },
     { header: "Weighted %", key: "wpct", width: 11 },
-    ...sectionTitles.map((t, i) => ({ header: `${t} (%)`, key: `sec${i}`, width: 12 })),
-    { header: "Recommendation", key: "rec", width: 20 },
+    ...sectionTitles.flatMap((t, i) => [
+      { header: `${t} (marks)`, key: `secm${i}`, width: 12 },
+      { header: `${t} (%)`, key: `sec${i}`, width: 10 },
+    ]),
     { header: "HR decision", key: "decision", width: 20 },
     { header: "Decided by", key: "decidedBy", width: 18 },
     { header: "Decided at", key: "decidedAt", width: 18 },
@@ -92,6 +114,8 @@ export async function GET(req: Request) {
     const secs = (a?.sectionScores as SectionScore[] | null) ?? [];
     const r: Record<string, unknown> = {
       sno: i + 1,
+      drank: rankText(driveRank.get(c.id)),
+      rrank: rankText(roleRank.get(c.id)),
       cid: c.candidateCode ?? "",
       name: c.fullName,
       roll: c.rollNumber,
@@ -101,6 +125,7 @@ export async function GET(req: Request) {
       course: c.course,
       spec: c.specialization ?? "",
       grad: c.graduationYear,
+      exp: experienceText(c.experienceYears),
       drive: c.drive.name,
       role: c.role?.title ?? "",
       assessment: a?.assessment.title ?? "",
@@ -117,7 +142,6 @@ export async function GET(req: Request) {
       max: a?.maxScore ?? null,
       pct: a?.percentage != null ? a.percentage / 100 : null,
       wpct: a?.weightedPercentage != null ? a.weightedPercentage / 100 : null,
-      rec: label(a?.recommendation),
       decision: label(a?.hrDecision ?? "UNDECIDED"),
       decidedBy: a?.hrDecider?.name ?? "",
       decidedAt: a?.hrDecisionAt ?? null,
@@ -126,6 +150,7 @@ export async function GET(req: Request) {
     sectionTitles.forEach((t, k) => {
       const s = secs.find((x) => x.title === t);
       r[`sec${k}`] = s ? s.percentage / 100 : null;
+      r[`secm${k}`] = s ? sectionMarks(secs, t) : "";
     });
     return { r, decision: a?.hrDecision ?? "UNDECIDED" };
   };
@@ -164,9 +189,31 @@ export async function GET(req: Request) {
   // ── Summary sheet ──
   const sum = wb.addWorksheet("Summary");
   sum.columns = [
-    { header: "Metric", key: "k", width: 34 },
-    { header: "Count", key: "v", width: 14 },
+    { header: "Metric", key: "k", width: 38 },
+    { header: "Count", key: "v", width: 46 },
   ];
+  // Filters in plain words (drive name instead of its internal id)
+  const FILTER_LABEL: Record<string, string> = {
+    drive: "Drive",
+    role: "Job role",
+    q: "Search",
+    college: "College",
+    course: "Course",
+    state: "Test status",
+    rec: "Recommendation",
+    decision: "HR decision",
+    min: "Min score %",
+    max: "Max score %",
+    sort: "Sorted by",
+  };
+  const driveName = params.drive ? (await prisma.drive.findUnique({ where: { id: params.drive }, select: { name: true } }))?.name : null;
+  const filterText = ids.length
+    ? `${ids.length} selected candidate(s)`
+    : Object.entries(params)
+        .filter(([k, v]) => v && k !== "sort")
+        .map(([k, v]) => `${FILTER_LABEL[k] ?? k}: ${k === "drive" ? driveName ?? v : k === "rec" || k === "decision" || k === "state" ? label(String(v)) : v}`)
+        .join(" · ") || "All candidates (no filter)";
+  const generatedAt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date()) + " IST";
   const count = (fn: (c: (typeof rows)[number]) => boolean) => rows.filter(fn).length;
   const completed = count((c) => !!c.attempt && ["SUBMITTED", "EVALUATING", "EVALUATED"].includes(c.attempt.state));
   const scored = rows.filter((c) => c.attempt?.percentage != null);
@@ -183,20 +230,176 @@ export async function GET(req: Request) {
     ["HR: Rejected", count((c) => c.attempt?.hrDecision === "REJECTED")],
     ["HR: Undecided", count((c) => !c.attempt || c.attempt.hrDecision === "UNDECIDED")],
     ["", ""],
-    ["Recommendation: Qualified", count((c) => c.attempt?.recommendation === "QUALIFIED")],
-    ["Recommendation: Conditionally selected", count((c) => c.attempt?.recommendation === "CONDITIONALLY_SELECTED")],
-    ["Recommendation: Not qualified", count((c) => c.attempt?.recommendation === "NOT_QUALIFIED")],
-    ["Recommendation: Pending HR review", count((c) => c.attempt?.recommendation === "PENDING_HR_REVIEW")],
-    ["", ""],
-    ["Generated at", new Date()],
+    ["Generated at", generatedAt],
     ["Generated by", `${user.name} (${user.email})`],
-    ["Filters", ids.length ? `${ids.length} selected candidate(s)` : JSON.stringify(params)],
+    ["Filters", filterText],
   ];
   lines.forEach(([k, v]) => sum.addRow({ k, v }));
   sum.getCell("B5").numFmt = "0.0%";
-  sum.getCell(`B${lines.length - 1}`).numFmt = "dd-mmm-yyyy hh:mm";
-  styleHeader(sum);
-  sum.views = [{ state: "frozen", ySplit: 1 }];
+  sum.getColumn("v").alignment = { horizontal: "left", wrapText: true };
+  if (driveName) {
+    // Title row above the table: which drive this report is for
+    sum.insertRow(1, { k: `${settings.companyName} — ${driveName}` });
+    sum.mergeCells(1, 1, 1, 2);
+    const t = sum.getRow(1);
+    t.height = 28;
+    t.font = { bold: true, size: 14, color: { argb: INK } };
+    t.getCell(1).alignment = { vertical: "middle" };
+  }
+  const headRow = driveName ? 2 : 1;
+  sum.getRow(headRow).height = 32;
+  sum.getRow(headRow).eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: GOLD } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: INK } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+  });
+  sum.views = [{ state: "frozen", ySplit: headRow }];
+
+  // ── Scoreboard: one block per drive, best first, ties share a rank ──
+  const board = wb.addWorksheet("Scoreboard");
+  board.columns = [
+    { header: "Drive", key: "drive", width: 26 },
+    { header: "Rank", key: "rank", width: 9 },
+    { header: "Role rank", key: "rrank", width: 9 },
+    { header: "Candidate ID", key: "cid", width: 15 },
+    { header: "Full name", key: "name", width: 24 },
+    { header: "Roll number", key: "roll", width: 16 },
+    { header: "College", key: "college", width: 26 },
+    { header: "Job role", key: "role", width: 20 },
+    { header: "Score", key: "score", width: 11 },
+    { header: "Percentage", key: "pct", width: 11 },
+    ...sectionTitles.map((t, i) => ({ header: `${t} (marks)`, key: `secm${i}`, width: 13 })),
+    { header: "Time taken (min)", key: "time", width: 10 },
+    { header: "HR decision", key: "decision", width: 18 },
+  ];
+  const ranked = rows
+    .filter((c) => driveRank.has(c.id))
+    .sort(
+      (x, y) =>
+        x.drive.name.localeCompare(y.drive.name) ||
+        driveRank.get(x.id)!.rank - driveRank.get(y.id)!.rank ||
+        // same rank → names A to Z
+        x.fullName.localeCompare(y.fullName, "en", { sensitivity: "base" }),
+    );
+  for (const c of ranked) {
+    const a = c.attempt!;
+    const secs = (a.sectionScores as SectionScore[] | null) ?? [];
+    const dr = driveRank.get(c.id)!;
+    const row = board.addRow({
+      drive: c.drive.name,
+      rank: rankText(dr),
+      rrank: rankText(roleRank.get(c.id)),
+      cid: c.candidateCode ?? "",
+      name: c.fullName,
+      roll: c.rollNumber,
+      college: c.college,
+      role: c.role?.title ?? "",
+      score: `${a.totalScore ?? "—"} / ${a.maxScore ?? "—"}`,
+      pct: a.percentage != null ? a.percentage / 100 : null,
+      ...Object.fromEntries(sectionTitles.map((t, i) => [`secm${i}`, sectionMarks(secs, t)])),
+      time: a.timeTakenSec != null ? Math.round(a.timeTakenSec / 6) / 10 : null,
+      decision: label(a.hrDecision ?? "UNDECIDED"),
+    });
+    if (dr.rank <= 3) {
+      const fill = dr.rank === 1 ? "FFFDE68A" : dr.rank === 2 ? "FFE5E7EB" : "FFFED7AA";
+      row.eachCell((cell) => (cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } }));
+      row.font = { bold: dr.rank === 1 };
+    }
+  }
+  board.getColumn("pct").numFmt = "0.0%";
+  styleHeader(board);
+  board.getRow(1).height = 46; // room for long section names like "Aptitude & reasoning (marks)"
+  board.views = [{ state: "frozen", xSplit: 5, ySplit: 1 }];
+  if (ranked.length) board.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: board.columns.length } };
+
+  // ── Analytics: every number from the drive report, per drive ──
+  const an = wb.addWorksheet("Analytics");
+  an.columns = [
+    { key: "a", width: 34 },
+    { key: "b", width: 14 },
+    { key: "c", width: 14 },
+    { key: "d", width: 14 },
+    { key: "e", width: 14 },
+    { key: "f", width: 14 },
+  ];
+  // A percentage cell: stored as a fraction with a % format; "—" when there is no value.
+  type PctVal = { pct: number | null };
+  const P = (v: number | null): PctVal => ({ pct: v });
+  const title = (text: string) => {
+    const r = an.addRow({ a: text });
+    r.font = { bold: true, size: 13, color: { argb: GOLD } };
+    r.getCell("a").fill = { type: "pattern", pattern: "solid", fgColor: { argb: INK } };
+    an.mergeCells(r.number, 1, r.number, 6);
+    r.height = 24;
+  };
+  const head = (...cols: string[]) => {
+    const r = an.addRow(Object.fromEntries(cols.map((c, i) => ["abcdef"[i], c])));
+    r.font = { bold: true };
+    r.eachCell((cell) => (cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } }));
+  };
+  const line = (...vals: (string | number | PctVal)[]) => {
+    const r = an.addRow({});
+    vals.forEach((v, i) => {
+      const cell = r.getCell(i + 1);
+      if (typeof v === "object") {
+        cell.value = v.pct == null ? "—" : v.pct / 100;
+        if (v.pct != null) cell.numFmt = "0.0%";
+      } else cell.value = v;
+    });
+    return r;
+  };
+  const byDrive = new Map<string, typeof rows>();
+  for (const c of rows) byDrive.set(c.drive.name, [...(byDrive.get(c.drive.name) ?? []), c]);
+  for (const [driveName, list] of byDrive) {
+    const A = driveAnalytics(
+      list.map(
+        (c): AnalyticsRow => ({
+          college: c.college,
+          role: c.role?.title ?? "Common test",
+          state: c.attempt?.state ?? null,
+          percentage: c.attempt?.percentage ?? null,
+          timeTakenSec: c.attempt?.timeTakenSec ?? null,
+          recommendation: c.attempt?.recommendation ?? null,
+          hrDecision: c.attempt?.hrDecision ?? null,
+          tabSwitchCount: c.attempt?.tabSwitchCount ?? 0,
+          sectionScores: (c.attempt?.sectionScores as SectionScore[] | null) ?? null,
+        }),
+      ),
+    );
+    title(`${driveName} — analytics`);
+    head("Participation", "Count");
+    line("Registered", A.registered);
+    line("Started the test", A.started);
+    line("Completed the test", A.completed);
+    line("Evaluated (result ready)", A.evaluated);
+    line("Completion rate", P(A.completionRate));
+    line("Left the test window at least once", A.tabSwitchers);
+    line("Average time taken (min)", A.avgTimeSec != null ? Math.round(A.avgTimeSec / 6) / 10 : "—");
+    an.addRow({});
+    head("Scores", "Value");
+    line("Average score", P(A.avgPct));
+    line("Median score", P(A.medianPct));
+    line("Top score", P(A.topPct));
+    line("Lowest score", P(A.lowestPct));
+    an.addRow({});
+    head("Score distribution", "Candidates");
+    for (const b of A.buckets) line(b.label, b.count);
+    an.addRow({});
+    head("Section", "Candidates", "Average %", "Average marks", "Max marks", "Below cut-off");
+    for (const sct of A.sections)
+      line(sct.title, sct.candidates, P(sct.avgPct), sct.avgObtained != null ? Math.round(sct.avgObtained * 100) / 100 : "—", sct.max ?? "—", sct.belowCutoff);
+    an.addRow({});
+    head("Job role", "Registered", "Completed", "Average %", "Top %", "Qualified");
+    for (const r of A.roles) line(r.name, r.registered, r.completed, P(r.avgPct), P(r.topPct), r.qualified);
+    an.addRow({});
+    head("College", "Registered", "Completed", "Average %", "Qualified");
+    for (const c of A.colleges) line(c.name, c.registered, c.completed, P(c.avgPct), c.qualified);
+    an.addRow({});
+    head("HR decision", "Candidates");
+    for (const d of A.decisions) line(label(d.key), d.count);
+    an.addRow({});
+    an.addRow({});
+  }
 
   // ── Detail sheets ──
   addSheet("All candidates", rows);

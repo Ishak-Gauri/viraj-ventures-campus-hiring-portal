@@ -80,6 +80,118 @@
   }
 }
 
+/* ─── Student instructions: premium attention effects (they keep repeating) ─────────
+   .attention          amber box: double blink every 5 s, a soft glow ring, and a light sheen
+                       sweeping across — repeats for as long as the page is open
+   .attention-danger   same in red (tab-switch / auto-submit rules)
+   .attention-once     blinks 4 times only (used inside the running test, so it does not distract)
+   .attention-badge    small pill with a pulsing ring + live dot ("Read carefully")
+   .blink-icon         a small icon that keeps blinking
+   .mark-hl            highlighter pen: draws itself in, then shines every few seconds
+   Turned off for people who ask for reduced motion (rule above); the highlight colour stays. */
+@keyframes attn-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+/* Two quick blinks, then rest — one cycle every 5 s */
+@keyframes attn-double-blink {
+  0%, 18%, 100% { opacity: 1; }
+  4%, 12% { opacity: 0.45; }
+  8% { opacity: 1; }
+}
+@keyframes attn-glow-amber {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0), 0 1px 2px rgba(0, 0, 0, 0.04); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28), 0 8px 24px -8px rgba(245, 158, 11, 0.45); }
+}
+@keyframes attn-glow-red {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 1px 2px rgba(0, 0, 0, 0.04); }
+  50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.24), 0 8px 24px -8px rgba(220, 38, 38, 0.45); }
+}
+@keyframes attn-sheen {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  35%, 100% { transform: translateX(260%) skewX(-18deg); }
+}
+@keyframes attn-ring {
+  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 10px rgba(245, 158, 11, 0); }
+}
+@keyframes attn-dot {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.6); opacity: 0.4; }
+}
+@keyframes hl-draw {
+  from { background-size: 0% 100%; }
+  to { background-size: 100% 100%; }
+}
+@keyframes hl-shine {
+  0%, 80%, 100% { filter: brightness(1); }
+  88% { filter: brightness(1.12) saturate(1.3); }
+}
+
+.attention,
+.attention-danger {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+/* light sweeping across the box */
+.attention::after,
+.attention-danger::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  animation: attn-sheen 4.5s ease-in-out 1s infinite;
+}
+.attention {
+  border-color: rgb(245 158 11);
+  animation: attn-double-blink 5s ease-in-out infinite, attn-glow-amber 2.5s ease-in-out infinite;
+}
+.attention-danger {
+  border: 1px solid rgb(220 38 38);
+  animation: attn-double-blink 5s ease-in-out 0.6s infinite, attn-glow-red 2.5s ease-in-out infinite;
+}
+.attention-once {
+  animation: attn-blink 0.7s ease-in-out 0s 4;
+}
+.attention-badge {
+  position: relative;
+  animation: attn-ring 1.8s ease-out infinite;
+}
+.attention-badge::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: attn-dot 1.2s ease-in-out infinite;
+}
+.blink-icon {
+  animation: attn-blink 1.2s ease-in-out infinite;
+}
+.mark-hl {
+  background-image: linear-gradient(transparent 50%, rgba(250, 204, 21, 0.6) 50%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  border-radius: 2px;
+  padding: 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: hl-draw 0.9s ease-out 0.4s both, hl-shine 5s ease-in-out 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attention::after,
+  .attention-danger::after {
+    display: none;
+  }
+}
+
 /* Metallic Gold Text */
 .text-gold-gradient {
   background: linear-gradient(

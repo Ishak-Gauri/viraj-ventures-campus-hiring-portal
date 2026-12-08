@@ -185,6 +185,8 @@ export default async function EditDrivePage({ params, searchParams }: { params: 
           colleges: drive.colleges,
           eligibleCourses: drive.eligibleCourses,
           graduationYears: drive.graduationYears,
+          minExperienceYears: drive.minExperienceYears,
+          maxExperienceYears: drive.maxExperienceYears,
           startsAt: drive.startsAt?.toISOString() ?? null,
           endsAt: drive.endsAt?.toISOString() ?? null,
           customFields: (drive.customFields as unknown as DriveCustomField[] | null) ?? [],

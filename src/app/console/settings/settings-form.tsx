@@ -7,7 +7,17 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import type { AppSettings } from "@/lib/settings";
 import { saveSettingsAction } from "./actions";
 
-type Info = { keySet: boolean; usedToday: number; genModel: string; evalModel: string; envGen: string; envEval: string };
+type Info = {
+  keySet: boolean;
+  usedToday: number;
+  genModel: string;
+  evalModel: string;
+  envGen: string;
+  envEval: string;
+  mailReady: boolean;
+  mailFrom: string;
+  mailHost: string;
+};
 
 const MODELS = ["gpt-4.1-mini", "gpt-4.1", "gpt-4.1-nano", "gpt-4o-mini", "gpt-4o", "o4-mini", "gpt-5-mini", "gpt-5"];
 
@@ -189,6 +199,57 @@ export function SettingsForm({ values, info }: { values: AppSettings; info: Info
               </Field>
             </div>
           </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="E-mail notifications (Amazon SES)"
+          description="Candidates get a confirmation after registering and after submitting. The recruitment team gets every result with section-wise marks."
+        />
+        <CardBody className="space-y-5">
+          <div
+            className={
+              info.mailReady
+                ? "rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+                : "rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            }
+          >
+            {info.mailReady ? (
+              <>
+                <b>Connected.</b> Sending from <span className="font-mono">{info.mailFrom}</span> via {info.mailHost}.
+              </>
+            ) : (
+              <>
+                <b>Not set up yet — no e-mails are sent.</b> Add <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> and{" "}
+                <code>MAIL_FROM</code> (your Amazon SES SMTP details) to the server <code>.env</code> and restart the app.
+              </>
+            )}
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            {(
+              [
+                ["emailCandidateRegistration", "Candidate: registration confirmed", "Candidate ID, drive, role, test time and rules"],
+                ["emailCandidateSubmission", "Candidate: test submitted", "Submit time, time taken, questions answered (no marks)"],
+                ["emailTeamResults", "Team: every candidate's result", "Score, rank, section-wise marks, tab switches, link"],
+              ] as const
+            ).map(([name, title, hint]) => (
+              <label key={name} className="flex items-start gap-3 rounded-lg border border-slate-200 p-4">
+                <input type="checkbox" name={name} defaultChecked={values[name]} className="mt-0.5 h-4 w-4 accent-brand-600" />
+                <span>
+                  <span className="block text-sm font-semibold text-slate-900">{title}</span>
+                  <span className="block text-xs text-slate-500">{hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <Field
+            label="Recruitment team e-mails"
+            htmlFor="teamEmails"
+            hint="Comma separated, up to 20. They receive each result and the drive reports (Drive reports → E-mail report)."
+          >
+            <Input id="teamEmails" name="teamEmails" defaultValue={values.teamEmails} placeholder="hr@viraajventures.com, lead@viraajventures.com" />
+          </Field>
         </CardBody>
       </Card>
 

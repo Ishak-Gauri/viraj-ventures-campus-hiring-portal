@@ -12,7 +12,7 @@ import { Pagination, pageOf } from "@/components/pagination";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition";
 const btnGhost = `${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
 const btnRed = `${btn} border-red-200 bg-white text-red-700 hover:bg-red-50`;
@@ -82,7 +82,7 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
           <EmptyState title="No drives found" description={q ? `Nothing matches “${q}”.` : "Create a recruitment drive first."} />
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div className="max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain pr-1" aria-label="Drives">
           {drives.map((d) => {
             const roles =
               d.roles.length > 0
@@ -106,6 +106,20 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                   <Link href={`/console/drives/${d.id}`} className="text-sm font-medium text-brand-700 hover:underline">
                     Edit drive
                   </Link>
+                  {canDrives && (d._count.candidates === 0 || canDeleteAll) && (
+                    <form action={driveDelete.bind(null, d.id, d._count.candidates > 0)}>
+                      <ConfirmButton
+                        message={
+                          d._count.candidates === 0
+                            ? `Delete drive "${d.name}"? Its job roles are removed; tests and questions are kept.`
+                            : `Delete drive "${d.name}" AND its ${d._count.candidates} candidate(s) with their answers? This cannot be undone.`
+                        }
+                        className={btnRed}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+                      </ConfirmButton>
+                    </form>
+                  )}
                 </summary>
 
                 <div className="space-y-3 border-t border-slate-200 bg-slate-50/60 p-4 sm:p-5">
@@ -125,22 +139,6 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                           </button>
                         </form>
                       )}
-                      {d._count.candidates === 0 ? (
-                        <form action={driveDelete.bind(null, d.id, false)}>
-                          <ConfirmButton message={`Delete drive "${d.name}"?`} className={btnRed}>
-                            <Trash2 className="h-3.5 w-3.5" /> Delete drive
-                          </ConfirmButton>
-                        </form>
-                      ) : canDeleteAll ? (
-                        <form action={driveDelete.bind(null, d.id, true)}>
-                          <ConfirmButton
-                            message={`Delete drive "${d.name}" AND its ${d._count.candidates} candidate(s) with their answers? This cannot be undone.`}
-                            className={btnRed}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" /> Delete drive + {d._count.candidates} candidate(s)
-                          </ConfirmButton>
-                        </form>
-                      ) : null}
                     </div>
                   )}
                   {roles.length === 0 && (

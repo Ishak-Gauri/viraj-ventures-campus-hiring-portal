@@ -1,5 +1,6 @@
 // Server-side PDF of a candidate's submitted assessment (questions, options, selected vs correct answers, marks).
 import fs from "node:fs";
+import { experienceText } from "../experience-levels";
 import PDFDocument from "pdfkit";
 import { prisma } from "../db";
 import type { QuestionSnapshot, SectionScore } from "../types";
@@ -194,6 +195,7 @@ function renderCandidate(doc: Doc, c: Cand, meta: { company: string }) {
     ["College", c.college],
     ["Course", `${c.course}${c.specialization ? ` — ${c.specialization}` : ""}`],
     ["Graduation year", String(c.graduationYear)],
+    ["Work experience", experienceText(c.experienceYears)],
     ["Job role", c.role?.title ?? "—"],
     ["Started", fmt(a.startedAt)],
     ["Submitted", fmt(a.submittedAt)],
@@ -209,7 +211,6 @@ function renderCandidate(doc: Doc, c: Cand, meta: { company: string }) {
     ["Percentage", a.percentage != null ? `${num(a.percentage)}%` : "—"],
     ["Objective", num(a.objectiveScore)],
     ["Subjective", num(a.subjectiveScore)],
-    ["Recommendation", label(a.recommendation)],
     ["HR decision", `${label(a.hrDecision)}${a.hrDecider ? ` (by ${a.hrDecider.name}, ${fmt(a.hrDecisionAt)})` : ""}`],
   ]);
   const secs = (a.sectionScores as SectionScore[] | null) ?? [];

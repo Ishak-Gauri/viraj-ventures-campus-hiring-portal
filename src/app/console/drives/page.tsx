@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { CopyLink } from "@/components/copy-link";
 import { formatDateTime } from "@/lib/utils";
@@ -24,6 +24,7 @@ const PAGE_SIZE = 8;
 export default async function DrivesPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   const user = await requireStaff("drives.manage");
   const canDeleteAll = can(user.role, "candidates.delete");
+  const now = new Date();
   const sp = await searchParams;
   const page = pageOf(sp.page);
   const q = (sp.q ?? "").trim();
@@ -72,7 +73,18 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
             <TBody>
               {drives.map((d) => {
                 const isLive = (s?: string) => !!s && ["PUBLISHED", "ACTIVE"].includes(s);
-                const live = d.status === "OPEN" && (isLive(d.assessment?.status) || d.roles.some((r) => isLive(r.assessment.status)));
+                const hasTest = isLive(d.assessment?.status) || d.roles.some((r) => isLive(r.assessment.status));
+                const ended = !!d.endsAt && d.endsAt <= now;
+                const live = d.status === "OPEN" && hasTest && !ended;
+                // Why an "Open" drive is not on the candidate homepage
+                const hidden =
+                  d.status !== "OPEN"
+                    ? null
+                    : ended
+                      ? { label: "Registration ended", hint: "Hidden from candidates. Edit the drive and move the end date to reopen it." }
+                      : !hasTest
+                        ? { label: "No published test", hint: "Hidden from candidates. Publish the test of at least one job role." }
+                        : null;
                 return (
                   <TR key={d.id}>
                     <TD>
@@ -82,11 +94,23 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                       <p className="font-mono text-xs text-slate-500">/drive/{d.code}</p>
                     </TD>
                     <TD>
-                      <StatusBadge status={d.status} />
+                      {hidden ? (
+                        <>
+                          <Badge tone="amber">{hidden.label}</Badge>
+                          <p className="mt-1 max-w-[180px] text-[11px] leading-snug text-amber-800">{hidden.hint}</p>
+                          {ended && (
+                            <Link href={`/console/drives/${d.id}#endsAt`} className="mt-1 inline-block text-[11px] font-semibold text-brand-700 hover:underline">
+                              Extend end date →
+                            </Link>
+                          )}
+                        </>
+                      ) : (
+                        <StatusBadge status={d.status} />
+                      )}
                     </TD>
                     <TD>
                       <CopyLink path={`/drive/${d.code}`} compact />
-                      {!live && <p className="mt-1 text-[11px] text-amber-700">Not accepting candidates yet</p>}
+                      {!live && <p className="mt-1 text-[11px] text-amber-700">{ended ? "Not accepting candidates (ended)" : "Not accepting candidates yet"}</p>}
                     </TD>
                     <TD className="text-sm">
                       {d.roles.length > 0 ? (
@@ -106,7 +130,9 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                       ) : (
                         <>
                           <p><span className="text-slate-400">Starts:</span> {d.startsAt ? formatDateTime(d.startsAt) : "now"}</p>
-                          <p><span className="text-slate-400">Ends:</span> {d.endsAt ? formatDateTime(d.endsAt) : "no end date"}</p>
+                          <p className={ended ? "font-semibold text-red-700" : undefined}>
+                            <span className={ended ? "text-red-500" : "text-slate-400"}>{ended ? "Ended:" : "Ends:"}</span> {d.endsAt ? formatDateTime(d.endsAt) : "no end date"}
+                          </p>
                         </>
                       )}
                     </TD>
@@ -123,6 +149,11 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                         <MenuDivider />
                         {d.status !== "OPEN" && d.status !== "ARCHIVED" && (
                           <form action={setDriveStatus.bind(null, d.id, "OPEN")}><button className={menuItem}><Play className="h-4 w-4" /> Open for registration</button></form>
+                        )}
+                        {d.status === "OPEN" && d.endsAt && d.endsAt <= now && (
+                          <Link href={`/console/drives/${d.id}?notice=${encodeURIComponent("Registration has ended. Please extend the end date (Registration ends) and save to reopen the drive.")}#endsAt`} className={menuItem}>
+                            <Play className="h-4 w-4" /> Reopen (extend end date)
+                          </Link>
                         )}
                         {d.status === "OPEN" && (
                           <form action={setDriveStatus.bind(null, d.id, "CLOSED")}><button className={menuItem}><Lock className="h-4 w-4" /> Close registration</button></form>

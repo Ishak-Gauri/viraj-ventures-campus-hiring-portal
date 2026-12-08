@@ -58,6 +58,8 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
     colleges: parseList(fd.get("colleges")),
     eligibleCourses: parseList(fd.get("eligibleCourses")),
     graduationYears: parseList(fd.get("graduationYears")),
+    minExperienceYears: fd.get("minExperienceYears"),
+    maxExperienceYears: fd.get("maxExperienceYears"),
     startsAt: fd.get("startsAt") || null,
     endsAt: fd.get("endsAt") || null,
     customFields: parseCustomFields(fd.get("customFields")),
@@ -65,6 +67,11 @@ export async function saveDrive(id: string | null, _: ActionState, fd: FormData)
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
   const d = parsed.data;
   if (d.startsAt && d.endsAt && d.endsAt <= d.startsAt) return { error: "End time must be after start time.", fields: { endsAt: "Must be after start" } };
+  if (d.status === "OPEN" && d.endsAt && d.endsAt <= new Date())
+    return {
+      error: "Registration for this drive has already ended. Please extend the end date (Registration ends) and save to open it again.",
+      fields: { endsAt: "Please extend the end date — it is already over" },
+    };
 
   const pickedRoles = fd.getAll("jobRoleIds").map(String).filter(Boolean);
   const roleMins = Math.round(Number(fd.get("roleDurationMinutes") || 0));
@@ -133,6 +140,8 @@ export async function duplicateDrive(id: string) {
       colleges: d.colleges,
       eligibleCourses: d.eligibleCourses,
       graduationYears: d.graduationYears,
+      minExperienceYears: d.minExperienceYears,
+      maxExperienceYears: d.maxExperienceYears,
       customFields: (d.customFields ?? undefined) as Prisma.InputJsonValue | undefined,
       assessmentId: d.assessmentId,
       tabSwitchPolicy: d.tabSwitchPolicy,
@@ -181,13 +190,17 @@ export async function deleteRole(driveId: string, roleId: string) {
 
 // ─── Quick status / delete from the list ───────────────────────────────
 
+const ENDED_NOTICE = "Registration for this drive has already ended. Please extend the end date (Registration ends) and save to open it again.";
+
 export async function setDriveStatus(id: string, status: "DRAFT" | "OPEN" | "CLOSED" | "ARCHIVED") {
   const user = await requireStaff("drives.manage");
   if (status === "OPEN") {
     const d = await prisma.drive.findUniqueOrThrow({
       where: { id },
-      select: { assessment: { select: { status: true } }, roles: { select: { assessment: { select: { status: true } } } } },
+      select: { endsAt: true, assessment: { select: { status: true } }, roles: { select: { assessment: { select: { status: true } } } } },
     });
+    // An ended drive cannot be opened as it is — send the admin to the form to extend the end date.
+    if (d.endsAt && d.endsAt <= new Date()) redirect(`/console/drives/${id}?notice=${encodeURIComponent(ENDED_NOTICE)}#endsAt`);
     const live = (s?: { status: string } | null) => !!s && ["PUBLISHED", "ACTIVE"].includes(s.status);
     if (!(d.roles.some((r) => live(r.assessment)) || live(d.assessment)))
       throw new Error("Attach a published assessment (or a job role with one) before opening the drive.");

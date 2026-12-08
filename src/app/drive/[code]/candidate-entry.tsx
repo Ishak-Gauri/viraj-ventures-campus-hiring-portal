@@ -13,12 +13,16 @@ import {
   Select,
 } from "@/components/ui/form";
 import type { DriveCustomField } from "@/lib/types";
+import { EXPERIENCE_LEVELS, experienceLabel, experienceYears } from "@/lib/experience-levels";
+import { candidateYearChoices, experienceProblem, experienceRuleText } from "@/lib/eligibility";
 
 interface Props {
   driveCode: string;
   colleges: string[];
   courses: string[];
   graduationYears: number[];
+  minExperienceYears?: number | null;
+  maxExperienceYears?: number | null;
   customFields: DriveCustomField[];
   tabRule: string | null;
   roles: { id: string; title: string; duration?: number | null; questions?: number | null }[];
@@ -31,6 +35,8 @@ export function CandidateEntry({
   colleges,
   courses,
   graduationYears,
+  minExperienceYears = null,
+  maxExperienceYears = null,
   customFields,
   tabRule,
   roles,
@@ -42,11 +48,8 @@ export function CandidateEntry({
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const year = new Date().getFullYear();
-
-  const years = graduationYears.length
-    ? graduationYears
-    : [year - 1, year, year + 1, year + 2];
+  const years = candidateYearChoices(graduationYears);
+  const expRule = experienceRuleText(minExperienceYears, maxExperienceYears);
 
   // Clear the error when the user edits the corresponding field.
   function clearFieldError(key: string) {
@@ -152,6 +155,15 @@ export function CandidateEntry({
       validationErrors.graduationYear = "Please select your graduation year.";
     }
 
+    // Work experience
+    const experience = String(fd.get("experienceYears") ?? "").trim();
+    if (!experience) {
+      validationErrors.experienceYears = "Please select your work experience.";
+    } else {
+      const problem = experienceProblem(Number(experience), minExperienceYears, maxExperienceYears);
+      if (problem) validationErrors.experienceYears = problem;
+    }
+
     // Email
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -249,6 +261,7 @@ export function CandidateEntry({
           course: String(fd.get("course") ?? "").trim(),
           specialization: String(fd.get("specialization") ?? "").trim(),
           graduationYear: fd.get("graduationYear"),
+          experienceYears: Number(fd.get("experienceYears") ?? 0),
           extra,
           consent: fd.get("consent") === "on",
         }),
@@ -529,6 +542,33 @@ export function CandidateEntry({
           </Field>
         </div>
 
+        {/* Work experience */}
+        <Field
+          label="Work experience"
+          htmlFor="experienceYears"
+          required
+          hint={expRule ? `This drive needs: ${expRule}` : "Choose Fresher if you have not worked full-time yet."}
+          error={err("experienceYears")}
+        >
+          <Select
+            id="experienceYears"
+            name="experienceYears"
+            required
+            defaultValue=""
+            onChange={() => clearFieldError("experienceYears")}
+            {...inv("experienceYears")}
+          >
+            <option value="" disabled>
+              Select experience
+            </option>
+            {EXPERIENCE_LEVELS.map((l) => (
+              <option key={l} value={experienceYears(l)}>
+                {experienceLabel(l)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
         {/* Custom fields */}
         {customFields.map((f) => (
           <Field
@@ -551,9 +591,9 @@ export function CandidateEntry({
 
         {/* Tab monitoring rule */}
         {tabRule && (
-          <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>{tabRule}</span>
+          <div className="attention-danger flex gap-2.5 rounded-lg bg-red-50 p-3 text-xs text-red-800">
+            <ShieldAlert className="blink-icon mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span className="font-semibold">{tabRule}</span>
           </div>
         )}
 

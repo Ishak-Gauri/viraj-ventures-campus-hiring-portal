@@ -8,6 +8,8 @@ import { audit } from "@/lib/audit";
 import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
 import { validateField } from "@/lib/registration-rules";
+import { experienceProblem } from "@/lib/eligibility";
+import { queueRegistrationMail } from "@/lib/mail/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +63,8 @@ export async function POST(req: Request) {
       fields.course = "Your course is not eligible for this drive.";
     if (drive.graduationYears.length && !drive.graduationYears.includes(d.graduationYear))
       fields.graduationYear = "Your graduation year is not eligible for this drive.";
+    const expProblem = experienceProblem(d.experienceYears, drive.minExperienceYears, drive.maxExperienceYears);
+    if (expProblem) fields.experienceYears = expProblem;
     const custom = (drive.customFields as unknown as DriveCustomField[] | null) ?? [];
     const extra: Record<string, string> = {};
     for (const f of custom) {
@@ -107,6 +111,7 @@ export async function POST(req: Request) {
             course: d.course,
             specialization: d.specialization || null,
             graduationYear: d.graduationYear,
+            experienceYears: d.experienceYears,
             extra: extra as Prisma.InputJsonValue,
             consentAt: now,
           },
@@ -140,6 +145,7 @@ export async function POST(req: Request) {
 
     await setCandidateSession({ sub: created.candidateId, aid: created.attemptId, nonce });
     await audit({ type: "CANDIDATE", id: created.candidateId }, "candidate.registered", { type: "Drive", id: drive.id });
+    await queueRegistrationMail(created.candidateId); // sent by the worker; never blocks registration
 
     return jsonOk({ ok: true, candidateId: created.code, redirect: "/assessment" });
   } catch (err) {

@@ -6,50 +6,34 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { hashPassword, PASSWORD_RULE, tempPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, PASSWORD_RULE, verifyPassword } from "@/lib/password";
 import type { ActionState } from "@/lib/action-state";
 
-const ROLES = ["SYSTEM_ADMIN", "ASSESSMENT_ADMIN", "HR", "EVALUATOR"] as const;
-
-const createSchema = z.object({
-  name: z.string().trim().min(2).max(120),
-  email: z.string().trim().toLowerCase().email(),
-  role: z.enum(ROLES),
+const profileSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name (at least 2 letters).").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email."),
+  current: z.string().min(1, "Enter your current password to save changes."),
 });
 
-export async function createUser(_: ActionState, fd: FormData): Promise<ActionState> {
-  const admin = await requireStaff("users.manage");
-  const parsed = createSchema.safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: "Enter a name, valid email and role." };
-  const pwd = tempPassword();
+/** Admin edits their own name / sign-in email. Needs the current password. */
+export async function updateOwnProfile(_: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await requireStaff();
+  const parsed = profileSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const u = await prisma.user.findUniqueOrThrow({ where: { id: me.id } });
+  if (!(await verifyPassword(parsed.data.current, u.passwordHash))) return { error: "Current password is incorrect." };
   try {
-    const u = await prisma.user.create({ data: { ...parsed.data, passwordHash: await hashPassword(pwd) } });
-    await audit({ type: "STAFF", id: admin.id }, "user.created", { type: "User", id: u.id }, { role: u.role });
+    await prisma.user.update({ where: { id: me.id }, data: { name: parsed.data.name, email: parsed.data.email } });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { error: "A user with this email already exists." };
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { error: "Another account already uses this email." };
     throw err;
   }
-  revalidatePath("/console/users");
-  return { ok: true, message: `User created. Share these sign-in details securely — the password is shown only once.\nEmail: ${parsed.data.email}\nTemporary password: ${pwd}` };
-}
-
-export async function updateUser(id: string, fd: FormData) {
-  const admin = await requireStaff("users.manage");
-  const role = String(fd.get("role"));
-  const active = fd.get("active") === "on";
-  if (!(ROLES as readonly string[]).includes(role)) return;
-  if (id === admin.id && (!active || role !== "SYSTEM_ADMIN")) return; // can't lock yourself out
-  await prisma.user.update({ where: { id }, data: { role: role as (typeof ROLES)[number], active } });
-  await audit({ type: "STAFF", id: admin.id }, "user.updated", { type: "User", id }, { role, active });
-  revalidatePath("/console/users");
-}
-
-export async function resetPassword(id: string, _: ActionState): Promise<ActionState> {
-  const admin = await requireStaff("users.manage");
-  const pwd = tempPassword();
-  const u = await prisma.user.update({ where: { id }, data: { passwordHash: await hashPassword(pwd) } });
-  await audit({ type: "STAFF", id: admin.id }, "user.password_reset", { type: "User", id });
-  return { ok: true, message: `New temporary password for ${u.email}: ${pwd}` };
+  await audit({ type: "STAFF", id: me.id }, "user.profile_updated", { type: "User", id: me.id }, {
+    emailChanged: parsed.data.email !== u.email,
+    nameChanged: parsed.data.name !== u.name,
+  });
+  revalidatePath("/console", "layout");
+  return { ok: true, message: parsed.data.email !== u.email ? `Saved. Sign in with ${parsed.data.email} from now on.` : "Saved." };
 }
 
 export async function changeOwnPassword(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -84,5 +68,5 @@ export async function deleteUser(id: string) {
       await audit({ type: "STAFF", id: admin.id }, "user.deactivated", { type: "User", id }, { email: u.email, reason: "has history; delete blocked" });
     } else throw err;
   }
-  revalidatePath("/console/users");
+  revalidatePath("/console/account");
 }

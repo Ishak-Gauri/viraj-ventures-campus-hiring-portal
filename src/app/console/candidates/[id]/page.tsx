@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { experienceText } from "@/lib/experience-levels";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -93,7 +94,6 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
         description={
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-mono font-semibold text-slate-800">ID {c.candidateCode ?? "—"}</span> · Roll {c.rollNumber} · <StatusBadge status={a?.state} />
-            {a?.recommendation && <>Recommendation: <StatusBadge status={a.recommendation} /></>}
             HR: <StatusBadge status={a?.hrDecision ?? "UNDECIDED"} />
           </span>
         }
@@ -194,6 +194,7 @@ export default async function CandidateReport({ params }: { params: Promise<{ id
                   <Row k="College" v={c.college} />
                   <Row k="Course" v={`${c.course}${c.specialization ? ` — ${c.specialization}` : ""}`} />
                   <Row k="Graduation" v={String(c.graduationYear)} />
+                  <Row k="Experience" v={experienceText(c.experienceYears)} />
                   {Object.entries(extra).map(([k, v]) => <Row key={k} k={titleCase(k)} v={v} />)}
                   <Row k="Registered" v={formatDateTime(c.createdAt)} />
                 </dl>
