@@ -366,7 +366,6 @@ export default async function HomePage({
                 </ul>
 
                 {/* Desktop: table */}
-                {/* Desktop: table */}
                 <div className="hidden w-full lg:block">
                   <Table className="w-full">
                     <THead>
@@ -479,19 +478,30 @@ export default async function HomePage({
             </div>
           </div>
 
-          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Extra top padding: lets the cards lift up on hover without touching the heading. */}
+          <div className="mt-5 grid gap-4 pb-2 pt-3 sm:grid-cols-2 lg:grid-cols-4">
             {BEFORE_YOU_BEGIN.map((f) => (
               <div
                 key={f.title}
-                className="group min-w-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_14px_35px_rgba(15,23,42,0.12)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                className="group relative min-w-0 cursor-default overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] transition-all duration-300 ease-out hover:z-10 hover:-translate-y-3 hover:scale-[1.05] hover:border-brand-400 hover:shadow-[0_28px_60px_-12px_rgba(15,23,42,0.28)] active:-translate-y-1 active:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100"
               >
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200">
+                {/* Gold bar that slides in across the top on hover */}
+                <span
+                  className="bg-gold-gradient absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-500 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
+                  aria-hidden
+                />
+                {/* Soft gold glow that fades in behind the card content */}
+                <span
+                  className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-brand-300/0 blur-2xl transition-colors duration-500 group-hover:bg-brand-300/40"
+                  aria-hidden
+                />
+                <span className="relative grid h-11 w-11 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200 transition-all duration-300 group-hover:rotate-[-8deg] group-hover:scale-125 group-hover:bg-ink group-hover:text-brand-300 group-hover:ring-ink motion-reduce:transition-none motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100">
                   <f.icon className="h-5 w-5" aria-hidden />
                 </span>
-                <p className="mt-4 text-[15px] font-semibold text-slate-900">
+                <p className="relative mt-4 text-[15px] font-semibold text-slate-900 transition-colors duration-300 group-hover:text-brand-800">
                   {f.title}
                 </p>
-                <p className="mt-1 break-words text-sm leading-relaxed text-slate-500">
+                <p className="relative mt-1 break-words text-sm leading-relaxed text-slate-500 transition-colors duration-300 group-hover:text-slate-700">
                   {f.text}
                 </p>
               </div>
