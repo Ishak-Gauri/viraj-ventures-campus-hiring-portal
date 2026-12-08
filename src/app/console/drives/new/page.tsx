@@ -9,8 +9,20 @@ import { describeDefaultRule } from "@/lib/proctoring";
 
 export const metadata = { title: "New drive" };
 
-export default async function NewDrivePage() {
+export default async function NewDrivePage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   await requireStaff("drives.manage");
+  // "Create drive" from a college's campus request: fill the form with its details.
+  const { from } = await searchParams;
+  const req = from ? await prisma.campusRequest.findUnique({ where: { id: from } }) : null;
+  const prefill = req
+    ? {
+        name: `${req.collegeName} Campus Drive ${req.graduationYears.split(",")[0]?.trim() ?? ""}`.trim(),
+        description: `Campus drive for ${req.collegeName}, ${req.city}. Coordinator: ${req.coordinatorName} (${req.designation}), ${req.email}, ${req.phone}.`,
+        colleges: [req.collegeName],
+        eligibleCourses: req.courses.split(/,(?![^(]*\))|\n/).map((c) => c.trim()).filter(Boolean),
+        graduationYears: (req.graduationYears.match(/\d{4}/g) ?? []).map(Number),
+      }
+    : undefined;
   const [assessments, roles] = await Promise.all([
     prisma.assessment.findMany({
       where: { status: { not: "ARCHIVED" } },
@@ -34,6 +46,7 @@ export default async function NewDrivePage() {
       <PageHeader title="New recruitment drive" breadcrumb={<Link href="/console/drives">Recruitment drives</Link>} />
       <DriveForm
         action={saveDrive.bind(null, null)}
+        prefill={prefill}
         defaultTabRule={defaultTabRule}
         assessments={assessments}
         jobRoles={roles.map((r) => ({

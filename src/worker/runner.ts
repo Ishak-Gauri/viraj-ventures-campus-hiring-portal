@@ -11,7 +11,7 @@ import { claimJobs, completeJob, failJob, pruneJobs, recoverStaleJobs, type Clai
 import { aggregateAttempt, evaluateAnswer, scoreAttempt } from "@/lib/evaluation-service";
 import { sweepExpiredAttempts } from "@/lib/attempt-service";
 import { createLimiter } from "@/lib/ai/openai";
-import { sendDriveReportMail, sendRegistrationMail, sendResultMail, sendSubmissionMail } from "@/lib/mail/notify";
+import { sendCampusRequestMail, sendDriveReportMail, sendRegistrationMail, sendResultMail, sendSubmissionMail } from "@/lib/mail/notify";
 
 
 let started = false;
@@ -41,6 +41,10 @@ export function startWorker({ embedded = false }: { embedded?: boolean } = {}) {
         return sendSubmissionMail((job.payload as JobPayloads["mail.submitted"]).attemptId);
       case "mail.result":
         return sendResultMail((job.payload as JobPayloads["mail.result"]).attemptId);
+      case "mail.campusRequest": {
+        const p = job.payload as JobPayloads["mail.campusRequest"];
+        return sendCampusRequestMail(p.requestId, p.who);
+      }
       case "mail.driveReport": {
         const p = job.payload as JobPayloads["mail.driveReport"];
         return sendDriveReportMail(p.driveId, p.to);

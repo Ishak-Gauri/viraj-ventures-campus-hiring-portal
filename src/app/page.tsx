@@ -12,12 +12,11 @@ import {
   Mail,
   Phone,
   ShieldCheck,
-  UserRound,
   Wifi,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { BrandMark } from "@/components/public-shell";
+import { BrandMark, HrContactCard } from "@/components/public-shell";
 import { formatDateTime } from "@/lib/utils";
 import type { Prisma } from "@prisma/client";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -199,60 +198,7 @@ export default async function HomePage({
             />
           </div>
 
-          <div className="min-w-0 rounded-2xl border border-white/15 bg-black/45 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-400">
-              Contact recruitment team
-            </p>
-            {settings.supportEmail || settings.supportPhone ? (
-              <ul className="mt-4 space-y-3 text-sm">
-                <li className="flex items-center gap-3 text-white">
-                  <UserRound
-                    className="h-4 w-4 shrink-0 text-brand-400"
-                    aria-hidden
-                  />
-                  <span className="min-w-0 break-words">
-                    {settings.supportName}
-                  </span>
-                </li>
-                {settings.supportEmail && (
-                  <li>
-                    <a
-                      href={`mailto:${settings.supportEmail}`}
-                      className="flex items-center gap-3 text-slate-200 hover:text-brand-300"
-                    >
-                      <Mail
-                        className="h-4 w-4 shrink-0 text-brand-400"
-                        aria-hidden
-                      />
-                      <span className="min-w-0 break-all">
-                        {settings.supportEmail}
-                      </span>
-                    </a>
-                  </li>
-                )}
-                {settings.supportPhone && (
-                  <li>
-                    <a
-                      href={`tel:${settings.supportPhone.replace(/\s/g, "")}`}
-                      className="flex items-center gap-3 text-slate-200 hover:text-brand-300"
-                    >
-                      <Phone
-                        className="h-4 w-4 shrink-0 text-brand-400"
-                        aria-hidden
-                      />
-                      <span className="min-w-0 break-words">
-                        {settings.supportPhone}
-                      </span>
-                    </a>
-                  </li>
-                )}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-slate-300">
-                Contact details will be shared by your placement cell.
-              </p>
-            )}
-          </div>
+          <HrContactCard tone="dark" showCampusCta />
         </div>
       </section>
 
@@ -584,6 +530,14 @@ export default async function HomePage({
             <Link href="/help" className="hover:text-brand-300">
               Help
             </Link>
+            {settings.campusRequestsEnabled && (
+              <>
+                <span className="h-3 w-px bg-white/20" aria-hidden />
+                <Link href="/campus-drive-request" className="font-medium text-brand-300 hover:text-brand-200">
+                  Request a campus drive
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </footer>

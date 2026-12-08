@@ -1,0 +1,142 @@
+// Campus drive request from a college placement coordinator.
+// Pure validation (no database) so the public form, the server action and tests share one set of rules.
+import { cleanExtra, normalize, validateField } from "./registration-rules";
+
+export const CAMPUS_MODES = [
+  { value: "ON_CAMPUS", label: "On campus (we visit the college)" },
+  { value: "VIRTUAL", label: "Online / virtual drive" },
+  { value: "EITHER", label: "Either is fine" },
+] as const;
+
+export const CAMPUS_STATUSES = [
+  { value: "NEW", label: "New", tone: "amber" },
+  { value: "CONTACTED", label: "Contacted", tone: "violet" },
+  { value: "SCHEDULED", label: "Drive scheduled", tone: "green" },
+  { value: "CLOSED", label: "Closed", tone: "slate" },
+] as const;
+export type CampusStatus = (typeof CAMPUS_STATUSES)[number]["value"];
+
+export const CAMPUS_FIELDS = [
+  "collegeName",
+  "city",
+  "state",
+  "coordinatorName",
+  "designation",
+  "email",
+  "phone",
+  "website",
+  "studentsCount",
+  "courses",
+  "graduationYears",
+  "preferredDates",
+  "mode",
+  "rolesInterested",
+  "message",
+] as const;
+export type CampusField = (typeof CAMPUS_FIELDS)[number];
+
+export interface CampusRequestInput {
+  collegeName: string;
+  city: string;
+  state: string;
+  coordinatorName: string;
+  designation: string;
+  email: string;
+  phone: string;
+  website: string | null;
+  studentsCount: number;
+  courses: string;
+  graduationYears: string;
+  preferredDates: string | null;
+  mode: "ON_CAMPUS" | "VIRTUAL" | "EITHER";
+  rolesInterested: string | null;
+  message: string | null;
+}
+
+const text = (v: unknown, max: number) => cleanExtra(String(v ?? "")).slice(0, max);
+const PLACE = /^[\p{L}\p{M} .'&(),-]{2,80}$/u;
+
+/** Validate + clean the form. Returns every problem at once (field → message). */
+export function validateCampusRequest(raw: Record<string, unknown>, now = new Date()): { data: CampusRequestInput | null; errors: Partial<Record<CampusField, string>> } {
+  const e: Partial<Record<CampusField, string>> = {};
+  const get = (k: CampusField, max = 120) => text(raw[k], max);
+
+  const collegeName = get("collegeName", 160);
+  const collegeErr = validateField("college", normalize("college", collegeName), { now });
+  if (collegeErr) e.collegeName = collegeErr.replace(/college/i, "College");
+
+  const city = get("city", 80);
+  if (!city) e.city = "Enter the city.";
+  else if (!PLACE.test(city)) e.city = "City can contain letters and spaces only.";
+  const state = get("state", 80);
+  if (!state) e.state = "Enter the state.";
+  else if (!PLACE.test(state)) e.state = "State can contain letters and spaces only.";
+
+  const coordinatorName = normalize("fullName", get("coordinatorName"));
+  const nameErr = validateField("fullName", coordinatorName, { now });
+  if (nameErr) e.coordinatorName = nameErr.replace(/your (full )?name/i, "the coordinator's name");
+  const designation = get("designation", 80);
+  if (designation.length < 2) e.designation = "Enter the designation, e.g. Training & Placement Officer.";
+
+  const email = normalize("email", get("email"));
+  const emailErr = validateField("email", email, { now });
+  if (emailErr) e.email = emailErr;
+  const phone = normalize("mobile", get("phone", 20));
+  const phoneErr = validateField("mobile", phone, { now });
+  if (phoneErr) e.phone = phoneErr;
+
+  let website: string | null = get("website", 200) || null;
+  if (website) {
+    if (!/^https?:\/\//i.test(website)) website = `https://${website}`;
+    try {
+      const u = new URL(website);
+      if (!u.hostname.includes(".")) throw new Error("bad");
+      website = u.toString().replace(/\/$/, "");
+    } catch {
+      e.website = "Enter a valid website, e.g. www.college.ac.in";
+    }
+  }
+
+  const n = Number(String(raw.studentsCount ?? "").replace(/[,\s]/g, ""));
+  if (!Number.isInteger(n) || n < 1) e.studentsCount = "Enter the approximate number of eligible students.";
+  else if (n > 100000) e.studentsCount = "That number looks too large.";
+
+  const courses = get("courses", 300);
+  if (courses.length < 2) e.courses = "Enter the courses / branches, e.g. B.Tech CSE, MBA.";
+  const graduationYears = get("graduationYears", 60);
+  const years = graduationYears.match(/\d{4}/g) ?? [];
+  if (!years.length) e.graduationYears = "Enter the passing-out year(s), e.g. 2027.";
+  else if (years.some((y) => Number(y) < now.getFullYear() - 5 || Number(y) > now.getFullYear() + 5))
+    e.graduationYears = `Years must be between ${now.getFullYear() - 5} and ${now.getFullYear() + 5}.`;
+
+  const preferredDates = get("preferredDates", 120) || null;
+  const modeRaw = String(raw.mode ?? "EITHER");
+  const mode = (CAMPUS_MODES.some((m) => m.value === modeRaw) ? modeRaw : "EITHER") as CampusRequestInput["mode"];
+  const rolesInterested = get("rolesInterested", 300) || null;
+  const message = text(raw.message, 1000) || null;
+
+  if (Object.keys(e).length) return { data: null, errors: e };
+  return {
+    data: {
+      collegeName: normalize("college", collegeName),
+      city,
+      state,
+      coordinatorName,
+      designation,
+      email,
+      phone,
+      website,
+      studentsCount: n,
+      courses,
+      graduationYears: years.join(", "),
+      preferredDates,
+      mode,
+      rolesInterested,
+      message,
+    },
+    errors: {},
+  };
+}
+
+export const modeLabel = (m: string) => CAMPUS_MODES.find((x) => x.value === m)?.label ?? m;
+export const statusLabel = (s: string) => CAMPUS_STATUSES.find((x) => x.value === s)?.label ?? s;

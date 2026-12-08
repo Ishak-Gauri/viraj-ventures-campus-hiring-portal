@@ -11,7 +11,10 @@ import { tabRuleText } from "../proctoring";
 import { proctorRuleForAttempt } from "../proctor-rule";
 import type { SectionScore } from "../types";
 import { mailConfigured, sendMail } from "./mailer";
+import { modeLabel } from "../campus-request";
 import {
+  campusRequestAckEmail,
+  campusRequestTeamEmail,
   parseEmails,
   registrationEmail,
   submissionEmail,
@@ -40,6 +43,12 @@ export const queueSubmissionMail = (attemptId: string) =>
   safeEnqueue(() => enqueue("mail.submitted", { attemptId }, { dedupeKey: `mail:sub:${attemptId}`, maxAttempts: 6 }));
 export const queueResultMail = (attemptId: string) =>
   safeEnqueue(() => enqueue("mail.result", { attemptId }, { dedupeKey: `mail:res:${attemptId}`, maxAttempts: 6 }));
+/** Two separate jobs, so a retry of one never sends the other twice. */
+export const queueCampusRequestMail = (requestId: string) =>
+  safeEnqueue(async () => {
+    await enqueue("mail.campusRequest", { requestId, who: "team" }, { dedupeKey: `mail:campus:team:${requestId}`, maxAttempts: 6 });
+    await enqueue("mail.campusRequest", { requestId, who: "coordinator" }, { dedupeKey: `mail:campus:ack:${requestId}`, maxAttempts: 6 });
+  });
 /** Drive report to the team. One per drive per minute (double clicks do not send twice). */
 export async function queueDriveReportMail(driveId: string, to: string[]) {
   await enqueue("mail.driveReport", { driveId, to }, { dedupeKey: `mail:drive:${driveId}:${Math.floor(Date.now() / 60_000)}`, maxAttempts: 4 });
@@ -224,4 +233,37 @@ export async function sendDriveReportMail(driveId: string, to: string[]) {
     generatedAt: new Date(),
   });
   await sendMail(to, mail, { tag: "drive-report" });
+}
+
+/** New campus drive request: details to the recruitment team, confirmation to the coordinator. */
+export async function sendCampusRequestMail(requestId: string, who: "team" | "coordinator") {
+  if (!mailConfigured()) return;
+  const s = await getSettings();
+  const r = await prisma.campusRequest.findUnique({ where: { id: requestId } });
+  if (!r) return;
+  const data = {
+    reference: r.id.slice(-6).toUpperCase(),
+    collegeName: r.collegeName,
+    city: r.city,
+    state: r.state,
+    coordinatorName: r.coordinatorName,
+    designation: r.designation,
+    email: r.email,
+    phone: r.phone,
+    website: r.website,
+    studentsCount: r.studentsCount,
+    courses: r.courses,
+    graduationYears: r.graduationYears,
+    preferredDates: r.preferredDates,
+    mode: r.mode,
+    rolesInterested: r.rolesInterested,
+    message: r.message,
+    consoleUrl: `${appUrl()}/console/campus-requests?open=${r.id}`,
+  };
+  if (who === "team") {
+    const team = parseEmails(s.teamEmails);
+    if (team.length) await sendMail(team, campusRequestTeamEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request" });
+  } else {
+    await sendMail(r.email, campusRequestAckEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request-ack" });
+  }
 }

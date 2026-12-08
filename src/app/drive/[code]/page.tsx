@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { experienceRuleText, yearsText } from "@/lib/eligibility";
 import { AlertTriangle, CalendarDays, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { PublicShell, PUBLIC_CONTAINER } from "@/components/public-shell";
+import { PublicShell, PUBLIC_CONTAINER, HrContactCard } from "@/components/public-shell";
 import { Card } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/utils";
 import type { DriveCustomField } from "@/lib/types";
@@ -236,6 +236,8 @@ export default async function DrivePage({
               {tabRule && <li>{tabRule}</li>}
             </ul>
           </div>
+
+          <HrContactCard title="Questions? Contact the recruitment team" className="mt-6" />
         </div>
 
         <div>

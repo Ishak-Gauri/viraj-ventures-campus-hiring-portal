@@ -1,7 +1,7 @@
 import { LifeBuoy } from "lucide-react";
 import {
   PublicShell,
-  SupportContact,
+  HrContactCard,
   PUBLIC_CONTAINER,
 } from "@/components/public-shell";
 import { Card } from "@/components/ui/card";
@@ -60,12 +60,7 @@ export default function HelpPage() {
           </div>
         </div>
 
-        <Card className="mt-6 border-brand-200 bg-brand-50/50 p-5">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-800">
-            Recruitment team contact
-          </p>
-          <SupportContact />
-        </Card>
+        <HrContactCard title="Recruitment team contact" showCampusCta className="mt-6" />
 
         <Card className="mt-6 divide-y divide-slate-100">
           {FAQ.map(([q, a]) => (
