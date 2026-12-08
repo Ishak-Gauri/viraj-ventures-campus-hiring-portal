@@ -16,6 +16,9 @@
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "admin:reset-password": "tsx --env-file=.env prisma/reset-admin-password.ts",
     "test": "tsx --test --test-concurrency=1 src/lib/__tests__/*.test.ts",
+    "check": "tsc --noEmit && npm test",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "worker:dev": "tsx watch --env-file=.env src/worker/index.ts",
     "dev:all": "concurrently -k -n web,worker -c blue,magenta \"npm:dev\" \"npm:worker:dev\""
   },

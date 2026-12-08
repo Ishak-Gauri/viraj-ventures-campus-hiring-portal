@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs automatically on every "git commit". Stops the commit if a test fails,
+# so a broken rule never reaches GitHub. (Skip once in an emergency: git commit --no-verify)
+echo ""
+echo "▶ Running tests before commit (npm test)…"
+if ! npm test --silent > .git/last-test.log 2>&1; then
+  echo ""
+  grep -E "^not ok|error:|expected|actual|rejected|AssertionError|ZodError" .git/last-test.log | head -40
+  echo ""
+  echo "✖ Commit stopped: a test failed. Full output: .git/last-test.log"
+  echo "  Fix the code — or, if you changed a rule on purpose, update its test in src/lib/__tests__/."
+  exit 1
+fi
+echo "✔ All tests passed."

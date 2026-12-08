@@ -4,3 +4,5 @@
 *.jpg binary
 *.jpeg binary
 *.webp binary
+# Git hooks must keep Unix line endings or they will not run on Windows
+.githooks/* text eol=lf

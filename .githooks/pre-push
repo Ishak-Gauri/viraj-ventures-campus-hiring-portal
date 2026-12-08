@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs automatically on every "git push". Checks TypeScript types and tests,
+# the same checks GitHub Actions runs, so CI does not fail after the push.
+echo ""
+echo "▶ Checking types (tsc)…"
+if ! npx --no-install tsc --noEmit; then
+  echo ""
+  echo "✖ Push stopped: TypeScript errors above. Fix them and push again."
+  exit 1
+fi
+echo "▶ Running tests…"
+if ! npm test --silent > .git/last-test.log 2>&1; then
+  grep -E "^not ok|error:|expected|actual|rejected|AssertionError|ZodError" .git/last-test.log | head -40
+  echo ""
+  echo "✖ Push stopped: a test failed. Full output: .git/last-test.log"
+  exit 1
+fi
+echo "✔ Types and tests OK — pushing."

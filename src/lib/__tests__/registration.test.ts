@@ -7,10 +7,10 @@ const now = new Date("2026-12-04T10:00:00Z");
 const ok = (f: Parameters<typeof validateField>[0], v: string) => assert.equal(validateField(f, normalize(f, v), { now }), null, `${f}="${v}" should be valid`);
 const bad = (f: Parameters<typeof validateField>[0], v: string) => assert.notEqual(validateField(f, normalize(f, v), { now }), null, `${f}="${v}" should be rejected`);
 
-test("roll number: letters, digits and hyphen, 4–50, stored in capitals", () => {
-  for (const v of ["2101234567", "21BCS1234", "CS-11", "cs-11", " 21 bcs 1234 "]) ok("rollNumber", v);
+test("roll number: letters, digits and hyphen, any length up to 50, stored in capitals", () => {
+  for (const v of ["2101234567", "21BCS1234", "CS-11", "cs-11", " 21 bcs 1234 ", "123", "7"]) ok("rollNumber", v);
   assert.equal(normalize("rollNumber", " cs-11 "), "CS-11");
-  for (const v of ["12_34", "12.34", "12/34", "CS@11", "123", "A".repeat(51), "0000", "१२३४"]) bad("rollNumber", v);
+  for (const v of ["12_34", "12.34", "12/34", "CS@11", "A".repeat(51), "0000", "१२३४"]) bad("rollNumber", v);
   assert.equal(INPUT_FILTERS.rollNumber!("21bcs_12#34-a"), "21bcs1234-a", "symbols other than hyphen are removed while typing");
 });
 
@@ -36,7 +36,7 @@ test("email: normal addresses only, stored lowercase", () => {
   for (const v of ["name@", "@x.com", "a..b@x.com", "name@x", "<a>@x.com", "a,b@x.com"]) bad("email", v);
 });
 
-test("college, course, specialization: letters/numbers and a few punctuation marks", () => {
+test("college, course, specialization: letters/numbers and a few punctuation marks; all required", () => {
   ok("college", "IIT Roorkee");
   ok("college", "St. Xavier's College (Autonomous), Mumbai");
   ok("course", "B.Tech");
@@ -44,7 +44,7 @@ test("college, course, specialization: letters/numbers and a few punctuation mar
   ok("specialization", "Computer Science & Engineering");
   for (const v of ["<b>IIT</b>", "College; DROP TABLE", "123", "x"]) bad("college", v);
   for (const v of ["B@Tech", "12"]) bad("course", v);
-  assert.equal(validateField("specialization", "", { now }), null, "specialization is optional");
+  assert.notEqual(validateField("specialization", "", { now }), null, "specialization is required");
 });
 
 test("graduation year: wide window (experienced candidates too), drive narrows it", () => {
@@ -56,7 +56,7 @@ test("graduation year: wide window (experienced candidates too), drive narrows i
 });
 
 test("whole form: every problem is reported at once", () => {
-  const errs = validateRegistration({ fullName: "A1", rollNumber: "AB#12", email: "x", mobile: "123", college: "IIT Roorkee", course: "B.Tech", graduationYear: "2027" }, now);
+  const errs = validateRegistration({ fullName: "A1", rollNumber: "AB#12", email: "x", mobile: "123", college: "IIT Roorkee", course: "B.Tech", specialization: "Computer Science", graduationYear: "2027" }, now);
   assert.deepEqual(Object.keys(errs).sort(), ["email", "fullName", "mobile", "rollNumber"]);
 });
 

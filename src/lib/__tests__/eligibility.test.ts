@@ -62,6 +62,7 @@ test("registration: experience years 0–10, default fresher", () => {
     mobile: "9876543210",
     college: "IIT Roorkee",
     course: "B.Tech",
+    specialization: "Computer Science",
     graduationYear: "2016",
     consent: true,
   };
