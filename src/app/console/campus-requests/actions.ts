@@ -6,24 +6,58 @@ import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { CAMPUS_STATUSES } from "@/lib/campus-request";
 
-/** Change the follow-up status and the private note of a campus request. */
+/**
+ * Change the follow-up status and the private note of a campus request.
+ * Saving a note on a request that is still "New" (and whose status the admin did not change) means the
+ * team has contacted the college, so it becomes "Contacted" automatically.
+ */
 export async function updateCampusRequest(id: string, fd: FormData) {
   const user = await requireStaff("drives.manage");
   const status = String(fd.get("status") ?? "");
-  const note = String(fd.get("adminNote") ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 2000);
+  const note = String(fd.get("adminNote") ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 2000);
   if (!CAMPUS_STATUSES.some((s) => s.value === status)) return;
-  const before = await prisma.campusRequest.findUnique({ where: { id }, select: { status: true } });
+  const before = await prisma.campusRequest.findUnique({
+    where: { id },
+    select: { status: true, adminNote: true },
+  });
   if (!before) return;
-  await prisma.campusRequest.update({ where: { id }, data: { status, adminNote: note || null } });
-  await audit({ type: "STAFF", id: user.id }, "campus_request.updated", { type: "CampusRequest", id }, { from: before.status, to: status });
+  let next = status;
+  if (
+    before.status === "NEW" &&
+    status === "NEW" &&
+    note &&
+    note !== (before.adminNote ?? "")
+  )
+    next = "CONTACTED";
+  await prisma.campusRequest.update({
+    where: { id },
+    data: { status: next, adminNote: note || null },
+  });
+  await audit(
+    { type: "STAFF", id: user.id },
+    "campus_request.updated",
+    { type: "CampusRequest", id },
+    { from: before.status, to: next },
+  );
   revalidatePath("/console/campus-requests");
 }
 
 export async function deleteCampusRequest(id: string) {
   const user = await requireStaff("drives.manage");
-  const r = await prisma.campusRequest.findUnique({ where: { id }, select: { collegeName: true } });
+  const r = await prisma.campusRequest.findUnique({
+    where: { id },
+    select: { collegeName: true },
+  });
   if (!r) return;
   await prisma.campusRequest.delete({ where: { id } });
-  await audit({ type: "STAFF", id: user.id }, "campus_request.deleted", { type: "CampusRequest", id }, { college: r.collegeName });
+  await audit(
+    { type: "STAFF", id: user.id },
+    "campus_request.deleted",
+    { type: "CampusRequest", id },
+    { college: r.collegeName },
+  );
   revalidatePath("/console/campus-requests");
 }

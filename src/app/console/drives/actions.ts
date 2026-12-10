@@ -10,7 +10,11 @@ import { driveInputSchema, fieldErrors } from "@/lib/validators";
 import { parseList } from "@/lib/utils";
 import type { ActionState } from "@/lib/action-state";
 import type { RoleTestOptions } from "@/lib/role-setup";
-import { MIN_TOTAL } from "@/lib/role-test-counts";
+import {
+  MIN_TOTAL,
+  countsFromSnapshot,
+  sameCounts,
+} from "@/lib/role-test-counts";
 
 function parseCustomFields(raw: FormDataEntryValue | null) {
   // One per line: "key: Label" — append * for required. e.g. "cgpa: CGPA*"
@@ -217,6 +221,7 @@ export async function saveDrive(
         { type: "Drive", id },
         { status: d.status },
       );
+      await syncCampusRequest(id, d.status);
     } else {
       const created = await prisma.drive.create({
         data: { ...data, createdById: user.id },
@@ -226,6 +231,15 @@ export async function saveDrive(
         type: "Drive",
         id,
       });
+      // Created from a college's campus request → that request becomes "Drive scheduled" and remembers the drive.
+      const fromRequest = String(fd.get("campusRequestId") ?? "").trim();
+      if (fromRequest) {
+        await prisma.campusRequest.updateMany({
+          where: { id: fromRequest, driveId: null },
+          data: { driveId: created.id, status: "SCHEDULED" },
+        });
+        revalidatePath("/console/campus-requests");
+      }
     }
   } catch (err) {
     if (
@@ -267,6 +281,34 @@ export async function saveDrive(
   revalidatePath("/console/drives");
   revalidatePath("/");
   redirect("/console/drives");
+}
+
+/** "Create drive for this college" button: same as saveDrive, and remembers which campus request the drive is for. */
+export async function saveDriveFromRequest(
+  requestId: string,
+  _: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  fd.set("campusRequestId", requestId);
+  return saveDrive(null, _, fd);
+}
+
+/**
+ * Keep the campus request that this drive was made for in step with the drive:
+ * drive Closed / Archived → request Closed; drive Open again → request Drive scheduled.
+ */
+async function syncCampusRequest(driveId: string, driveStatus: string) {
+  if (driveStatus === "CLOSED" || driveStatus === "ARCHIVED")
+    await prisma.campusRequest.updateMany({
+      where: { driveId, NOT: { status: "CLOSED" } },
+      data: { status: "CLOSED" },
+    });
+  else if (driveStatus === "OPEN")
+    await prisma.campusRequest.updateMany({
+      where: { driveId, status: "CLOSED" },
+      data: { status: "SCHEDULED" },
+    });
+  revalidatePath("/console/campus-requests");
 }
 
 export async function duplicateDrive(id: string) {
@@ -389,7 +431,13 @@ export async function updateRoleTest(
       id: true,
       title: true,
       assessmentId: true,
-      assessment: { select: { jobRoleId: true } },
+      assessment: {
+        select: {
+          jobRoleId: true,
+          durationMinutes: true,
+          publishedSnapshot: true,
+        },
+      },
     },
   });
   if (!role) return { error: "This role was not found in the drive." };
@@ -415,6 +463,20 @@ export async function updateRoleTest(
   const mins = Math.round(Number(fd.get("durationMinutes") || 0));
   if (mins && (mins < 5 || mins > 600))
     return { error: "Test time must be between 5 and 600 minutes." };
+
+  // Nothing changed (same numbers and same test time): do not build another test.
+  const now = countsFromSnapshot(role.assessment.publishedSnapshot);
+  const asked = {
+    core: read.counts.coreQuestions ?? 0,
+    aptitude: read.counts.aptitudeQuestions ?? 0,
+    written: read.counts.writtenQuestions ?? 0,
+  };
+  if (
+    now &&
+    sameCounts(now, asked) &&
+    (!mins || mins === role.assessment.durationMinutes)
+  )
+    return { ok: true, message: "Already set to these numbers." };
 
   const { ensureRoleAssessment } = await import("@/lib/role-setup");
   let test;
@@ -496,6 +558,7 @@ export async function setDriveStatus(
     { type: "Drive", id },
     { status },
   );
+  await syncCampusRequest(id, status);
   revalidatePath("/console/drives");
   revalidatePath("/console/links");
 }
@@ -510,6 +573,10 @@ export async function deleteDrive(id: string) {
     throw new Error(
       "Candidates have registered for this drive. Archive it instead.",
     );
+  await prisma.campusRequest.updateMany({
+    where: { driveId: id },
+    data: { driveId: null, status: "CONTACTED" },
+  }); // the college can get a new drive
   await prisma.drive.delete({ where: { id } }); // drive roles cascade
   await audit(
     { type: "STAFF", id: user.id },
@@ -562,6 +629,10 @@ export async function deleteDriveWithCandidates(id: string) {
   const d = await prisma.drive.findUniqueOrThrow({
     where: { id },
     select: { name: true, _count: { select: { candidates: true } } },
+  });
+  await prisma.campusRequest.updateMany({
+    where: { driveId: id },
+    data: { driveId: null, status: "CONTACTED" },
   });
   await prisma.$transaction([
     prisma.attempt.deleteMany({ where: { candidate: { driveId: id } } }),
