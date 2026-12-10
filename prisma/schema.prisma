@@ -183,8 +183,9 @@ model Drive {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  candidates Candidate[]
-  roles      DriveRole[]
+  candidates      Candidate[]
+  roles           DriveRole[]
+  campusRequests  CampusRequest[] // the college request(s) this drive was created for
 
   @@index([status])
 }
@@ -550,9 +551,13 @@ model CampusRequest {
   status          String   @default("NEW") // NEW | CONTACTED | SCHEDULED | CLOSED
   adminNote       String?
   ipHash          String?
+  // The drive created from this request ("Create drive for this college"). Cleared if that drive is deleted.
+  driveId         String?
+  drive           Drive?   @relation(fields: [driveId], references: [id], onDelete: SetNull)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([status, createdAt])
   @@index([email, createdAt])
+  @@index([driveId])
 }

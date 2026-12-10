@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/card";
 import { DriveForm } from "../drive-form";
-import { saveDrive } from "../actions";
+import { saveDrive, saveDriveFromRequest } from "../actions";
 import { getSettings } from "@/lib/settings";
 import { describeDefaultRule } from "@/lib/proctoring";
 import { bankPools } from "@/lib/role-setup";
@@ -67,7 +67,11 @@ export default async function NewDrivePage({
         breadcrumb={<Link href="/console/drives">Recruitment drives</Link>}
       />
       <DriveForm
-        action={saveDrive.bind(null, null)}
+        action={
+          req
+            ? saveDriveFromRequest.bind(null, req.id)
+            : saveDrive.bind(null, null)
+        }
         prefill={prefill}
         defaultTabRule={defaultTabRule}
         assessments={assessments}
