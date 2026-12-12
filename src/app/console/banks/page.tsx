@@ -171,7 +171,7 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
             </TBody>
           </Table>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: status === "all" ? undefined : status }} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: status === "all" ? undefined : status }} alwaysShowControls />
       </Card>
     </>
   );
