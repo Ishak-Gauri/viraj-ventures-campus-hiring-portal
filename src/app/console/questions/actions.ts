@@ -19,6 +19,7 @@ function toData(q: ReturnType<typeof questionInputSchema.parse>) {
     expectedAnswer: q.expectedAnswer || null,
     explanation: q.explanation || null,
     subject: q.subject || null,
+    topic: q.topic || q.subject || "General",
   };
 }
 

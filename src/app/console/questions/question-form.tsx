@@ -167,7 +167,7 @@ export function QuestionForm({
                 onClear={target || readOnly ? undefined : () => { setRole(null); set("jobRoleId", ""); }}
               />
             </Field>
-            <Field label="Section" htmlFor="subject" required={!!target} error={f.subject} className="md:col-span-2" hint={target ? `Goes into “${target.sectionTitle}” of ${target.assessmentTitle}.` : "e.g. Aptitude, Technical. Test papers group questions by section."}>
+            <Field label="Section" htmlFor="subject" required={!!target} error={f.subject} className="md:col-span-2" hint={target ? `Goes into “${target.sectionTitle}” of ${target.assessmentTitle}.` : "e.g. Aptitude, Technical. Empty = General."}>
               <SectionPicker roleId={v.jobRoleId} value={v.subject} onChange={(t) => set("subject", t)} locked={!!target} invalid={!!f.subject} />
             </Field>
             <Field label="Type" htmlFor="type" required className="md:col-span-2">
@@ -185,28 +185,30 @@ export function QuestionForm({
                 <option value="HARD">Hard</option>
               </Select>
             </Field>
-            <Field label="Language" htmlFor="language">
-              <Input id="language" value={v.language} onChange={(e) => set("language", e.target.value)} maxLength={10} />
+            <Field label="Marks" htmlFor="marks" required error={f.marks} hint="Score for a correct answer">
+              <Input id="marks" type="number" min={0.25} step={0.25} value={v.marks} onChange={(e) => set("marks", Number(e.target.value))} />
             </Field>
             <Field label="Question text" htmlFor="stem" required error={f.stem} className="md:col-span-4">
               <RichTextarea id="stem" rows={6} value={v.stem} onChange={(t) => set("stem", t)} invalid={!!f.stem} placeholder="Type the question… use the toolbar for code, bold or lists" />
             </Field>
-            <Field label="Topic" htmlFor="topic" required error={f.topic} className="md:col-span-2">
-              <Input id="topic" value={v.topic} onChange={(e) => set("topic", e.target.value)} />
-            </Field>
-            <Field label="Marks" htmlFor="marks" required error={f.marks}>
-              <Input id="marks" type="number" min={0.25} step={0.25} value={v.marks} onChange={(e) => set("marks", Number(e.target.value))} />
-            </Field>
-            {isChoice ? (
-              <Field label="Negative marks" htmlFor="neg" hint="Deducted if wrong (when enabled)" error={f.negativeMarks}>
-                <Input id="neg" type="number" min={0} step={0.25} value={v.negativeMarks} onChange={(e) => set("negativeMarks", Number(e.target.value))} />
-              </Field>
-            ) : (
-              <div />
-            )}
-            <Field label="Tags" htmlFor="tags" hint="Comma separated" className="md:col-span-4">
-              <Input id="tags" value={v.tags.join(", ")} onChange={(e) => set("tags", e.target.value.split(",").map((t) => t.trim()).filter(Boolean))} />
-            </Field>
+            <details className="group rounded-lg border border-slate-200 md:col-span-4" open={!!(f.topic || f.negativeMarks || (v.negativeMarks ?? 0) > 0)}>
+              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
+                <span>
+                  More options <span className="font-normal text-slate-500">· topic{isChoice ? ", negative marks" : ""} (optional)</span>
+                </span>
+                <span className="text-slate-400 transition group-open:rotate-180" aria-hidden>⌄</span>
+              </summary>
+              <div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2">
+                <Field label="Topic" htmlFor="topic" error={f.topic} hint={`Narrower than the section, e.g. “React hooks”. Empty = ${v.subject.trim() || "the section name"}.`}>
+                  <Input id="topic" value={v.topic} maxLength={120} onChange={(e) => set("topic", e.target.value)} />
+                </Field>
+                {isChoice && (
+                  <Field label="Negative marks" htmlFor="neg" error={f.negativeMarks} hint="Cut for a wrong answer, only if the test paper has negative marking on.">
+                    <Input id="neg" type="number" min={0} step={0.25} value={v.negativeMarks} onChange={(e) => set("negativeMarks", Number(e.target.value))} />
+                  </Field>
+                )}
+              </div>
+            </details>
           </CardBody>
         </Card>
 
