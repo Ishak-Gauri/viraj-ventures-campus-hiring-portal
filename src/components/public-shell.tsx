@@ -13,131 +13,104 @@ export { BrandMark };
 export const PUBLIC_CONTAINER =
   "mx-auto w-full max-w-[1440px] px-4 sm:px-8 lg:px-10";
 
-/** Recruitment-team contact (from Admin → Settings). Server component. */
-export async function SupportContact({
-  tone = "light",
-}: {
-  tone?: "light" | "dark";
-}) {
-  const s = await getSettings();
-  if (!s.supportEmail && !s.supportPhone) return null;
-  const cls =
-    tone === "dark"
-      ? "text-slate-300 hover:text-brand-300"
-      : "text-slate-700 hover:text-brand-700";
-  return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm">
-      <span
-        className={
-          tone === "dark"
-            ? "flex items-center gap-1.5 text-slate-400"
-            : "flex items-center gap-1.5 text-slate-500"
-        }
-      >
-        <UserRound className="h-4 w-4" aria-hidden /> {s.supportName}
-        {s.supportDesignation ? <span className="opacity-80">· {s.supportDesignation}</span> : null}
-      </span>
-      {s.supportEmail && (
-        <a
-          href={`mailto:${s.supportEmail}`}
-          className={`flex items-center gap-1.5 ${cls}`}
-        >
-          <Mail className="h-4 w-4" aria-hidden /> {s.supportEmail}
-        </a>
-      )}
-      {s.supportPhone && (
-        <a
-          href={`tel:${s.supportPhone.replace(/\s/g, "")}`}
-          className={`flex items-center gap-1.5 ${cls}`}
-        >
-          <Phone className="h-4 w-4" aria-hidden /> {s.supportPhone}
-        </a>
-      )}
-    </div>
-  );
-}
+/** Phone number as a `tel:` link target. */
+const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 /**
- * HR / recruitment-team contact card (from Admin → Settings → Organisation & HR contact).
- * Used on the home page, help page, drive pages and the campus drive request page.
- * `showCampusCta` adds the "Placement coordinator? Request a campus drive" link.
+ * HR / recruitment-team contact (from Admin → Settings → Organisation & HR contact), drawn as a small
+ * bordered table: one row per detail, label on the left. Used on the help, drive and campus request pages.
+ * `showCampusCta` adds the "Placement coordinator? Request a campus drive" row at the bottom.
  */
 export async function HrContactCard({
-  tone = "light",
   title = "Contact recruitment team",
   showCampusCta = false,
   className = "",
 }: {
-  tone?: "light" | "dark";
   title?: string;
   showCampusCta?: boolean;
   className?: string;
 }) {
   const s = await getSettings();
-  const dark = tone === "dark";
-  const box = dark
-    ? "rounded-2xl border border-white/15 bg-black/45 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-6"
-    : "rounded-xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6";
-  const label = dark ? "text-white" : "text-slate-900";
-  const main = dark ? "text-white" : "text-slate-900";
-  const link = dark ? "text-slate-200 hover:text-brand-300" : "text-slate-700 hover:text-brand-700";
-  const icon = dark ? "text-brand-400" : "text-brand-700";
-  const muted = dark ? "text-slate-300" : "text-slate-500";
   const has = !!(s.supportEmail || s.supportPhone);
+  const row = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-3 px-5 py-3.5 text-sm";
+  const label = "text-slate-500";
+  const link = "font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 transition-colors hover:decoration-slate-900";
   return (
-    <div className={`min-w-0 ${box} ${className}`}>
-      <p className={`text-sm font-semibold ${label}`}>{title}</p>
+    <div className={`min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
+      <p className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">{title}</p>
       {has ? (
-        <ul className="mt-4 space-y-3 text-sm">
-          <li className={`flex items-start gap-3 ${main}`}>
-            <UserRound className={`mt-0.5 h-4 w-4 shrink-0 ${icon}`} aria-hidden />
-            <span className="min-w-0 break-words">
-              <span className="block font-semibold">{s.supportName}</span>
-              {s.supportDesignation && <span className={`block text-xs ${muted}`}>{s.supportDesignation}</span>}
-            </span>
-          </li>
+        <dl className="divide-y divide-slate-100">
+          <div className={row}>
+            <dt className={label}>Contact</dt>
+            <dd className="min-w-0 break-words">
+              <span className="block font-medium text-slate-900">{s.supportName}</span>
+              {s.supportDesignation && <span className="block text-xs text-slate-500">{s.supportDesignation}</span>}
+            </dd>
+          </div>
           {s.supportEmail && (
-            <li>
-              <a href={`mailto:${s.supportEmail}`} className={`flex items-center gap-3 ${link}`}>
-                <Mail className={`h-4 w-4 shrink-0 ${icon}`} aria-hidden />
-                <span className="min-w-0 break-all">{s.supportEmail}</span>
-              </a>
-            </li>
+            <div className={row}>
+              <dt className={label}>E-mail</dt>
+              <dd className="min-w-0 break-words">
+                <a href={`mailto:${s.supportEmail}`} className={link}>{s.supportEmail}</a>
+              </dd>
+            </div>
           )}
           {s.supportPhone && (
-            <li>
-              <a href={`tel:${s.supportPhone.replace(/\s/g, "")}`} className={`flex items-center gap-3 ${link}`}>
-                <Phone className={`h-4 w-4 shrink-0 ${icon}`} aria-hidden />
-                <span className="min-w-0 break-words">{s.supportPhone}</span>
-              </a>
-            </li>
+            <div className={row}>
+              <dt className={label}>Phone</dt>
+              <dd className="min-w-0">
+                <a href={telOf(s.supportPhone)} className={`${link} tabular-nums`}>{s.supportPhone}</a>
+              </dd>
+            </div>
           )}
           {s.supportHours && (
-            <li className={`flex items-center gap-3 ${muted}`}>
-              <Clock className={`h-4 w-4 shrink-0 ${icon}`} aria-hidden />
-              <span className="min-w-0 break-words">{s.supportHours}</span>
-            </li>
+            <div className={row}>
+              <dt className={label}>Hours</dt>
+              <dd className="min-w-0 text-slate-700">{s.supportHours}</dd>
+            </div>
           )}
-        </ul>
+        </dl>
       ) : (
-        <p className={`mt-4 text-sm ${muted}`}>Contact details will be shared by your placement cell.</p>
+        <p className="px-5 py-4 text-sm text-slate-600">Contact details will be shared by your placement cell.</p>
       )}
       {showCampusCta && s.campusRequestsEnabled && (
         <Link
           href="/campus-drive-request"
-          className={
-            dark
-              ? "mt-5 flex items-center justify-between gap-3 rounded-xl border border-brand-400/40 bg-brand-400/10 px-4 py-3 text-sm font-semibold text-brand-300 transition hover:bg-brand-400/20"
-              : "mt-5 flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-white"
-          }
+          className="group flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5 text-sm font-medium text-slate-800 transition-colors hover:bg-brand-50"
         >
           <span className="flex items-center gap-2">
-            <Building2 className="h-4 w-4 shrink-0" aria-hidden />
+            <Building2 className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
             Placement coordinator? Request a campus drive
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+          <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
         </Link>
       )}
+    </div>
+  );
+}
+
+/** Title band for the simple public pages (help, privacy): breadcrumb, title, one line of description. */
+export function PageHeader({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
+  return (
+    <div className="border-b border-slate-200 bg-white">
+      <div className={`${PUBLIC_CONTAINER} py-8 sm:py-10`}>
+        <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+          <ol className="flex items-center gap-2">
+            <li>
+              <Link href="/" className="transition-colors hover:text-slate-900">Home</Link>
+            </li>
+            <li aria-hidden className="text-slate-300">/</li>
+            <li aria-current="page" className="text-slate-700">{title}</li>
+          </ol>
+        </nav>
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            <h1 className="text-3xl font-semibold tracking-[-0.02em] text-slate-900 sm:text-4xl">{title}</h1>
+            {description && <p className="mt-3 text-base leading-relaxed text-slate-600">{description}</p>}
+          </div>
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
@@ -160,6 +133,7 @@ export async function PublicShell({
   const year = new Date().getFullYear();
   const navLink = "rounded-md px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300";
   const footLink = "text-sm text-slate-400 transition-colors hover:text-white";
+  const footHead = "text-sm font-semibold text-white";
   return (
     <div className="flex min-h-dvh flex-col bg-[#f6f6f4] text-slate-900">
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-ink">
@@ -190,26 +164,26 @@ export async function PublicShell({
 
       <main className={fit ? "flex flex-1 items-center justify-center" : "flex-1"}>{children}</main>
 
-      <footer className="bg-ink text-slate-400">
-        <div className={`${PUBLIC_CONTAINER} grid gap-10 py-12 md:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))]`}>
-          <div className="min-w-0 space-y-4">
+      <footer className="relative bg-ink text-slate-400">
+        <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-300/40 to-transparent" aria-hidden />
+        <div className={`${PUBLIC_CONTAINER} grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] lg:gap-12`}>
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
             <BrandMark />
-            <p className="max-w-sm text-sm leading-relaxed text-slate-400">
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-slate-400">
               Online registration and assessment for {s.companyName} campus drives. One attempt per candidate; results are reviewed by our HR team.
             </p>
-            <SupportContact tone="dark" />
           </div>
-          <nav aria-label="Candidates" className="space-y-3">
-            <p className="text-sm font-semibold text-white">Candidates</p>
-            <ul className="space-y-2">
+          <nav aria-label="Candidates">
+            <p className={footHead}>Candidates</p>
+            <ul className="mt-4 space-y-3">
               <li><Link href="/#drives" className={footLink}>Open drives</Link></li>
               <li><Link href="/help" className={footLink}>Help &amp; support</Link></li>
               <li><Link href="/privacy" className={footLink}>Privacy notice</Link></li>
             </ul>
           </nav>
-          <nav aria-label="Colleges" className="space-y-3">
-            <p className="text-sm font-semibold text-white">Colleges</p>
-            <ul className="space-y-2">
+          <nav aria-label="Colleges">
+            <p className={footHead}>Colleges</p>
+            <ul className="mt-4 space-y-3">
               {s.campusRequestsEnabled ? (
                 <li><Link href="/campus-drive-request" className={footLink}>Request a campus drive</Link></li>
               ) : (
@@ -217,11 +191,52 @@ export async function PublicShell({
               )}
             </ul>
           </nav>
+          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+            <p className={footHead}>Recruitment team</p>
+            {s.supportEmail || s.supportPhone ? (
+              <ul className="mt-4 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.1] text-sm">
+                <li className="flex items-start gap-3 px-4 py-3">
+                  <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-brand-300" aria-hidden />
+                  <span className="min-w-0 break-words text-slate-200">
+                    {s.supportName}
+                    {s.supportDesignation && <span className="block text-xs text-slate-500">{s.supportDesignation}</span>}
+                  </span>
+                </li>
+                {s.supportEmail && (
+                  <li>
+                    <a href={`mailto:${s.supportEmail}`} className="flex items-center gap-3 px-4 py-3 text-slate-300 transition-colors hover:bg-white/[0.04] hover:text-white">
+                      <Mail className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />
+                      <span className="min-w-0 break-all">{s.supportEmail}</span>
+                    </a>
+                  </li>
+                )}
+                {s.supportPhone && (
+                  <li>
+                    <a href={telOf(s.supportPhone)} className="flex items-center gap-3 px-4 py-3 tabular-nums text-slate-300 transition-colors hover:bg-white/[0.04] hover:text-white">
+                      <Phone className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />
+                      {s.supportPhone}
+                    </a>
+                  </li>
+                )}
+                {s.supportHours && (
+                  <li className="flex items-center gap-3 px-4 py-3 text-slate-400">
+                    <Clock className="h-4 w-4 shrink-0 text-brand-300" aria-hidden />
+                    {s.supportHours}
+                  </li>
+                )}
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm">Contact details will be shared by your placement cell.</p>
+            )}
+          </div>
         </div>
         <div className="border-t border-white/[0.08]">
-          <div className={`${PUBLIC_CONTAINER} flex flex-wrap items-center justify-between gap-2 py-5 text-xs text-slate-500`}>
+          <div className={`${PUBLIC_CONTAINER} flex flex-col gap-3 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between`}>
             <span>© {year} {s.companyName}. All rights reserved.</span>
-            <span>Campus recruitment portal</span>
+            <nav aria-label="Legal" className="flex items-center gap-5">
+              <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
+              <Link href="/help" className="transition-colors hover:text-white">Help</Link>
+            </nav>
           </div>
         </div>
       </footer>

@@ -1,10 +1,5 @@
-import { LifeBuoy } from "lucide-react";
-import {
-  PublicShell,
-  HrContactCard,
-  PUBLIC_CONTAINER,
-} from "@/components/public-shell";
-import { Card } from "@/components/ui/card";
+import { ChevronDown } from "lucide-react";
+import { HrContactCard, PageHeader, PublicShell, PUBLIC_CONTAINER } from "@/components/public-shell";
 
 export const metadata = { title: "Help & support" };
 
@@ -42,41 +37,36 @@ const FAQ = [
 export default function HelpPage() {
   return (
     <PublicShell>
-      {/* Same page width and the same text sizes as the home page */}
-      <div className={`${PUBLIC_CONTAINER} py-10`}>
-        {/* Heading block: same style as "Open recruitment drives" / "Before you begin" on the home page */}
-        <div className="flex items-center gap-4">
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200">
-            <LifeBuoy className="h-6 w-6" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-slate-900">
-              Help &amp; support
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              For technical issues during the assessment, contact the on-site
-              coordinator or your placement cell.
-            </p>
+      <PageHeader
+        title="Help & support"
+        description="Answers to common questions about registration and the test. For technical issues during the assessment, contact the on-site coordinator or your placement cell."
+      />
+
+      <div className={`${PUBLIC_CONTAINER} grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-10 lg:py-12`}>
+        <section aria-labelledby="faq-title" className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <h2 id="faq-title" className="border-b border-slate-200 bg-slate-50 px-6 py-3 text-sm font-semibold text-slate-900">
+            Frequently asked questions
+          </h2>
+          <div className="divide-y divide-slate-200">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-4 text-[15px] font-medium text-slate-900 transition-colors hover:bg-slate-50 focus-visible:bg-slate-50 focus-visible:outline-none group-open:bg-slate-50/60 [&::-webkit-details-marker]:hidden">
+                  {q}
+                  <ChevronDown
+                    className="h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180 group-open:text-slate-900 motion-reduce:transition-none"
+                    aria-hidden
+                  />
+                </summary>
+                <p className="max-w-3xl px-6 pb-5 pt-1 text-sm leading-relaxed text-slate-600">{a}</p>
+              </details>
+            ))}
           </div>
-        </div>
+        </section>
 
-        <HrContactCard title="Recruitment team contact" showCampusCta className="mt-6" />
-
-        <Card className="mt-6 divide-y divide-slate-100">
-          {FAQ.map(([q, a]) => (
-            <details key={q} className="group p-5">
-              <summary className="cursor-pointer list-none text-[15px] font-semibold text-slate-900 marker:hidden">
-                <span className="mr-2 inline-block text-brand-600 transition group-open:rotate-90">
-                  ›
-                </span>
-                {q}
-              </summary>
-              <p className="mt-2 max-w-4xl pl-5 text-sm leading-relaxed text-slate-500">
-                {a}
-              </p>
-            </details>
-          ))}
-        </Card>
+        <aside className="min-w-0 lg:sticky lg:top-24">
+          <HrContactCard title="Recruitment team contact" showCampusCta />
+          <p className="mt-3 px-1 text-sm text-slate-500">Mention your Candidate ID and drive name when you write, so the team can find your record quickly.</p>
+        </aside>
       </div>
     </PublicShell>
   );

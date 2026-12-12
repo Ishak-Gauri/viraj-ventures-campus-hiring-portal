@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Clock, Laptop, Search, ShieldCheck, UserCheck, Wifi } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Laptop, Mail, Phone, ShieldCheck, UserCheck, Wifi } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
@@ -7,7 +7,6 @@ import { PUBLIC_CONTAINER, PublicShell } from "@/components/public-shell";
 import { formatDateTime } from "@/lib/utils";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
-import { openDriveByCode } from "./actions";
 import { DriveFilters } from "./drive-filters";
 import { SIZES, SORTS } from "./drive-list-options";
 
@@ -130,6 +129,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     };
   });
 
+  const contactRows: { label: string; value: string; note?: string; href?: string; action?: "mail" | "call" }[] = [];
+  if (settings.supportEmail || settings.supportPhone) {
+    contactRows.push({ label: "Contact", value: settings.supportName, note: settings.supportDesignation || undefined });
+    if (settings.supportEmail) contactRows.push({ label: "E-mail", value: settings.supportEmail, href: `mailto:${settings.supportEmail}`, action: "mail" });
+    if (settings.supportPhone) contactRows.push({ label: "Phone", value: settings.supportPhone, href: `tel:${settings.supportPhone.replace(/[^\d+]/g, "")}`, action: "call" });
+    if (settings.supportHours) contactRows.push({ label: "Hours", value: settings.supportHours });
+  }
+
   return (
     <PublicShell>
       {/* Hero: the one thing a candidate came to do — open their drive */}
@@ -138,46 +145,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <div className="min-w-0">
             <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-sm text-slate-300">
               <span className={`h-2 w-2 rounded-full ${liveCount > 0 ? "bg-emerald-400" : "bg-slate-500"}`} aria-hidden />
-              {liveCount === 0 ? "No drives open right now" : liveCount === 1 ? "1 drive open for registration" : `${liveCount} drives open for registration`}
+              {liveCount === 0 ? "No drives open right now" : liveCount === 1 ? "1 drive open for registration" : `${liveCount.toLocaleString("en-IN")} drives open for registration`}
             </p>
             <h1 className="mt-6 max-w-2xl text-[2.25rem] font-semibold leading-[1.1] tracking-[-0.025em] sm:text-5xl">
               Campus recruitment at {settings.companyName}
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
-              Register with the link from your placement cell and take the online assessment. Each candidate gets one attempt.
+              Find your college’s drive below, register with your details and take the online assessment. Each candidate gets one attempt.
             </p>
 
-            <form action={openDriveByCode} className="mt-8 max-w-xl">
-              <label htmlFor="drive-code" className="text-sm font-medium text-slate-200">
-                Have a drive code or link?
-              </label>
-              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
-                  <input
-                    id="drive-code"
-                    name="code"
-                    required
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="e.g. demo-drive"
-                    className="h-12 w-full rounded-lg border border-white/15 bg-white/[0.06] pl-10 pr-3 text-base text-white placeholder:text-slate-500 focus:border-brand-300 focus:bg-white/[0.08] focus:outline-none focus:ring-2 focus:ring-brand-300/40"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="bg-gold-gradient inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
-                >
-                  Open drive
-                </button>
-              </div>
-              <p className="mt-3 text-sm text-slate-500">
-                No code?{" "}
-                <a href="#drives" className="font-medium text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-white">
-                  Browse open drives
-                </a>
-              </p>
-            </form>
           </div>
 
           {/* How it works — a real sequence, so it is numbered */}
@@ -335,67 +311,76 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <p className="mt-2 text-slate-600">Four things that make the attempt go smoothly.</p>
           </div>
           {/* 1px gaps on a grey grid draw clean dividers at every breakpoint */}
-          <div className="mt-6 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-6 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:grid-cols-2 lg:grid-cols-4">
             {CHECKLIST.map((c) => (
-              <div key={c.title} className="bg-white p-6">
-                <c.icon className="h-5 w-5 text-slate-900" aria-hidden />
-                <p className="mt-4 font-medium text-slate-900">{c.title}</p>
-                <p className="mt-1 text-sm leading-relaxed text-slate-600">{c.text}</p>
-              </div>
+              <li key={c.title} className="group relative bg-white p-6 transition-colors duration-200 hover:bg-brand-50/70 sm:p-7">
+                {/* Gold rule slides in on hover */}
+                <span
+                  aria-hidden
+                  className="bg-gold-gradient absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
+                />
+                <span className="grid h-11 w-11 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors duration-200 group-hover:border-ink group-hover:bg-ink group-hover:text-brand-300">
+                  <c.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <p className="mt-5 font-semibold text-slate-900">{c.title}</p>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{c.text}</p>
+              </li>
             ))}
-          </div>
-          <p className="mt-4 flex items-center gap-2 text-sm text-slate-600">
-            <UserCheck className="h-4 w-4 text-slate-400" aria-hidden />
-            Your answers are evaluated with answer keys and rubrics; final decisions are made by HR.{" "}
-            <Link href="/privacy" className="font-medium text-slate-900 underline underline-offset-4">
-              Privacy notice
-            </Link>
+          </ul>
+          <p className="mt-4 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-600">
+            <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+            <span>
+              Your answers are evaluated with answer keys and rubrics; final decisions are made by HR.{" "}
+              <Link href="/privacy" className="font-medium text-slate-900 underline underline-offset-4 hover:decoration-2">
+                Privacy notice
+              </Link>
+            </span>
           </p>
         </section>
 
         {/* Help + colleges: one panel split in two, so neither side has empty space */}
-        <section aria-label="Contact" className="grid overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-2">
-          <div className="p-6 sm:p-8">
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900">Questions about a drive?</h2>
-            <p className="mt-1 text-sm text-slate-600">The recruitment team answers registration and test questions.</p>
-            <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-              <div>
-                <dt className="text-sm text-slate-500">Contact</dt>
-                <dd className="mt-0.5 font-medium text-slate-900">
-                  {settings.supportName}
-                  {settings.supportDesignation && <span className="block text-sm font-normal text-slate-500">{settings.supportDesignation}</span>}
-                </dd>
-              </div>
-              {settings.supportHours && (
-                <div>
-                  <dt className="text-sm text-slate-500">Hours</dt>
-                  <dd className="mt-0.5 font-medium text-slate-900">{settings.supportHours}</dd>
-                </div>
-              )}
-              {settings.supportEmail && (
-                <div className="min-w-0">
-                  <dt className="text-sm text-slate-500">E-mail</dt>
-                  <dd className="mt-0.5 break-all">
-                    <a href={`mailto:${settings.supportEmail}`} className="font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
-                      {settings.supportEmail}
-                    </a>
-                  </dd>
-                </div>
-              )}
-              {settings.supportPhone && (
-                <div>
-                  <dt className="text-sm text-slate-500">Phone</dt>
-                  <dd className="mt-0.5">
-                    <a href={`tel:${settings.supportPhone.replace(/\s/g, "")}`} className="font-medium tabular-nums text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
-                      {settings.supportPhone}
-                    </a>
-                  </dd>
-                </div>
-              )}
-              {!settings.supportEmail && !settings.supportPhone && (
-                <p className="text-sm text-slate-600 sm:col-span-2">Contact details will be shared by your placement cell.</p>
-              )}
-            </dl>
+        <section aria-label="Contact" className="grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] lg:grid-cols-2">
+          <div className="min-w-0">
+            <div className="border-b border-slate-200 px-6 py-5 sm:px-8">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900">Questions about a drive?</h2>
+              <p className="mt-1 text-sm text-slate-600">The recruitment team answers registration and test questions.</p>
+            </div>
+            {contactRows.length ? (
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-slate-200">
+                  {contactRows.map((r) => (
+                    <tr key={r.label} className="group transition-colors hover:bg-slate-50/70">
+                      <th scope="row" className="w-24 border-r border-slate-200 bg-slate-50 px-4 py-4 text-left align-top font-medium text-slate-500 sm:w-36 sm:px-8">
+                        {r.label}
+                      </th>
+                      <td className="min-w-0 px-4 py-4 align-top sm:px-5">
+                        {r.href ? (
+                          <a href={r.href} className="break-all font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 hover:decoration-slate-900">
+                            {r.value}
+                          </a>
+                        ) : (
+                          <span className="font-medium text-slate-900">{r.value}</span>
+                        )}
+                        {r.note && <span className="mt-0.5 block text-xs text-slate-500">{r.note}</span>}
+                      </td>
+                      <td className="hidden w-px whitespace-nowrap px-6 py-4 text-right align-top sm:table-cell sm:px-8">
+                        {r.action && r.href && (
+                          <a
+                            href={r.href}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                          >
+                            {r.action === "mail" ? <Mail className="h-3.5 w-3.5" aria-hidden /> : <Phone className="h-3.5 w-3.5" aria-hidden />}
+                            {r.action === "mail" ? "Send e-mail" : "Call"}
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="px-6 py-5 text-sm text-slate-600 sm:px-8">Contact details will be shared by your placement cell.</p>
+            )}
           </div>
           {settings.campusRequestsEnabled && (
             <div className="flex flex-col justify-between gap-6 bg-ink p-6 text-white sm:p-8">
