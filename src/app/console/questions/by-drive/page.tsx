@@ -11,10 +11,12 @@ import { StatusBadge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
 import { cn } from "@/lib/utils";
+import { stripMarkdown } from "@/components/rich-text";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 10;
+const PREVIEW = 5;
 const TABS: { value: string; label: string; status: DriveStatus | null }[] = [
   { value: "all", label: "All", status: null },
   { value: "open", label: "Open", status: "OPEN" },
@@ -31,7 +33,17 @@ const testSelect = {
   status: true,
   version: true,
   durationMinutes: true,
-  sections: { orderBy: { order: "asc" as const }, select: { id: true, questionCount: true, _count: { select: { pool: true } } } },
+  sections: {
+    orderBy: { order: "asc" as const },
+    select: {
+      id: true,
+      title: true,
+      questionCount: true,
+      _count: { select: { pool: true } },
+      // A short preview per section; the full list is on the role page
+      pool: { orderBy: { addedAt: "asc" as const }, take: PREVIEW, select: { question: { select: { id: true, stem: true, difficulty: true, type: true } } } },
+    },
+  },
 };
 
 /** Which questions each drive's job roles use: Drive → Job role → Test paper → Questions. One row per drive. */
@@ -152,40 +164,97 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
                       <td className={td}><StatusBadge status={d.status} /></td>
                       <td className={cn(td, "py-2")}>
                         {roles.length === 0 ? (
-                          <p className="py-1 text-sm text-slate-500">
-                            No job roles yet.{" "}
-                            <Link href={`/console/drives/${d.id}`} className="font-medium text-brand-700 hover:underline">Add roles</Link>
-                          </p>
+                          <div className="py-1 text-sm text-slate-600">
+                            <p>No job roles yet, so there are no sections or questions to show.</p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              Add one from{" "}
+                              <Link href="/console/assessments" className="font-medium text-brand-700 hover:underline">Test papers → Add to drive</Link>
+                              {" "}or{" "}
+                              <Link href={`/console/drives/${d.id}`} className="font-medium text-brand-700 hover:underline">edit this drive</Link>.
+                            </p>
+                          </div>
                         ) : (
                           <ul className="divide-y divide-slate-100">
                             {roles.map((r) => {
                               const pool = r.test.sections.reduce((x, s) => x + s._count.pool, 0);
                               const perStudent = r.test.sections.reduce((x, s) => x + s.questionCount, 0);
                               return (
-                                <li key={r.key} className="flex items-center gap-3 py-1.5">
-                                  <Link
-                                    href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}`}
-                                    className="group/row flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-0.5 hover:bg-[#fbf6ea]"
-                                  >
-                                    <span className="min-w-0 flex-1">
-                                      <span className="block truncate font-medium text-slate-900">{r.title}</span>
-                                      <span className="line-clamp-2 block text-xs text-slate-500">
-                                        {r.test.title} · v{r.test.version} · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min · {perStudent} per student from {pool} in {r.test.sections.length} section{r.test.sections.length === 1 ? "" : "s"}
+                                <li key={r.key} className="py-2">
+                                  <div className="flex items-center gap-3">
+                                    <Link
+                                      href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}`}
+                                      className="group/row flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-0.5 hover:bg-[#fbf6ea]"
+                                    >
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate font-medium text-slate-900">{r.title}</span>
+                                        <span className="line-clamp-2 block text-xs text-slate-500">
+                                          {r.test.title} · v{r.test.version} · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min · {perStudent} per student from {pool}
+                                        </span>
                                       </span>
-                                    </span>
-                                    <StatusBadge status={r.test.status} />
-                                    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-brand-700">
-                                      Questions <ChevronRight className="h-3.5 w-3.5 transition group-hover/row:translate-x-0.5" aria-hidden />
-                                    </span>
-                                  </Link>
-                                  {canDrives && r.roleId && r.candidates === 0 ? (
-                                    <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
-                                      <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test paper and questions are kept.`} className={cn(icon, "h-7 w-7 hover:bg-red-50 hover:text-red-600")}>
-                                        <X className="h-3.5 w-3.5" aria-label={`Remove ${r.title} from this drive`} />
-                                      </ConfirmButton>
-                                    </form>
+                                      <StatusBadge status={r.test.status} />
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-brand-700">
+                                        All questions <ChevronRight className="h-3.5 w-3.5 transition group-hover/row:translate-x-0.5" aria-hidden />
+                                      </span>
+                                    </Link>
+                                    {canDrives && r.roleId && r.candidates === 0 ? (
+                                      <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
+                                        <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test paper and questions are kept.`} className={cn(icon, "h-7 w-7 hover:bg-red-50 hover:text-red-600")}>
+                                          <X className="h-3.5 w-3.5" aria-label={`Remove ${r.title} from this drive`} />
+                                        </ConfirmButton>
+                                      </form>
+                                    ) : (
+                                      <span className="w-7 shrink-0" aria-hidden />
+                                    )}
+                                  </div>
+                                  {/* Sections at a glance */}
+                                  {r.test.sections.length > 0 ? (
+                                    <div className="mt-1.5 flex flex-wrap gap-1.5 pl-1">
+                                      {r.test.sections.map((sec) => (
+                                        <span key={sec.id} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-700" title={`Each student gets ${sec.questionCount} of ${sec._count.pool}`}>
+                                          {sec.title} <b className="font-semibold tabular-nums">{sec.questionCount}</b>
+                                          <span className="text-slate-400">/ {sec._count.pool}</span>
+                                        </span>
+                                      ))}
+                                    </div>
                                   ) : (
-                                    <span className="w-7 shrink-0" aria-hidden />
+                                    <p className="mt-1 pl-1 text-xs text-amber-700">This test paper has no sections yet.</p>
+                                  )}
+                                  {/* Question preview */}
+                                  {pool > 0 && (
+                                    <details className="group/q mt-1.5 pl-1">
+                                      <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+                                        <ChevronRight className="h-3.5 w-3.5 transition group-open/q:rotate-90" aria-hidden /> Show questions
+                                      </summary>
+                                      <div className="mt-2 space-y-3 rounded-lg border border-slate-200 bg-white p-3">
+                                        {r.test.sections.map((sec) => (
+                                          <div key={sec.id}>
+                                            <p className="mb-1 text-xs font-semibold text-slate-800">
+                                              {sec.title} <span className="font-normal text-slate-500">· {sec._count.pool} question{sec._count.pool === 1 ? "" : "s"}</span>
+                                            </p>
+                                            {sec.pool.length === 0 ? (
+                                              <p className="text-xs text-slate-500">No questions yet.</p>
+                                            ) : (
+                                              <ol className="space-y-1">
+                                                {sec.pool.map(({ question: qn }, k) => (
+                                                  <li key={qn.id} className="flex items-start gap-2 text-xs">
+                                                    <span className="w-5 shrink-0 text-right tabular-nums text-slate-400">{k + 1}.</span>
+                                                    <Link href={`/console/questions/${qn.id}`} className="line-clamp-1 flex-1 text-slate-700 hover:text-brand-700">{stripMarkdown(qn.stem)}</Link>
+                                                    <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-medium", qn.difficulty === "EASY" ? "bg-emerald-50 text-emerald-700" : qn.difficulty === "HARD" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700")}>
+                                                      {qn.difficulty.charAt(0) + qn.difficulty.slice(1).toLowerCase()}
+                                                    </span>
+                                                  </li>
+                                                ))}
+                                              </ol>
+                                            )}
+                                            {sec._count.pool > sec.pool.length && (
+                                              <Link href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}#section-${sec.id}`} className="mt-1 inline-block pl-7 text-[11px] font-medium text-brand-700 hover:underline">
+                                                + {sec._count.pool - sec.pool.length} more
+                                              </Link>
+                                            )}
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </details>
                                   )}
                                 </li>
                               );

@@ -109,7 +109,7 @@ export default async function RoleQuestionsPage({
           </Card>
         )}
         {test.sections.map((s, i) => (
-          <section key={s.id}>
+          <section key={s.id} id={`section-${s.id}`} className="scroll-mt-24">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-800">{i + 1}</span>
               <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
