@@ -2,6 +2,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { staffOrResponse } from "@/lib/auth";
 import { jsonOk } from "@/lib/api";
+import { can, type Permission } from "@/lib/permissions";
+
+const VIEW_PERMS: Permission[] = ["drives.manage", "dashboard.view", "candidates.view", "scores.review"];
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +15,12 @@ export const dynamic = "force-dynamic";
  *   ?assessment=<id>  marks drives that already use this test paper
  */
 export async function GET(req: Request) {
-  const user = await staffOrResponse("drives.manage");
-  if (user instanceof Response) return user;
   const sp = new URL(req.url).searchParams;
+  // scope=view: the drive filter on dashboard / scoreboard / review (anyone who can see results)
+  const user = await staffOrResponse();
+  if (user instanceof Response) return user;
+  const allowed = sp.get("scope") === "view" ? VIEW_PERMS.some((p) => can(user.role, p)) : can(user.role, "drives.manage");
+  if (!allowed) return Response.json({ error: "Forbidden" }, { status: 403 });
   const q = (sp.get("q") ?? "").trim().slice(0, 100);
   const assessment = sp.get("assessment")?.trim() || null;
   const where: Prisma.DriveWhereInput = {

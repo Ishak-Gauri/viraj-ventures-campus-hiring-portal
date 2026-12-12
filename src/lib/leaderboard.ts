@@ -40,3 +40,56 @@ export function sectionMarks(list: SectionScore[] | null | undefined, title: str
   const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, ""));
   return `${fmt(s.obtained)} / ${fmt(s.max)}`;
 }
+
+export interface GroupStat {
+  name: string;
+  students: number;
+  average: number;
+  top: number;
+  qualified: number;
+  conditional: number;
+  notQualified: number;
+  selected: number;
+}
+
+/**
+ * Campus-wise / role-wise summary of evaluated results: students, average and best %, and
+ * how many qualified / were selected. Sorted by average (best first), then by name.
+ */
+export function groupStats<T>(
+  items: T[],
+  key: (t: T) => string,
+  pctOf: (t: T) => number | null | undefined,
+  recOf: (t: T) => string | null | undefined,
+  decisionOf: (t: T) => string | null | undefined,
+): GroupStat[] {
+  const m = new Map<string, { n: number; sum: number; top: number; q: number; c: number; nq: number; sel: number }>();
+  for (const t of items) {
+    const p = pctOf(t);
+    if (typeof p !== "number" || !Number.isFinite(p)) continue;
+    const k = key(t).trim() || "—";
+    const g = m.get(k) ?? { n: 0, sum: 0, top: 0, q: 0, c: 0, nq: 0, sel: 0 };
+    g.n += 1;
+    g.sum += p;
+    g.top = Math.max(g.top, p);
+    const rec = recOf(t);
+    if (rec === "QUALIFIED") g.q += 1;
+    else if (rec === "CONDITIONALLY_SELECTED") g.c += 1;
+    else if (rec === "NOT_QUALIFIED") g.nq += 1;
+    const d = decisionOf(t);
+    if (d === "SELECTED" || d === "CONDITIONALLY_SELECTED") g.sel += 1;
+    m.set(k, g);
+  }
+  return [...m.entries()]
+    .map(([name, g]) => ({
+      name,
+      students: g.n,
+      average: Math.round((g.sum / g.n) * 100) / 100,
+      top: Math.round(g.top * 100) / 100,
+      qualified: g.q,
+      conditional: g.c,
+      notQualified: g.nq,
+      selected: g.sel,
+    }))
+    .sort((a, b) => b.average - a.average || a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+}

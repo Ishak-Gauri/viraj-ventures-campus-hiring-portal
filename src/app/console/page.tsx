@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { Prisma } from "@prisma/client";
 import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trophy, UserPlus, Users, XCircle } from "lucide-react";
-import { CopyLink } from "@/components/copy-link";
+import { ShareLink } from "@/components/share-link";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -10,8 +10,8 @@ import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DriveFilter } from "@/components/drive-filter";
+import { DrivePicker } from "@/components/drive-picker";
 import { formatDateTime, pct } from "@/lib/utils";
-import { denseRank } from "@/lib/leaderboard";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { DecisionSelect } from "./candidates/decision-select";
 
@@ -44,7 +44,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           where: { ...where, state: "EVALUATED", hrDecision: "UNDECIDED" },
           // Latest submissions first, so newly finished candidates always appear at the top.
           orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { percentage: { sort: "desc", nulls: "last" } }],
-          take: 25,
+          // A short preview; "View all" opens the full, filterable list.
+          take: 8,
           select: {
             id: true,
             percentage: true,
@@ -60,21 +61,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       ])
     : [[], 0];
   // Scoreboard rank of each waiting candidate inside their own drive (same score = same rank).
-  const awaitDriveIds = [...new Set(awaiting.map((a) => a.candidate.driveId))];
-  const driveScores = awaitDriveIds.length
-    ? await prisma.attempt.findMany({
-        where: { state: "EVALUATED", percentage: { not: null }, candidate: { driveId: { in: awaitDriveIds } } },
-        select: { id: true, percentage: true, candidate: { select: { driveId: true } } },
-      })
+  // Worked out in the database for just these few rows, so it stays fast with 10,000+ students.
+  const rankRows = awaiting.length
+    ? await prisma.$queryRaw<{ id: string; rank: bigint; of: bigint }[]>`
+        SELECT a.id,
+          (SELECT count(DISTINCT round(a2.percentage::numeric, 2)) FROM "Attempt" a2 JOIN "Candidate" c2 ON c2.id = a2."candidateId"
+            WHERE c2."driveId" = c."driveId" AND a2.state = 'EVALUATED' AND round(a2.percentage::numeric, 2) > round(a.percentage::numeric, 2)) + 1 AS rank,
+          (SELECT count(*) FROM "Attempt" a3 JOIN "Candidate" c3 ON c3.id = a3."candidateId"
+            WHERE c3."driveId" = c."driveId" AND a3.state = 'EVALUATED' AND a3.percentage IS NOT NULL) AS of
+        FROM "Attempt" a JOIN "Candidate" c ON c.id = a."candidateId"
+        WHERE a.id IN (${Prisma.join(awaiting.map((a) => a.id))}) AND a.percentage IS NOT NULL`
     : [];
-  const rankOf = new Map<string, { rank: number; tied: boolean; of: number }>();
-  for (const d of awaitDriveIds) {
-    const ranked = denseRank(
-      driveScores.filter((x) => x.candidate.driveId === d),
-      (x) => x.percentage,
-    );
-    for (const r of ranked) rankOf.set(r.id, { rank: r.rank, tied: r.tied, of: ranked.length });
-  }
+  const rankOf = new Map(rankRows.map((r) => [r.id, { rank: Number(r.rank), of: Number(r.of) }]));
+  const awaitDriveIds = [...new Set(awaiting.map((a) => a.candidate.driveId))];
   // Group the waiting list by drive; drives with the newest submission come first.
   const awaitingByDrive = awaitDriveIds.map((d) => ({
     driveId: d,
@@ -86,8 +85,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prisma.drive.count({ where: { status: "OPEN", OR: [{ endsAt: null }, { endsAt: { gt: nowTs } }] } }),
     prisma.drive.count({ where: { OR: [{ status: "CLOSED" }, { status: "OPEN", endsAt: { lte: nowTs } }] } }),
   ]);
-  const [drives, byState, byRec, pendingReview] = await Promise.all([
-    prisma.drive.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true }, orderBy: { createdAt: "desc" } }),
+  const [byState, byRec, pendingReview] = await Promise.all([
     prisma.attempt.groupBy({ by: ["state"], where, _count: { _all: true } }),
     prisma.attempt.groupBy({ by: ["recommendation"], where: { ...where, state: "EVALUATED" }, _count: { _all: true } }),
     prisma.attemptQuestion.count({ where: { evalStatus: { in: ["NEEDS_REVIEW", "AI_FAILED"] }, attempt: where } }),
@@ -105,7 +103,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       count(*) FILTER (WHERE a.state IN ('SUBMITTED','EVALUATING') OR (a.state = 'EVALUATED' AND a.recommendation = 'PENDING_HR_REVIEW')) AS pending
     FROM "Candidate" c LEFT JOIN "Attempt" a ON a."candidateId" = c.id
     WHERE TRUE ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
-    GROUP BY 1, 2`;
+    GROUP BY 1, 2
+    ORDER BY registered DESC
+    LIMIT 6`;
+  // How many drive × role rows exist in all (the table shows the 6 biggest)
+  const [{ groups: bdTotalRaw }] = await prisma.$queryRaw<{ groups: bigint }[]>`
+    SELECT count(*) AS groups FROM (SELECT 1 FROM "Candidate" c
+      WHERE TRUE ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
+      GROUP BY c."driveId", c."roleId") g`;
+  const bdTotal = Number(bdTotalRaw);
   const [bdDrives, bdRoles] = await Promise.all([
     prisma.drive.findMany({ where: { id: { in: [...new Set(breakdown.map((b) => b.driveId))] } }, select: { id: true, name: true } }),
     prisma.driveRole.findMany({ where: { id: { in: breakdown.map((b) => b.roleId).filter((x): x is string => !!x) } }, select: { id: true, title: true } }),
@@ -123,7 +129,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       notQualified: Number(b.notQualified),
       pending: Number(b.pending),
     }))
-    .sort((x, y) => x.drive.localeCompare(y.drive) || x.role.localeCompare(y.role));
+    .sort((x, y) => y.registered - x.registered || x.drive.localeCompare(y.drive));
   const cellHref = (row: { driveId: string; role: string }, extra: Record<string, string> = {}) => {
     const p = new URLSearchParams({ drive: row.driveId, ...(row.role !== "Common test" && row.role !== "—" ? { role: row.role } : {}), ...extra });
     return `/console/candidates?${p.toString()}`;
@@ -142,7 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         description={`${ROLE_LABELS[user.role]} · recruitment funnel, evaluations and decisions at a glance.`}
         actions={
           <div className="flex flex-wrap gap-2">
-            <DriveFilter drives={drives} value={drive} clear={["role"]} />
+            <DrivePicker value={driveInfo ? { id: driveInfo.id, name: driveInfo.name } : null} clear={["role"]} />
             {drive && driveRoles.length > 0 && (
               <DriveFilter drives={driveRoles.map((r) => ({ id: r.id, name: r.title }))} value={roleSel?.id} param="role" allLabel="All roles" label="Filter by job role" />
             )}
@@ -171,7 +177,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={driveInfo.status} />
-                <CopyLink path={`/drive/${driveInfo.code}`} compact />
+                <ShareLink path={`/drive/${driveInfo.code}`} title={driveInfo.name} />
               </div>
             </div>
             {tests.length > 0 && (
@@ -293,15 +299,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Card className="mt-6">
           <CardHeader
             title="Awaiting your decision"
-            description={`${awaitingCount} evaluated candidate(s) without a final HR decision — latest submissions first.`}
+            description={`${awaitingCount.toLocaleString("en-IN")} evaluated student(s) without a final HR decision.${awaitingCount > awaiting.length ? ` Showing the latest ${awaiting.length}.` : ""}`}
             actions={
               <Link href={listHref({ state: "EVALUATED", decision: "UNDECIDED" })} className="text-sm font-medium text-brand-700 hover:underline">
-                View all
+                {awaitingCount > awaiting.length ? `View all ${awaitingCount.toLocaleString("en-IN")} →` : "View all"}
               </Link>
             }
           />
           {awaiting.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">Nothing pending. 🎉</p>
+            <div className="flex items-center gap-3 px-5 py-6 text-sm text-slate-600">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" aria-hidden /> All caught up. New results that need a decision appear here.
+            </div>
           ) : (
             <div className="max-h-[520px] overflow-y-auto overscroll-contain">
             <Table className="min-w-[760px]">
@@ -387,10 +395,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <Card className="mt-6">
         <CardHeader
           title="Students by drive and job role"
-          description="Click any number to see those students. Full analytics are in Drive reports and the Scoreboard."
+          description={bdTotal > 6 ? "The 6 biggest groups. Click any number to see those students." : "Click any number to see those students. Full analytics are in Drive reports and the Scoreboard."}
         />
         {bdRows.length === 0 ? (
-          <p className="p-6 text-sm text-slate-500">No students have registered yet.</p>
+          <div className="px-5 py-6 text-sm text-slate-600">
+            No students have registered yet. Share a drive’s candidate link with a college to get started.
+          </div>
         ) : (
           <Table className="min-w-[820px]">
             <THead>
@@ -433,9 +443,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </TBody>
           </Table>
         )}
-        {bdRows.length > 6 && (
+        {bdTotal > 6 && (
           <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/60 px-5 py-3 text-sm">
-            <span className="text-slate-500">Showing 6 of {bdRows.length} rows</span>
+            <span className="text-slate-500">Showing 6 of {bdTotal.toLocaleString("en-IN")} groups</span>
             <Link href="/console/reports" className="font-medium text-brand-700 hover:underline">
               See all in Drive reports →
             </Link>
