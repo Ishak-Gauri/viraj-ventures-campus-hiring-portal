@@ -192,7 +192,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
           {/* overflow-clip keeps the rounded corners without breaking the sticky table heading */}
           <div className="overflow-clip rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]">
-            <div className="flex flex-col gap-3 border-b border-[#e6d9bf] p-4 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex flex-col gap-2 border-b border-[#e6d9bf] p-3 sm:gap-3 sm:p-4 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
               <div className="w-full xl:max-w-md">
                 <SearchBar placeholder="Search drive, code, college or role" value={q} />
               </div>
@@ -215,23 +215,41 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </div>
             ) : (
               <>
-                {/* Phones and tablets */}
-                <ul className="divide-y divide-[#e6d9bf] lg:hidden">
+                {/* Phones and tablets: one card per drive */}
+                <ul className="space-y-3 bg-[#f8f1e3]/60 p-3 sm:p-4 lg:hidden">
                   {rows.map((r) => (
-                    <li key={r.code} className="px-5 py-5">
-                      <Link href={`/drive/${r.code}`} className="group block focus-visible:outline-none">
-                        <p className="font-semibold text-ink group-hover:text-brand-800 group-focus-visible:underline">{r.name}</p>
-                        <RoleChips roles={r.roles} className="mt-2" />
-                        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-600">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock className="h-4 w-4 text-brand-700" aria-hidden /> {r.duration}
-                          </span>
-                          <span className={`inline-flex items-center gap-1.5 ${r.urgent ? "font-medium text-amber-700" : ""}`}>
-                            <CalendarDays className="h-4 w-4 text-brand-700" aria-hidden /> {r.closesHint ?? `Closes ${r.closesOn}`}
-                          </span>
-                        </p>
-                        <span className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-ink text-sm font-semibold text-brand-300">
+                    <li key={r.code}>
+                      <Link
+                        href={`/drive/${r.code}`}
+                        className="group relative block overflow-hidden rounded-xl border border-[#e6d9bf] bg-[#fffdf9] p-4 shadow-[0_1px_2px_rgba(95,77,49,0.06)] transition-colors active:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                      >
+                        <span aria-hidden className="bg-gold-gradient absolute inset-y-0 left-0 w-1 opacity-0 transition-opacity group-hover:opacity-100 group-active:opacity-100" />
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="min-w-0 font-semibold leading-snug text-ink">{r.name}</p>
+                          {r.urgent && (
+                            <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Closing soon</span>
+                          )}
+                        </div>
+                        <RoleChips roles={r.roles} className="mt-2.5" />
+                        <dl className="mt-3 grid grid-cols-2 overflow-hidden rounded-lg border border-[#efe5d1] text-xs">
+                          <div className="border-r border-[#efe5d1] px-3 py-2">
+                            <dt className="flex items-center gap-1.5 text-stone-500">
+                              <Clock className="h-3.5 w-3.5 text-brand-700" aria-hidden /> Test time
+                            </dt>
+                            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-ink">{r.duration}</dd>
+                          </div>
+                          <div className="px-3 py-2">
+                            <dt className="flex items-center gap-1.5 text-stone-500">
+                              <CalendarDays className="h-3.5 w-3.5 text-brand-700" aria-hidden /> Closes
+                            </dt>
+                            <dd className={`mt-0.5 text-sm font-semibold ${r.urgent ? "text-amber-700" : "text-ink"}`}>
+                              {r.closesHint ? r.closesHint.replace(/^Closes (\w)/, (_, c: string) => c.toUpperCase()) : (r.closesOn ?? "No end date")}
+                            </dd>
+                          </div>
+                        </dl>
+                        <span className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-ink text-sm font-semibold text-brand-300">
                           Register
+                          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
                         </span>
                       </Link>
                     </li>
@@ -304,16 +322,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </h2>
             <p className="mt-2 text-stone-600">Four things that make the attempt go smoothly.</p>
           </div>
-          {/* 1px gaps on a grey grid draw clean dividers at every breakpoint */}
+          {/* 1px gaps on a gold-tinted grid draw clean dividers at every breakpoint.
+              Cards rise in one after another as the section scrolls into view (CSS only). */}
           <ul className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#e6d9bf] lg:grid-cols-4">
-            {CHECKLIST.map((c) => (
-              <li key={c.title} className="group relative bg-[#fffcf6] p-4 transition-colors duration-200 hover:bg-brand-50 sm:p-7">
+            {CHECKLIST.map((c, i) => (
+              <li
+                key={c.title}
+                style={{ "--reveal-i": i } as React.CSSProperties}
+                className="reveal-up group relative bg-[#fffcf6] p-4 transition-colors duration-200 hover:bg-brand-50 active:bg-brand-50 sm:p-7"
+              >
                 {/* Gold rule slides in on hover */}
                 <span
                   aria-hidden
-                  className="bg-gold-gradient absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
+                  className="bg-gold-gradient absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 group-active:scale-x-100 motion-reduce:transition-none"
                 />
-                <span className="grid h-9 w-9 place-items-center rounded-lg sm:h-11 sm:w-11 border border-brand-300 bg-brand-50 text-brand-700 transition-colors duration-200 group-hover:border-brand-600 group-hover:bg-ink">
+                <span className="icon-glint relative grid h-9 w-9 place-items-center overflow-hidden rounded-lg border border-brand-300 bg-brand-50 text-brand-700 transition-[color,background-color,border-color,transform] duration-300 group-hover:-translate-y-0.5 group-hover:border-ink group-hover:bg-ink group-hover:text-brand-300 group-active:border-ink group-active:bg-ink group-active:text-brand-300 motion-reduce:transform-none sm:h-11 sm:w-11">
                   <c.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
                 </span>
                 <p className="mt-3 text-sm font-semibold leading-snug text-ink sm:mt-5 sm:text-base">{c.title}</p>

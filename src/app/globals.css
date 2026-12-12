@@ -477,3 +477,39 @@ th {
 .proctor-sweep {
   animation: proctor-sweep 3.2s ease-in-out infinite;
 }
+
+/* ─── "Before you start" cards on the home page ─────────────────────────────────────────
+   .reveal-up   the four cards rise in one after another as the section scrolls into view
+                (CSS scroll-driven animation; browsers without it just show the cards).
+   .icon-glint  a soft gold light passes over each icon tile every few seconds. */
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@supports (animation-timeline: view()) {
+  .reveal-up {
+    animation: reveal-up linear both;
+    animation-timeline: view();
+    animation-range: entry calc(var(--reveal-i, 0) * 8%) cover calc(22% + var(--reveal-i, 0) * 6%);
+  }
+}
+@keyframes icon-glint {
+  0%, 70% { transform: translateX(-120%) skewX(-20deg); }
+  100% { transform: translateX(220%) skewX(-20deg); }
+}
+.icon-glint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+  animation: icon-glint 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.group:nth-child(2) .icon-glint::after { animation-delay: 0.4s; }
+.group:nth-child(3) .icon-glint::after { animation-delay: 0.8s; }
+.group:nth-child(4) .icon-glint::after { animation-delay: 1.2s; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal-up { animation: none; }
+  .icon-glint::after { display: none; }
+}
