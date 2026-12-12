@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Difficulty, Prisma, QuestionSource, QuestionStatus, QuestionType } from "@prisma/client";
-import { ClipboardList, PenLine, Plus, Power, Sparkles, Trash2 } from "lucide-react";
+import { PenLine, Plus, Power, Sparkles, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
-import { Card, CardBody, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
+import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button, LinkButton } from "@/components/ui/button";
 import { FormAlert, Input, Select } from "@/components/ui/form";
-import { ConfirmSubmitButton } from "@/components/ui/submit-button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SelectAll } from "@/components/select-all";
@@ -17,11 +16,11 @@ import { stripMarkdown } from "@/components/rich-text";
 import { formatDateTime, titleCase } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { AiQuestionPanel } from "../../assessments/[id]/section-ai-fill";
-import { RoleForm } from "../role-forms";
+import { RoleSettingsButton } from "../role-forms";
 import { assignToRole, bankBulkAction, bankRowAction, deleteRole, updateRole } from "../actions";
 
 export const metadata = { title: "Role bank" };
-const SIZES = [6, 25, 50, 100];
+const PAGE_SIZE = 10;
 const TABS = [
   { value: "active", label: "Active", status: "APPROVED" },
   { value: "draft", label: "Drafts", status: "DRAFT" },
@@ -30,7 +29,7 @@ const TABS = [
   { value: "all", label: "All", status: null },
 ] as const;
 
-type SP = { q?: string; view?: string; type?: string; difficulty?: string; source?: string; page?: string; size?: string; tab?: string; notice?: string };
+type SP = { q?: string; view?: string; type?: string; difficulty?: string; source?: string; page?: string; tab?: string; notice?: string };
 
 export default async function RoleBankPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   await requireStaff("banks.manage");
@@ -39,7 +38,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
   const role = await prisma.jobRole.findUnique({ where: { id } });
   if (!role) notFound();
   const page = pageOf(sp.page);
-  const size = SIZES.includes(Number(sp.size)) ? Number(sp.size) : SIZES[0];
+  const size = PAGE_SIZE;
   const unassignedTab = sp.tab === "unassigned";
   const view = TABS.find((t) => t.value === sp.view) ?? TABS[0];
   const q = (sp.q ?? "").trim().slice(0, 200);
@@ -54,17 +53,12 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     ? { jobRoleId: null, status: { not: "ARCHIVED" }, ...filters }
     : { jobRoleId: id, ...(view.status ? { status: view.status as QuestionStatus } : {}), ...filters };
 
-  const [rows, total, byStatus, byDiff, assessments, unassignedCount, settings] = await Promise.all([
-    prisma.question.findMany({ where, orderBy: { updatedAt: "desc" }, skip: (page - 1) * size, take: size }),
+  const [rows, total, byStatus, byDiff, paperCount, unassignedCount, settings] = await Promise.all([
+    prisma.question.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size }),
     prisma.question.count({ where }),
     prisma.question.groupBy({ by: ["status"], where: { jobRoleId: id, ...filters }, _count: { _all: true } }),
     prisma.question.groupBy({ by: ["difficulty"], where: { jobRoleId: id, status: "APPROVED" }, _count: { _all: true } }),
-    prisma.assessment.findMany({
-      where: { jobRoleId: id },
-      orderBy: { updatedAt: "desc" },
-      take: 50,
-      include: { _count: { select: { sections: true, attempts: true } } },
-    }),
+    prisma.assessment.count({ where: { jobRoleId: id } }),
     prisma.question.count({ where: { jobRoleId: null, status: { not: "ARCHIVED" } } }),
     getSettings(),
   ]);
@@ -78,7 +72,6 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     type: sp.type || undefined,
     difficulty: sp.difficulty || undefined,
     source: sp.source || undefined,
-    size: size === SIZES[0] ? undefined : String(size),
     tab: unassignedTab ? "unassigned" : undefined,
   };
   const href = (patch: Record<string, string | undefined>) => {
@@ -93,7 +86,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     { label: "Drafts to review", value: st.DRAFT ?? 0, hint: "Activate them to use in tests", tone: "text-amber-700" },
     { label: "Rejected", value: st.REJECTED ?? 0, hint: "Kept for reference", tone: "text-red-700" },
     { label: "Inactive", value: st.ARCHIVED ?? 0, hint: "Hidden from new tests", tone: "text-slate-700" },
-    { label: "Test papers", value: assessments.length, hint: "Using this bank", tone: "text-slate-900" },
+    { label: "Test papers", value: paperCount, hint: "Using this bank", tone: "text-slate-900", href: `/console/assessments?role=${id}` },
   ];
   const iconBtn = "grid h-8 w-8 place-items-center rounded-md transition-colors";
 
@@ -102,9 +95,15 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
       <PageHeader
         title={role.name}
         breadcrumb={<Link href="/console/banks">Role banks</Link>}
-        description={role.description ?? "Questions in this bank can only be used in test papers for this role."}
+        description="Questions in this bank can only be used in test papers for this role."
         actions={
           <>
+            <RoleSettingsButton
+              action={updateRole.bind(null, id)}
+              deleteAction={deleteRole.bind(null, id)}
+              values={{ name: role.name, active: role.active }}
+              canDelete={bankTotal === 0 && paperCount === 0}
+            />
             <LinkButton href={`/console/questions/new?role=${id}`} variant="outline">
               <PenLine className="h-4 w-4" /> Write question
             </LinkButton>
@@ -127,7 +126,11 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           <div key={k.label} className="bg-white px-5 py-4">
             <dt className="text-xs font-medium text-slate-500">{k.label}</dt>
             <dd className={`mt-1 text-2xl font-semibold tabular-nums ${k.tone}`}>{k.value.toLocaleString("en-IN")}</dd>
-            <p className="mt-0.5 text-xs text-slate-500">{k.hint}</p>
+            {"href" in k && k.href && k.value > 0 ? (
+              <Link href={k.href} className="mt-0.5 inline-block text-xs font-medium text-brand-700 hover:underline">View test papers</Link>
+            ) : (
+              <p className="mt-0.5 text-xs text-slate-500">{k.hint}</p>
+            )}
           </div>
         ))}
       </dl>
@@ -188,10 +191,10 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           </nav>
         )}
 
-        <form method="get" className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <form method="get" className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 md:grid-cols-4 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
           {unassignedTab && <input type="hidden" name="tab" value="unassigned" />}
           {view.value !== "active" && !unassignedTab && <input type="hidden" name="view" value={view.value} />}
-          <Input name="q" placeholder="Search question, topic or subject" defaultValue={q} className="lg:col-span-2" aria-label="Search questions" />
+          <Input name="q" placeholder="Search question, topic or subject" defaultValue={q} className="col-span-2 md:col-span-4 xl:col-span-1" aria-label="Search questions" />
           <Select name="difficulty" defaultValue={sp.difficulty ?? ""} aria-label="Difficulty">
             <option value="">Any difficulty</option>
             <option value="EASY">Easy</option>
@@ -210,14 +213,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
             <option value="AI">AI generated</option>
             <option value="MANUAL">Written by staff</option>
           </Select>
-          <div className="flex gap-2">
-            <Select name="size" defaultValue={String(size)} aria-label="Rows per page" className="min-w-[7.5rem]">
-              {SIZES.map((n) => (
-                <option key={n} value={n}>{n} / page</option>
-              ))}
-            </Select>
-            <Button type="submit" variant="secondary">Apply</Button>
-          </div>
+          <Button type="submit" variant="secondary" className="col-span-2 md:col-span-1">Apply</Button>
         </form>
 
         {rows.length === 0 ? (
@@ -258,8 +254,8 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
                   <TH className="w-28">Difficulty</TH>
                   <TH className="w-16 text-right">Marks</TH>
                   <TH className="w-28">Status</TH>
-                  <TH className="w-40">Updated</TH>
-                  {!unassignedTab && <TH className="w-24 text-right">Actions</TH>}
+                  <TH className="w-40">Created</TH>
+                  {!unassignedTab && <TH className="w-32 text-right">Actions</TH>}
                 </tr>
               </THead>
               <TBody>
@@ -285,7 +281,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
                     <TD><Badge tone={qn.difficulty === "EASY" ? "green" : qn.difficulty === "HARD" ? "red" : "amber"}>{titleCase(qn.difficulty)}</Badge></TD>
                     <TD className="text-right tabular-nums">{qn.marks}</TD>
                     <TD>{qn.status === "ARCHIVED" ? <Badge tone="slate">Inactive</Badge> : qn.status === "APPROVED" ? <Badge tone="green">Active</Badge> : <StatusBadge status={qn.status} />}</TD>
-                    <TD className="whitespace-nowrap text-xs">{formatDateTime(qn.updatedAt)}</TD>
+                    <TD className="whitespace-nowrap text-xs">{formatDateTime(qn.createdAt)}</TD>
                     {!unassignedTab && (
                       <TD className="text-right">
                         <span className="inline-flex gap-0.5">
@@ -308,6 +304,14 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
                               <Power className="h-4 w-4" />
                             </button>
                           )}
+                          <Link
+                            href={`/console/questions/${qn.id}`}
+                            className={`${iconBtn} text-slate-400 hover:bg-slate-100 hover:text-slate-900`}
+                            title="Open and edit"
+                            aria-label="Edit question"
+                          >
+                            <PenLine className="h-4 w-4" />
+                          </Link>
                           <ConfirmButton
                             formAction={bankRowAction.bind(null, id, qn.id, "DELETE")}
                             message="Delete this question? If it was already used in a test it is made inactive instead."
@@ -327,60 +331,6 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
         <Pagination page={page} pageSize={size} total={total} params={keep} />
       </Card>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Card>
-          <CardHeader
-            title="Test papers using this bank"
-            actions={
-              <LinkButton href={`/console/assessments/new?role=${id}`} size="sm">
-                <Plus className="h-4 w-4" /> New test paper
-              </LinkButton>
-            }
-          />
-          {assessments.length === 0 ? (
-            <EmptyState title="No test papers yet" description="Create one — it can use only this role's questions." />
-          ) : (
-            <Table className="min-w-[560px]">
-              <THead>
-                <tr>
-                  <TH>Test paper</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Sections</TH>
-                  <TH className="text-right">Attempts</TH>
-                </tr>
-              </THead>
-              <TBody>
-                {assessments.map((a) => (
-                  <TR key={a.id}>
-                    <TD>
-                      <Link href={`/console/assessments/${a.id}`} className="flex items-center gap-2 font-medium text-slate-900 hover:text-brand-700">
-                        <ClipboardList className="h-4 w-4 text-slate-400" /> {a.title}
-                      </Link>
-                      <p className="text-xs text-slate-500">Version {a.version} · {a.durationMinutes} min</p>
-                    </TD>
-                    <TD><StatusBadge status={a.status} /></TD>
-                    <TD className="text-right tabular-nums">{a._count.sections}</TD>
-                    <TD className="text-right tabular-nums">{a._count.attempts}</TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </Card>
-        <Card>
-          <CardHeader title="Role details" />
-          <CardBody className="space-y-4">
-            <RoleForm action={updateRole.bind(null, id)} values={{ name: role.name, description: role.description ?? "", active: role.active }} submitLabel="Save role" />
-            {bankTotal === 0 && assessments.length === 0 && (
-              <form action={deleteRole.bind(null, id)} className="border-t border-slate-200 pt-4">
-                <ConfirmSubmitButton variant="ghost" message={`Delete the empty role "${role.name}"?`}>
-                  <Trash2 className="h-4 w-4" /> Delete empty role
-                </ConfirmSubmitButton>
-              </form>
-            )}
-          </CardBody>
-        </Card>
-      </div>
     </>
   );
 }

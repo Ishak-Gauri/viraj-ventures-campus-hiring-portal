@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Archive, CopyPlus, Eye, Lock, PenLine, Plus, Rocket, Send, Trash2, Undo2, Unlock } from "lucide-react";
+import { Archive, CopyPlus, Eye, PenLine, Plus, Power, Trash2, X } from "lucide-react";
 import type { AssessmentStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -9,8 +9,6 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
-import { ActionMenu } from "@/components/action-menu";
-import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
 import { ConfirmButton } from "@/components/confirm-button";
 import { formatDateTime } from "@/lib/utils";
 import { deleteAssessment, newVersion, setAssessmentStatus } from "./actions";
@@ -27,15 +25,18 @@ const TABS: { value: string; label: string; statuses: AssessmentStatus[] | null 
   { value: "archived", label: "Archived", statuses: ["ARCHIVED"] },
 ];
 
-export default async function AssessmentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string; status?: string }> }) {
+export default async function AssessmentsPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string; status?: string; role?: string }> }) {
   await requireStaff("assessments.manage");
   const sp = await searchParams;
   const page = pageOf(sp.page);
   const q = (sp.q ?? "").trim().slice(0, 120);
   const tab = TABS.find((t) => t.value === sp.status) ?? TABS[0];
-  const search: Prisma.AssessmentWhereInput = q
-    ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { jobRole: { is: { name: { contains: q, mode: "insensitive" } } } }] }
-    : {};
+  const roleId = (sp.role ?? "").slice(0, 40) || undefined;
+  const roleFilter = roleId ? await prisma.jobRole.findUnique({ where: { id: roleId }, select: { id: true, name: true } }) : null;
+  const search: Prisma.AssessmentWhereInput = {
+    ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { jobRole: { is: { name: { contains: q, mode: "insensitive" } } } }] } : {}),
+    ...(roleFilter ? { jobRoleId: roleFilter.id } : {}),
+  };
   const where: Prisma.AssessmentWhereInput = { ...search, ...(tab.statuses ? { status: { in: tab.statuses } } : {}) };
   const [total, rows, byStatus] = await Promise.all([
     prisma.assessment.count({ where }),
@@ -59,6 +60,7 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
   const tabHref = (v: string) => {
     const p = new URLSearchParams();
     if (q) p.set("q", q);
+    if (roleFilter) p.set("role", roleFilter.id);
     if (v !== "all") p.set("status", v);
     const qs = p.toString();
     return `/console/assessments${qs ? `?${qs}` : ""}`;
@@ -78,7 +80,16 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
       <Card className="overflow-visible">
         <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="w-full max-w-md">
-            <SearchBar placeholder="Search test paper or job role" value={q} keep={{ status: tab.value === "all" ? undefined : tab.value }} />
+            <SearchBar placeholder="Search test paper or job role" value={q} keep={{ status: tab.value === "all" ? undefined : tab.value, role: roleFilter?.id }} />
+            {roleFilter && (
+              <Link
+                href={`/console/assessments${tab.value !== "all" ? `?status=${tab.value}` : ""}`}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-800 hover:bg-brand-100"
+                title="Show papers from all banks"
+              >
+                Bank: {roleFilter.name} <X className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            )}
           </div>
           <nav aria-label="Filter by status" className="inline-flex w-fit flex-wrap rounded-lg bg-slate-100 p-1 text-sm">
             {TABS.map((t) => (
@@ -98,20 +109,20 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
         </div>
         {rows.length === 0 ? (
           <EmptyState
-            title={q || tab.value !== "all" ? "No test paper matches" : "No test papers yet"}
-            description={q || tab.value !== "all" ? "Clear the search or pick another status." : "Create one from a role question bank."}
+            title={q || roleFilter || tab.value !== "all" ? "No test paper matches" : "No test papers yet"}
+            description={q || roleFilter || tab.value !== "all" ? "Clear the search or pick another status." : "Create one from a role question bank."}
             action={<LinkButton href="/console/assessments/new">New test paper</LinkButton>}
           />
         ) : (
-          <Table className="min-w-[1080px] table-fixed">
+          <Table className="min-w-[1260px] table-fixed">
             <colgroup>
               <col className="w-16" />
               <col />
               <col className="w-32" />
+              <col className="w-32" />
+              <col className="w-52" />
               <col className="w-36" />
-              <col className="w-60" />
-              <col className="w-40" />
-              <col className="w-48" />
+              <col className="w-[21rem]" />
             </colgroup>
             <THead>
               <tr>
@@ -173,43 +184,13 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                     <TD className="text-right">
                       <div className="inline-flex items-center gap-1">
                         <AddToDriveButton action={addPaperToDrive.bind(null, a.id)} assessmentId={a.id} paperTitle={a.title} canAdd={live} />
-                        <ActionMenu>
-                          <Link href={`/console/assessments/${a.id}`} className={menuItem}><PenLine className="h-4 w-4" /> Open / edit</Link>
-                          <Link href={`/console/assessments/${a.id}/preview`} className={menuItem}><Eye className="h-4 w-4" /> Preview</Link>
-                          <MenuDivider />
-                          {a.status === "DRAFT" && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "REVIEW")}><button className={menuItem}><Send className="h-4 w-4" /> Submit for review</button></form>
-                          )}
-                          {a.status === "REVIEW" && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "DRAFT")}><button className={menuItem}><Undo2 className="h-4 w-4" /> Back to draft</button></form>
-                          )}
-                          {editable && (
-                            <Link href={`/console/assessments/${a.id}`} className={menuItem}><Rocket className="h-4 w-4" /> Publish (checks first)</Link>
-                          )}
-                          {(a.status === "PUBLISHED" || a.status === "ACTIVE") && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "CLOSED")}><button className={menuItem}><Lock className="h-4 w-4" /> Close</button></form>
-                          )}
-                          {a.status === "CLOSED" && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "PUBLISHED")}><button className={menuItem}><Unlock className="h-4 w-4" /> Re-open</button></form>
-                          )}
-                          {a.status !== "ARCHIVED" && a.status !== "ACTIVE" && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "ARCHIVED")}><button className={menuItem}><Archive className="h-4 w-4" /> Archive</button></form>
-                          )}
-                          {a.status === "ARCHIVED" && (
-                            <form action={setAssessmentStatus.bind(null, a.id, "CLOSED")}><button className={menuItem}><Undo2 className="h-4 w-4" /> Restore (closed)</button></form>
-                          )}
-                          <form action={newVersion.bind(null, a.id)}><button className={menuItem}><CopyPlus className="h-4 w-4" /> Duplicate as new version</button></form>
-                          <MenuDivider />
-                          <form action={deleteAssessment.bind(null, a.id)}>
-                            <ConfirmButton
-                              message={`Delete "${a.title}"? Sections are removed; questions stay in their role bank.`}
-                              className={menuDanger}
-                              disabled={!deletable}
-                            >
-                              <Trash2 className="h-4 w-4" /> {deletable ? "Delete" : "Delete (in use — archive instead)"}
-                            </ConfirmButton>
-                          </form>
-                        </ActionMenu>
+                        <PaperIcons
+                          id={a.id}
+                          title={a.title}
+                          status={a.status}
+                          editable={editable}
+                          deletable={deletable}
+                        />
                       </div>
                     </TD>
                   </TR>
@@ -218,8 +199,80 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
             </TBody>
           </Table>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: tab.value === "all" ? undefined : tab.value }} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: tab.value === "all" ? undefined : tab.value, role: roleFilter?.id }} />
       </Card>
+    </>
+  );
+}
+
+const ICON = "grid h-8 w-8 place-items-center rounded-md text-slate-500 transition-colors";
+
+/** Row actions as icon buttons with tooltips (no dropdown, so nothing gets clipped inside the scrolling table). */
+function PaperIcons({
+  id,
+  title,
+  status,
+  editable,
+  deletable,
+}: {
+  id: string;
+  title: string;
+  status: AssessmentStatus;
+  editable: boolean;
+  deletable: boolean;
+}) {
+  const live = status === "PUBLISHED" || status === "ACTIVE";
+  return (
+    <>
+      {editable ? (
+        <Link href={`/console/assessments/${id}`} className={`${ICON} hover:bg-emerald-50 hover:text-emerald-700`} title="Draft — open to check and publish" aria-label={`Publish ${title}`}>
+          <Power className="h-4 w-4" />
+        </Link>
+      ) : live ? (
+        <form action={setAssessmentStatus.bind(null, id, "CLOSED")}>
+          <button className={`${ICON} text-emerald-600 hover:bg-amber-50 hover:text-amber-700`} title="Published — click to close (no new students)" aria-label={`Close ${title}`}>
+            <Power className="h-4 w-4" />
+          </button>
+        </form>
+      ) : (
+        <form action={setAssessmentStatus.bind(null, id, status === "ARCHIVED" ? "CLOSED" : "PUBLISHED")}>
+          <button
+            className={`${ICON} hover:bg-emerald-50 hover:text-emerald-700`}
+            title={status === "ARCHIVED" ? "Archived — click to restore (closed)" : "Closed — click to re-open"}
+            aria-label={`Re-open ${title}`}
+          >
+            <Power className="h-4 w-4" />
+          </button>
+        </form>
+      )}
+      <Link href={`/console/assessments/${id}${editable ? "" : "/edit"}`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title={editable ? "Edit sections and questions" : "Edit details"} aria-label={`Edit ${title}`}>
+        <PenLine className="h-4 w-4" />
+      </Link>
+      <Link href={`/console/assessments/${id}/preview`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title="Preview as a student" aria-label={`Preview ${title}`}>
+        <Eye className="h-4 w-4" />
+      </Link>
+      <form action={newVersion.bind(null, id)}>
+        <button className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title="Duplicate as a new version" aria-label={`Duplicate ${title}`}>
+          <CopyPlus className="h-4 w-4" />
+        </button>
+      </form>
+      {deletable ? (
+        <form action={deleteAssessment.bind(null, id)}>
+          <ConfirmButton message={`Delete "${title}"? Sections are removed; questions stay in their role bank.`} className={`${ICON} hover:bg-red-50 hover:text-red-600`}>
+            <Trash2 className="h-4 w-4" aria-label={`Delete ${title}`} />
+          </ConfirmButton>
+        </form>
+      ) : status !== "ARCHIVED" && status !== "ACTIVE" ? (
+        <form action={setAssessmentStatus.bind(null, id, "ARCHIVED")}>
+          <ConfirmButton message={`"${title}" is in use, so it can't be deleted. Archive it instead? It stays in old results.`} className={`${ICON} hover:bg-amber-50 hover:text-amber-700`}>
+            <Archive className="h-4 w-4" aria-label={`Archive ${title}`} />
+          </ConfirmButton>
+        </form>
+      ) : (
+        <span className={`${ICON} cursor-not-allowed text-slate-300`} title="In use — can't be deleted">
+          <Trash2 className="h-4 w-4" aria-hidden />
+        </span>
+      )}
     </>
   );
 }

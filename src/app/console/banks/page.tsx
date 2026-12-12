@@ -8,8 +8,9 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
-import { RoleForm } from "./role-forms";
-import { createRole, deleteRoleFromList, setRoleActive } from "./actions";
+import { formatDateTime } from "@/lib/utils";
+import { RoleForm, RoleSettingsButton } from "./role-forms";
+import { createRole, deleteRoleFromList, setRoleActive, updateRole } from "./actions";
 
 export const metadata = { title: "Role banks" };
 const PAGE_SIZE = 10;
@@ -30,7 +31,8 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
   const [roles, total, unassigned, activeCount, inactiveCount] = await Promise.all([
     prisma.jobRole.findMany({
       where,
-      orderBy: [{ active: "desc" }, { name: "asc" }],
+      // Latest first, stable order
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       include: { _count: { select: { questions: true, assessments: true } } },
@@ -108,21 +110,21 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
             description={q || status !== "all" ? "Clear the search or the filter to see all roles." : "Create your first role bank above."}
           />
         ) : (
-          <Table className="min-w-[860px] table-fixed">
+          <Table className="min-w-[960px] table-fixed">
             <colgroup>
               <col className="w-16" />
               <col />
               <col className="w-36" />
-              <col className="w-24" />
               <col className="w-28" />
-              <col className="w-48" />
+              <col className="w-28" />
+              <col className="w-[17.5rem]" />
             </colgroup>
             <THead>
               <tr>
                 <TH className="text-center">S.No</TH>
                 <TH>Job role</TH>
                 <TH className="text-right">Questions</TH>
-                <TH className="text-right">Tests</TH>
+                <TH className="text-right">Test papers</TH>
                 <TH>Status</TH>
                 <TH className="text-right">Actions</TH>
               </tr>
@@ -135,18 +137,22 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
                     <TD className="text-center tabular-nums text-slate-500">{(page - 1) * PAGE_SIZE + i + 1}</TD>
                     <TD>
                       <Link href={`/console/banks/${r.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.name}</Link>
-                      {r.description && (
-                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-500" title={r.description}>
-                          {r.description}
-                        </p>
-                      )}
+                      <p className="mt-0.5 text-xs text-slate-500">Created {formatDateTime(r.createdAt)}</p>
                     </TD>
                     <TD className="text-right text-sm">
                       <span className={`font-semibold tabular-nums ${ok ? "text-emerald-700" : "text-slate-400"}`}>{ok}</span>
                       <span className="text-slate-500"> approved</span>
                       <p className="text-xs tabular-nums text-slate-500">{r._count.questions} in total</p>
                     </TD>
-                    <TD className="text-right tabular-nums">{r._count.assessments}</TD>
+                    <TD className="text-right tabular-nums">
+                      {r._count.assessments ? (
+                        <Link href={`/console/assessments?role=${r.id}`} className="font-medium text-brand-700 hover:underline" title="See test papers from this bank">
+                          {r._count.assessments}
+                        </Link>
+                      ) : (
+                        <span className="text-slate-400">0</span>
+                      )}
+                    </TD>
                     <TD>{r.active ? <StatusBadge status="ACTIVE" /> : <Badge tone="slate">Inactive</Badge>}</TD>
                     <TD className="text-right">
                       <div className="inline-flex items-center gap-1">
@@ -171,7 +177,7 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
   );
 }
 
-/** Row actions as icon buttons (each has a tooltip): new test paper, make active / inactive, delete. */
+/** Row actions as icon buttons (each has a tooltip): new test paper, rename, make active / inactive, delete. */
 function RowMenu({
   role,
   deletable,
@@ -185,6 +191,7 @@ function RowMenu({
       <Link href={`/console/assessments/new?role=${role.id}`} className={`${icon} hover:bg-slate-100 hover:text-slate-900`} title="New test paper from this bank" aria-label={`New test paper for ${role.name}`}>
         <FilePlus className="h-4 w-4" />
       </Link>
+      <RoleSettingsButton compact action={updateRole.bind(null, role.id)} values={{ name: role.name, active: role.active }} />
       <form action={setRoleActive.bind(null, role.id, !role.active)}>
         <button
           className={`${icon} ${role.active ? "hover:bg-amber-50 hover:text-amber-700" : "text-emerald-600 hover:bg-emerald-50"}`}
