@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
-import { SIZES, SORTS } from "./drive-list-options";
+import { DEFAULT_SIZE, SIZES, SORTS } from "./drive-list-options";
 
 /** Role / closing-soon / sort / page-size controls for the public drive list. Keeps every other URL param. */
 export function DriveFilters({
@@ -54,10 +54,11 @@ export function DriveFilters({
         onClick={() => set("soon", soon ? null : "1")}
         className={
           soon
-            ? "col-span-2 inline-flex h-10 items-center justify-center rounded-lg border border-slate-900 bg-slate-900 px-3.5 text-sm font-medium text-white sm:col-auto"
-            : "col-span-2 inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 sm:col-auto"
+            ? "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-brand-300/60 bg-brand-300/15 px-3.5 text-sm font-medium text-brand-200 sm:col-auto"
+            : "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3.5 text-sm font-medium text-slate-300 transition-colors hover:border-white/25 hover:text-white sm:col-auto"
         }
       >
+        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${soon ? "bg-brand-300" : "bg-slate-500"}`} />
         Closing this week
       </button>
 
@@ -69,13 +70,13 @@ export function DriveFilters({
       </select>
 
       <label className="sr-only" htmlFor="f-size">Rows per page</label>
-      <select id="f-size" value={size} onChange={(e) => set("size", e.target.value === "20" ? null : e.target.value)} className={`${select} w-full sm:w-auto`}>
+      <select id="f-size" value={size} onChange={(e) => set("size", Number(e.target.value) === DEFAULT_SIZE ? null : e.target.value)} className={`${select} w-full sm:w-auto`}>
         {SIZES.map((n) => (
           <option key={n} value={n}>{n} per page</option>
         ))}
       </select>
 
-      {pending && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Updating" />}
+      {pending && <Loader2 className="h-4 w-4 animate-spin text-brand-300" aria-label="Updating" />}
     </div>
   );
 }

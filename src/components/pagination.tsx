@@ -3,7 +3,23 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Server-side pagination with page numbers. Works on every list page. */
-export function Pagination({ page, pageSize, total, params }: { page: number; pageSize: number; total: number; params: Record<string, string | undefined> }) {
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  params,
+  dark = false,
+  alwaysShowControls = false,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  params: Record<string, string | undefined>;
+  /** Black & gold candidate pages */
+  dark?: boolean;
+  /** Show Previous / Next even when everything fits on one page */
+  alwaysShowControls?: boolean;
+}) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const href = (p: number) => {
     const sp = new URLSearchParams();
@@ -20,37 +36,40 @@ export function Pagination({ page, pageSize, total, params }: { page: number; pa
     if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
     else if (nums[nums.length - 1] !== "…") nums.push("…");
   }
-  const base = "inline-flex h-9 min-w-9 items-center justify-center rounded-md border px-2.5 text-sm";
-  const idle = "border-slate-300 bg-white text-slate-700 hover:bg-slate-50";
-  const off = "pointer-events-none border-slate-200 bg-white text-slate-300";
+  const base = "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-md border px-2.5 text-sm transition-colors";
+  const idle = dark ? "border-white/[0.12] text-slate-300 hover:border-white/25 hover:bg-white/[0.05] hover:text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50";
+  const off = dark ? "pointer-events-none border-white/[0.06] text-slate-600" : "pointer-events-none border-slate-200 bg-white text-slate-300";
+  const current = dark ? "bg-gold-gradient border-transparent font-semibold text-ink" : "border-ink bg-ink font-semibold text-brand-300";
 
   return (
-    <nav aria-label="Pagination" className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
+    <nav aria-label="Pagination" className={cn("flex flex-col gap-3 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between", dark ? "border-white/[0.08] text-slate-400 [&_b]:text-white" : "border-slate-100 text-slate-600")}>
       <span>
         Showing <b className="tabular-nums">{from.toLocaleString("en-IN")}</b>–<b className="tabular-nums">{to.toLocaleString("en-IN")}</b> of{" "}
         <b className="tabular-nums">{total.toLocaleString("en-IN")}</b>
       </span>
-      {pages > 1 && (
+      {(pages > 1 || alwaysShowControls) && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <Link href={href(page - 1)} aria-label="Previous page" className={cn(base, page > 1 ? idle : off)}>
-            <ChevronLeft className="h-4 w-4" />
+          <Link href={href(page - 1)} aria-label="Previous page" aria-disabled={page <= 1} tabIndex={page > 1 ? undefined : -1} className={cn(base, page > 1 ? idle : off)}>
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            {alwaysShowControls && <span className="pr-0.5">Prev</span>}
           </Link>
           {nums.map((n, i) =>
             n === "…" ? (
-              <span key={`e${i}`} className="px-1 text-slate-400">…</span>
+              <span key={`e${i}`} className={cn("px-1", dark ? "text-slate-600" : "text-slate-400")}>…</span>
             ) : (
               <Link
                 key={n}
                 href={href(n)}
                 aria-current={n === page ? "page" : undefined}
-                className={cn(base, n === page ? "border-ink bg-ink font-semibold text-brand-300" : idle)}
+                className={cn(base, n === page ? current : idle)}
               >
                 {n.toLocaleString("en-IN")}
               </Link>
             ),
           )}
-          <Link href={href(page + 1)} aria-label="Next page" className={cn(base, page < pages ? idle : off)}>
-            <ChevronRight className="h-4 w-4" />
+          <Link href={href(page + 1)} aria-label="Next page" aria-disabled={page >= pages} tabIndex={page < pages ? undefined : -1} className={cn(base, page < pages ? idle : off)}>
+            {alwaysShowControls && <span className="pl-0.5">Next</span>}
+            <ChevronRight className="h-4 w-4" aria-hidden />
           </Link>
         </div>
       )}

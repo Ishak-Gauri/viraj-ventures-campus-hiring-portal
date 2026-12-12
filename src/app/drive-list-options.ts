@@ -4,4 +4,5 @@ export const SORTS = [
   { value: "newest", label: "Newest" },
   { value: "name", label: "Name A–Z" },
 ] as const;
-export const SIZES = [20, 50, 100] as const;
+export const SIZES = [10, 20, 50] as const;
+export const DEFAULT_SIZE = 10;

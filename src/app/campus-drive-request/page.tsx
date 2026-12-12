@@ -78,7 +78,7 @@ export default async function CampusDriveRequestPage() {
         {/* The site header is 64px tall and sticky, so the right column sticks 96px from the top
             (header + a 32px gap). Before it was 24px, which hid the top of the card under the header. */}
         <aside className="space-y-5 lg:sticky lg:top-24">
-          <HrContactCard title="HR contact" />
+          <HrContactCard title="HR contact" tone="light" />
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
               What happens next

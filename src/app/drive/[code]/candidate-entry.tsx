@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { ProctorNotice } from "@/components/proctor-notice";
 import { Button } from "@/components/ui/button";
 import {
   Checkbox,
@@ -339,8 +340,8 @@ export function CandidateEntry({
       : {};
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06),0_24px_48px_-24px_rgba(16,24,40,0.25)]">
-      <div className="relative bg-ink px-6 py-6 text-white">
+    <div className="overflow-hidden rounded-2xl border border-brand-300/20 bg-ink-soft shadow-[0_0_0_1px_rgba(227,205,166,0.04),0_32px_64px_-32px_rgba(0,0,0,0.9)]">
+      <div className="relative border-b border-white/[0.08] bg-[radial-gradient(80%_120%_at_100%_0%,rgba(227,205,166,0.14),transparent_70%)] px-6 py-6 text-white">
         <div className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
         <h2 className="text-xl font-semibold tracking-tight">Register for this drive</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
@@ -350,7 +351,7 @@ export function CandidateEntry({
 
       <form ref={formRef} onSubmit={onSubmit} noValidate>
         {message && (
-          <div className="border-b border-slate-200 px-6 py-4">
+          <div className="border-b border-white/[0.08] px-6 py-4">
             <FormAlert>{message}</FormAlert>
           </div>
         )}
@@ -619,18 +620,7 @@ export function CandidateEntry({
         </FormSection>
 
         <div className="space-y-4 px-6 py-6">
-          {tabRule && (
-            <div
-              role="note"
-              className="flex gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900"
-            >
-              <ShieldAlert
-                className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
-                aria-hidden
-              />
-              <span className="font-semibold">{tabRule}</span>
-            </div>
-          )}
+          {tabRule && <ProctorNotice text={tabRule} compact />}
           <Checkbox
             name="consent"
             required
@@ -640,7 +630,7 @@ export function CandidateEntry({
                 <Link
                   href="/privacy"
                   target="_blank"
-                  className="font-medium text-brand-700 underline"
+                  className="font-medium text-brand-200 underline decoration-brand-300/50 underline-offset-2 hover:text-brand-100"
                 >
                   privacy notice
                 </Link>{" "}
@@ -668,10 +658,10 @@ export function CandidateEntry({
 /** One titled block of the registration form, separated from the next by a line. */
 function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="border-b border-slate-200 px-6 pb-6 pt-5">
+    <fieldset className="border-b border-white/[0.08] px-6 pb-6 pt-5">
       <legend className="sr-only">{title}</legend>
-      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-slate-900">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-brand-300 bg-brand-50 text-xs font-semibold tabular-nums text-brand-800">
+      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-white">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-brand-300/50 bg-brand-300/10 text-xs font-semibold tabular-nums text-brand-200">
           {step}
         </span>
         {title}

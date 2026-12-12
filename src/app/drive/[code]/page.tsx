@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import { experienceRuleText, yearsText } from "@/lib/eligibility";
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, Clock, ListChecks } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { PublicShell, PUBLIC_CONTAINER, HrContactCard } from "@/components/public-shell";
+import { ProctorNotice } from "@/components/proctor-notice";
 import { formatDateTime } from "@/lib/utils";
 import type { DriveCustomField } from "@/lib/types";
 import { CandidateEntry } from "./candidate-entry";
@@ -141,13 +142,13 @@ export default async function DrivePage({
       value: `${drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}${drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}`,
     },
   ];
-  const box = "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(16,24,40,0.18)]";
-  const boxHead = "border-b border-slate-200 px-6 py-5";
+  const box = "overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-soft";
+  const boxHead = "border-b border-white/[0.08] px-6 py-5";
 
   return (
-    <PublicShell>
+    <PublicShell dark>
       {/* Page header */}
-      <section className="relative border-b border-white/[0.08] bg-ink text-white">
+      <section className="relative border-b border-white/[0.08] bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)] text-white">
         <div className={`${PUBLIC_CONTAINER} pb-10 pt-8 sm:pb-12 sm:pt-10`}>
           <nav aria-label="Breadcrumb" className="text-sm text-slate-400">
             <ol className="flex flex-wrap items-center gap-1.5">
@@ -192,9 +193,9 @@ export default async function DrivePage({
         <div className="lg:order-2">
           <div className="lg:sticky lg:top-24">
             {mine && (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-                <h2 className="text-lg font-semibold text-slate-900">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
-                <p className="mt-1 text-sm text-slate-600">
+              <div className="rounded-2xl border border-brand-300/25 bg-ink-soft p-6">
+                <h2 className="text-lg font-semibold text-white">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
+                <p className="mt-1 text-sm text-slate-400">
                   You are already registered for this drive on this browser
                   {mine.candidate.candidateCode ? ` (Candidate ID ${mine.candidate.candidateCode})` : ""}.
                 </p>
@@ -203,9 +204,9 @@ export default async function DrivePage({
                 </LinkButton>
               </div>
             ) : closed ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6">
-                <h2 className="text-lg font-semibold text-slate-900">{notStarted ? "Registration has not opened yet" : "Registration is closed"}</h2>
-                <p className="mt-1 text-sm text-slate-600">
+              <div className="rounded-2xl border border-white/[0.08] bg-ink-soft p-6">
+                <h2 className="text-lg font-semibold text-white">{notStarted ? "Registration has not opened yet" : "Registration is closed"}</h2>
+                <p className="mt-1 text-sm text-slate-400">
                   {notStarted && drive.startsAt
                     ? `You can register from ${formatDateTime(drive.startsAt)}.`
                     : "This drive is no longer accepting registrations. Contact the recruitment team if you think this is a mistake."}
@@ -231,18 +232,18 @@ export default async function DrivePage({
           {roles.length > 0 && (
             <section aria-labelledby="roles-title" className={box}>
               <div className={boxHead}>
-                <h2 id="roles-title" className="text-lg font-semibold tracking-tight text-slate-900">
+                <h2 id="roles-title" className="text-lg font-semibold tracking-tight text-white">
                   Job roles
                 </h2>
-                <p className="mt-0.5 text-sm text-slate-500">Each role has its own test. You choose one role when you register.</p>
+                <p className="mt-1 text-sm text-slate-400">Each role has its own test. You choose one role when you register.</p>
               </div>
               {/* Phones: stacked rows */}
-              <ul className="divide-y divide-slate-200 sm:hidden">
+              <ul className="divide-y divide-white/[0.07] sm:hidden">
                 {roles.map((r) => (
                   <li key={r.id} className="px-5 py-4">
-                    <p className="font-medium text-slate-900">{r.title}</p>
-                    {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-slate-500">{r.description}</p>}
-                    <p className="mt-2 text-sm tabular-nums text-slate-600">
+                    <p className="font-semibold text-white">{r.title}</p>
+                    {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-slate-400">{r.description}</p>}
+                    <p className="mt-2 text-sm tabular-nums text-brand-200">
                       {r.duration} min{r.questions ? ` · ${r.questions} questions` : ""}
                     </p>
                   </li>
@@ -251,21 +252,21 @@ export default async function DrivePage({
               {/* Larger screens: a real table with column lines */}
               <table className="hidden w-full text-left text-sm sm:table">
                 <thead>
-                  <tr className="divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                  <tr className="divide-x divide-white/[0.07] border-b border-white/[0.08] bg-white/[0.025] text-xs font-medium text-slate-400">
                     <th scope="col" className="px-6 py-2.5 font-medium">Role</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Test time</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Questions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200">
+                <tbody className="divide-y divide-white/[0.07]">
                   {roles.map((r) => (
-                    <tr key={r.id} className="divide-x divide-slate-200 align-top transition-colors hover:bg-slate-50/70">
+                    <tr key={r.id} className="divide-x divide-white/[0.07] align-top transition-colors hover:bg-white/[0.02]">
                       <td className="px-6 py-4">
-                        <p className="font-semibold text-slate-900">{r.title}</p>
-                        {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-slate-500">{r.description}</p>}
+                        <p className="font-semibold text-white">{r.title}</p>
+                        {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-slate-400">{r.description}</p>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-slate-900">{r.duration} min</td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-700">{r.questions ?? "—"}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-brand-200">{r.duration} min</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-300">{r.questions ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -275,14 +276,14 @@ export default async function DrivePage({
 
           {eligibility.length > 0 && (
             <section aria-labelledby="elig-title" className={box}>
-              <h2 id="elig-title" className={`${boxHead} text-lg font-semibold tracking-tight text-slate-900`}>
+              <h2 id="elig-title" className={`${boxHead} text-lg font-semibold tracking-tight text-white`}>
                 Who can apply
               </h2>
-              <dl className="divide-y divide-slate-200 text-sm">
+              <dl className="divide-y divide-white/[0.07] text-sm">
                 {eligibility.map(([k, v]) => (
                   <div key={k} className="grid sm:grid-cols-[11rem_minmax(0,1fr)]">
-                    <dt className="bg-slate-50 px-6 pb-1 pt-3 font-medium text-slate-500 sm:border-r sm:border-slate-200 sm:py-3.5">{k}</dt>
-                    <dd className="break-words px-6 pb-3 pt-0 font-medium text-slate-900 sm:py-3.5">{v}</dd>
+                    <dt className="px-6 pb-1 pt-3 font-medium text-slate-500 sm:border-r sm:border-white/[0.07] sm:bg-white/[0.02] sm:py-3.5">{k}</dt>
+                    <dd className="break-words px-6 pb-3 pt-0 font-medium text-white sm:py-3.5">{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -290,27 +291,20 @@ export default async function DrivePage({
           )}
 
           <section aria-labelledby="rules-title" className={box}>
-            <h2 id="rules-title" className={`${boxHead} text-lg font-semibold tracking-tight text-slate-900`}>
+            <h2 id="rules-title" className={`${boxHead} text-lg font-semibold tracking-tight text-white`}>
               Before you start
             </h2>
-            <ul className="divide-y divide-slate-200 text-sm">
+            <ul className="divide-y divide-white/[0.07] text-sm">
               {rules.map((r) => (
                 <li key={r} className="grid grid-cols-[3.25rem_minmax(0,1fr)]">
-                  <span className="grid place-items-center border-r border-slate-200">
-                    <CheckCircle2 className="h-[18px] w-[18px] text-emerald-600" aria-hidden />
+                  <span className="grid place-items-center border-r border-white/[0.07]">
+                    <CheckCircle2 className="h-[18px] w-[18px] text-brand-300" aria-hidden />
                   </span>
-                  <span className="px-5 py-3.5 leading-relaxed text-slate-700">{r}</span>
+                  <span className="px-5 py-3.5 leading-relaxed text-slate-300">{r}</span>
                 </li>
               ))}
-              {tabRule && (
-                <li role="note" className="notice-red-once grid grid-cols-[3.25rem_minmax(0,1fr)] text-red-900">
-                  <span className="grid place-items-center border-r border-red-200">
-                    <AlertTriangle className="h-4 w-4 text-red-600" aria-hidden />
-                  </span>
-                  <span className="px-5 py-3.5 font-medium leading-relaxed">{tabRule}</span>
-                </li>
-              )}
             </ul>
+            {tabRule && <ProctorNotice text={tabRule} className="m-4 sm:m-5" />}
           </section>
 
           <HrContactCard title="Questions about this drive?" />
