@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Clock, Laptop, Mail, Phone, ShieldCheck, UserCheck, Wifi } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Laptop, ShieldCheck, UserCheck, Wifi } from "lucide-react";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
@@ -128,14 +128,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       urgent: !!d.endsAt && d.endsAt.getTime() - now.getTime() < 3 * 86_400_000,
     };
   });
-
-  const contactRows: { label: string; value: string; note?: string; href?: string; action?: "mail" | "call" }[] = [];
-  if (settings.supportEmail || settings.supportPhone) {
-    contactRows.push({ label: "Contact", value: settings.supportName, note: settings.supportDesignation || undefined });
-    if (settings.supportEmail) contactRows.push({ label: "E-mail", value: settings.supportEmail, href: `mailto:${settings.supportEmail}`, action: "mail" });
-    if (settings.supportPhone) contactRows.push({ label: "Phone", value: settings.supportPhone, href: `tel:${settings.supportPhone.replace(/[^\d+]/g, "")}`, action: "call" });
-    if (settings.supportHours) contactRows.push({ label: "Hours", value: settings.supportHours });
-  }
 
   return (
     <PublicShell dark>
@@ -340,68 +332,33 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </p>
         </section>
 
-        {/* Help + colleges: one panel split in two, so neither side has empty space */}
-        <section aria-label="Contact" className="grid overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] lg:grid-cols-2">
-          <div className="min-w-0">
-            <div className="border-b border-[#e6d9bf] px-6 py-5 sm:px-8">
-              <h2 className="text-lg font-semibold tracking-tight text-ink">Questions about a drive?</h2>
-              <p className="mt-1 text-sm text-stone-600">The recruitment team answers registration and test questions.</p>
-            </div>
-            {contactRows.length ? (
-              <table className="w-full text-sm">
-                <tbody className="divide-y divide-[#efe5d1]">
-                  {contactRows.map((r) => (
-                    <tr key={r.label} className="group transition-colors hover:bg-brand-50">
-                      <th scope="row" className="w-24 border-r border-[#efe5d1] bg-[#f8f1e3] px-4 py-4 text-left align-top font-medium text-stone-500 sm:w-36 sm:px-8">
-                        {r.label}
-                      </th>
-                      <td className="min-w-0 px-4 py-4 align-top sm:px-5">
-                        {r.href ? (
-                          <a href={r.href} className="break-all font-medium text-ink underline decoration-stone-300 underline-offset-4 hover:text-brand-800 hover:decoration-brand-700">
-                            {r.value}
-                          </a>
-                        ) : (
-                          <span className="font-medium text-ink">{r.value}</span>
-                        )}
-                        {r.note && <span className="mt-0.5 block text-xs text-stone-500">{r.note}</span>}
-                      </td>
-                      <td className="hidden w-px whitespace-nowrap px-6 py-4 text-right align-top sm:table-cell sm:px-8">
-                        {r.action && r.href && (
-                          <a
-                            href={r.href}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-brand-300 px-3 text-xs font-medium text-brand-800 transition-colors hover:border-brand-600 hover:bg-brand-100"
-                          >
-                            {r.action === "mail" ? <Mail className="h-3.5 w-3.5" aria-hidden /> : <Phone className="h-3.5 w-3.5" aria-hidden />}
-                            {r.action === "mail" ? "Send e-mail" : "Call"}
-                          </a>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="px-6 py-5 text-sm text-stone-600 sm:px-8">Contact details will be shared by your placement cell.</p>
-            )}
-          </div>
-          {settings.campusRequestsEnabled && (
-            <div className="relative flex flex-col justify-between gap-6 overflow-hidden bg-ink bg-[radial-gradient(70%_90%_at_100%_0%,rgba(227,205,166,0.18),transparent_70%)] p-6 text-white sm:p-8">
-              <div>
+        {/* For placement cells: one full-width black & gold band */}
+        {settings.campusRequestsEnabled && (
+          <section
+            aria-labelledby="campus-title"
+            className="relative overflow-hidden rounded-2xl bg-ink bg-[radial-gradient(60%_120%_at_100%_0%,rgba(227,205,166,0.20),transparent_70%)] px-6 py-8 text-white shadow-[0_24px_48px_-28px_rgba(11,11,12,0.55)] sm:px-10 sm:py-10"
+          >
+            <span className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
+              <div className="max-w-2xl">
                 <p className="text-sm font-medium text-brand-300">For placement cells</p>
-                <h2 className="mt-2 text-2xl font-semibold tracking-tight">Hiring from your campus?</h2>
-                <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-400">
+                <h2 id="campus-title" className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
+                  Hiring from your campus?
+                </h2>
+                <p className="mt-3 text-base leading-relaxed text-slate-400">
                   Invite {settings.companyName} for an on-campus or online drive. Share your batch details and our recruitment team will call you within two working days.
                 </p>
               </div>
               <Link
                 href="/campus-drive-request"
-                className="bg-gold-gradient inline-flex h-11 w-fit items-center gap-2 rounded-lg px-5 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+                className="bg-gold-gradient group inline-flex h-12 w-fit shrink-0 items-center gap-2 rounded-lg px-6 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
               >
                 Request a campus drive
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
               </Link>
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </div>
     </PublicShell>
   );

@@ -10,7 +10,6 @@ import {
   MonitorSmartphone,
   Save,
   Send,
-  ShieldAlert,
   ShieldCheck,
   Timer,
   Wifi,
@@ -18,6 +17,7 @@ import {
 import { prisma } from "@/lib/db";
 import { getCandidateSession } from "@/lib/candidate-session";
 import { PublicShell, PUBLIC_CONTAINER } from "@/components/public-shell";
+import { ProctorNotice } from "@/components/proctor-notice";
 import { LinkButton } from "@/components/ui/button";
 import { StartPanel } from "./start-panel";
 import type { CandidatePaths } from "@/lib/candidate-urls";
@@ -31,97 +31,52 @@ const TYPE_LABEL: Record<string, string> = {
   SUBJECTIVE: "Written answer",
 };
 
-type Tone = "brand" | "amber" | "red";
+const CARD =
+  "overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]";
 
 /**
- * One numbered instruction row.
- * - brand: plain white card
- * - amber: important rule  -> whole box blinks pale yellow <-> bright yellow (.notice-amber)
- * - red:   critical rule   -> whole box blinks light red <-> strong red (.notice-red)
- * Text inside a blinking box is ONE colour; key sentences are bold, never highlighted.
+ * One numbered instruction row inside the instructions table.
+ * `important` adds a gold marker and an "Important" tag — calm, no blinking.
  */
 function Rule({
   n,
   icon: Icon,
   title,
   children,
-  tone = "brand",
+  important = false,
 }: {
   n: number;
   icon: typeof Clock;
   title: string;
   children: React.ReactNode;
-  tone?: Tone;
+  important?: boolean;
 }) {
-  const box =
-    tone === "red"
-      ? "notice-red border-2"
-      : tone === "amber"
-        ? "notice-amber border-2"
-        : "border border-slate-200 bg-white transition hover:border-brand-300";
-  const dot =
-    tone === "red"
-      ? "bg-red-600 text-white"
-      : tone === "amber"
-        ? "bg-amber-500 text-white"
-        : "bg-ink text-brand-300";
-  const iconTone =
-    tone === "red"
-      ? "notice-icon-blink text-red-600"
-      : tone === "amber"
-        ? "notice-icon-blink text-amber-600"
-        : "text-brand-700";
-  const titleTone =
-    tone === "red"
-      ? "text-red-900"
-      : tone === "amber"
-        ? "text-amber-950"
-        : "text-slate-900";
-  const bodyTone =
-    tone === "red"
-      ? "text-red-900"
-      : tone === "amber"
-        ? "text-amber-950"
-        : "text-slate-600";
   return (
-    <li className={`flex gap-4 rounded-xl p-4 ${box}`}>
-      <span
-        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums ${dot}`}
-      >
-        {n}
+    <li className={`relative grid grid-cols-[3.5rem_minmax(0,1fr)] ${important ? "bg-brand-50/70" : ""}`}>
+      {important && <span aria-hidden className="bg-gold-gradient absolute inset-y-0 left-0 w-1" />}
+      <span className="flex justify-center border-r border-[#efe5d1] pt-4">
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-ink text-xs font-semibold tabular-nums text-brand-300">{n}</span>
       </span>
-      <div className="min-w-0 flex-1">
-        <p
-          className={`flex items-center gap-2 text-sm font-semibold ${titleTone}`}
-        >
-          <Icon className={`h-4 w-4 shrink-0 ${iconTone}`} aria-hidden />{" "}
+      <div className="min-w-0 px-5 py-4">
+        <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
+          <Icon className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />
           {title}
+          {important && (
+            <span className="rounded-full border border-brand-300 bg-[#fffcf6] px-2 py-0.5 text-[11px] font-semibold text-brand-800">Important</span>
+          )}
         </p>
-        <div className={`mt-1 text-sm leading-relaxed ${bodyTone}`}>
-          {children}
-        </div>
+        <div className="mt-1 text-sm leading-relaxed text-stone-600 [&_b]:font-semibold [&_b]:text-ink">{children}</div>
       </div>
     </li>
   );
 }
 
-function Group({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+/** A titled group of rules: champagne heading row, then the numbered rows. */
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="mb-3 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-        {label}
-        <span
-          className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent"
-          aria-hidden
-        />
-      </h3>
-      <ol className="space-y-3">{children}</ol>
+      <h3 className="border-y border-[#e6d9bf] bg-[#f8f1e3] px-5 py-2.5 text-sm font-semibold text-stone-700">{label}</h3>
+      <ol className="divide-y divide-[#efe5d1]">{children}</ol>
     </section>
   );
 }
@@ -185,164 +140,112 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
   return (
     <PublicShell
+      dark
       right={
         <span className="text-right text-sm leading-tight">
-          <span className="block font-medium text-slate-900">{c.fullName}</span>
-          <span className="block text-xs text-slate-500">
+          <span className="block font-medium text-white">{c.fullName}</span>
+          <span className="block text-xs text-slate-400">
             {c.rollNumber}
             {c.candidateCode ? ` · ID ${c.candidateCode}` : ""}
           </span>
         </span>
       }
     >
-      <div className={`${PUBLIC_CONTAINER} py-8 sm:py-10`}>
-        {/* Hero */}
-        <div className="relative overflow-hidden rounded-3xl bg-ink px-6 py-7 text-white shadow-xl sm:px-9 sm:py-9">
-          <div
-            className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-500/20 blur-3xl"
-            aria-hidden
-          />
-          <div
-            className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-brand-300/10 blur-3xl"
-            aria-hidden
-          />
-          <div className="relative">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-brand-300">
-              {c.drive.name}
-              {c.role ? ` · ${c.role.title}` : ""}
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-4xl">
-              {a.title}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-slate-300">
-              Welcome, {c.fullName.split(" ")[0]}. Please read every instruction
-              below before you begin — the timer starts the moment you click{" "}
-              <b className="text-white">Start assessment</b>.
-            </p>
-
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {stats.map((s) => (
-                <div
-                  key={s.label}
-                  className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 backdrop-blur"
-                >
-                  <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                    <s.icon
-                      className="h-3.5 w-3.5 text-brand-300"
-                      aria-hidden
-                    />{" "}
-                    {s.label}
-                  </p>
-                  <p className="mt-1 text-xl font-semibold tabular-nums sm:text-2xl">
-                    {s.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {c.candidateCode && (
-              <p className="mt-5 inline-flex flex-wrap items-center gap-2 rounded-xl border border-brand-300/40 bg-brand-300/10 px-3 py-2 text-sm">
-                <BadgeCheck className="h-4 w-4 text-brand-300" aria-hidden />
-                Candidate ID{" "}
-                <b className="font-mono tracking-widest text-brand-300">
-                  {c.candidateCode}
-                </b>
-                <span className="text-xs text-slate-400">
-                  · note it down; quote it when you contact the recruitment team
-                </span>
-              </p>
+      {/* Hero band: same black & gold header as the drive page */}
+      <section className="border-b border-brand-300/30 bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)] text-white">
+        <div className={`${PUBLIC_CONTAINER} pb-10 pt-8 sm:pb-12 sm:pt-10`}>
+          <p className="text-sm text-slate-400">
+            {c.drive.name}
+            {c.role && (
+              <>
+                <span className="mx-2 text-slate-600" aria-hidden>/</span>
+                <span className="text-slate-200">{c.role.title}</span>
+              </>
             )}
-          </div>
-        </div>
-
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-          {/* Instructions */}
-          <div className="space-y-8">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold text-slate-900">
-                Instructions
-              </h2>
-              <span className="notice-amber inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-xs font-bold text-amber-950">
-                <AlertTriangle
-                  className="notice-icon-blink h-3.5 w-3.5 text-amber-600"
-                  aria-hidden
-                />
-                Read carefully
-              </span>
+          </p>
+          <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0 max-w-3xl">
+              <h1 className="text-3xl font-semibold tracking-[-0.025em] sm:text-[2.75rem] sm:leading-[1.1]">{a.title}</h1>
+              <p className="mt-4 text-base leading-relaxed text-slate-400 sm:text-lg">
+                Welcome, {c.fullName.split(" ")[0]}. Read the instructions below before you begin — the timer starts the moment you click{" "}
+                <b className="font-semibold text-white">Start assessment</b>.
+              </p>
             </div>
-
-            {a.instructions && (
-              <div
-                role="note"
-                className="notice-amber rounded-2xl border-2 p-5 text-sm text-amber-950"
-              >
-                <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-amber-950">
-                  <AlertTriangle
-                    className="notice-icon-blink h-3.5 w-3.5 text-amber-600"
-                    aria-hidden
-                  />{" "}
-                  Special instructions for this test
+            {c.candidateCode && (
+              <div className="shrink-0 rounded-xl border border-brand-300/30 bg-brand-300/[0.06] px-4 py-3">
+                <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <BadgeCheck className="h-3.5 w-3.5 text-brand-300" aria-hidden /> Your Candidate ID
                 </p>
-                <div className="whitespace-pre-line font-medium leading-relaxed">
-                  {a.instructions}
-                </div>
+                <p className="mt-1 font-mono text-lg font-semibold tracking-[0.12em] text-brand-200">{c.candidateCode}</p>
+                <p className="mt-0.5 text-xs text-slate-500">Quote it when you contact the recruitment team</p>
               </div>
             )}
+          </div>
+
+          <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 sm:grid-cols-4">
+            {stats.map((s) => (
+              <div key={s.label} className="min-w-0 bg-[#121213] px-5 py-4">
+                <dt className="flex items-center gap-2 text-sm text-slate-400">
+                  <s.icon className="h-4 w-4 text-brand-300" aria-hidden /> {s.label}
+                </dt>
+                <dd className="mt-1.5 text-2xl font-semibold tabular-nums text-white">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <div className={`${PUBLIC_CONTAINER} grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10 lg:py-12`}>
+        {/* Instructions */}
+        <div className="min-w-0 space-y-6">
+          {a.instructions && (
+            <section aria-labelledby="special-title" className={`${CARD} relative`}>
+              <span aria-hidden className="bg-gold-gradient absolute inset-y-0 left-0 w-1" />
+              <div className="px-6 py-5">
+                <h2 id="special-title" className="flex items-center gap-2 text-base font-semibold text-ink">
+                  <AlertTriangle className="h-4 w-4 text-brand-700" aria-hidden /> Instructions from the recruitment team
+                </h2>
+                <div className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-stone-700">{a.instructions}</div>
+              </div>
+            </section>
+          )}
+
+          <section aria-labelledby="rules-title" className={CARD}>
+            <div className="flex flex-wrap items-end justify-between gap-2 px-6 py-5">
+              <div>
+                <h2 id="rules-title" className="text-lg font-semibold tracking-tight text-ink">Instructions</h2>
+                <p className="mt-1 text-sm text-stone-600">Read every point. Rows marked Important affect your result.</p>
+              </div>
+            </div>
 
             <Group label="How the test works">
-              <Rule
-                n={next()}
-                icon={Timer}
-                title="Server-controlled timer"
-                tone="amber"
-              >
+              <Rule n={next()} icon={Timer} title="Server-controlled timer" important>
                 The timer starts only when you click <b>Start assessment</b>.{" "}
-                <b>
-                  It keeps running if you close the browser or lose your
-                  connection
-                </b>{" "}
-                — it never pauses.
+                <b>It keeps running if you close the browser or lose your connection</b> — it never pauses.
               </Rule>
               <Rule n={next()} icon={Save} title="Answers save automatically">
-                Every answer is saved as you go. If the internet drops, keep the
-                page open — your answers are kept on this device and sync when
-                it returns.
+                Every answer is saved as you go. If the internet drops, keep the page open — your answers are kept on this device and sync when it returns.
               </Rule>
-              <Rule
-                n={next()}
-                icon={CheckCircle2}
-                title="Move freely between questions"
-              >
-                Use <b>Next</b>, <b>Previous</b> or the question palette. Use{" "}
-                <b>Mark for review</b> to come back to a question later.
+              <Rule n={next()} icon={CheckCircle2} title="Move freely between questions">
+                Use <b>Next</b>, <b>Previous</b> or the question palette. Use <b>Mark for review</b> to come back to a question later.
               </Rule>
             </Group>
 
             <Group label="Scoring">
               {snap.questionTypes?.length ? (
                 <Rule n={next()} icon={FileText} title="Question types">
-                  {snap.questionTypes
-                    .map((t) => TYPE_LABEL[t] ?? t)
-                    .join(" · ")}
+                  {snap.questionTypes.map((t) => TYPE_LABEL[t] ?? t).join(" · ")}
                 </Rule>
               ) : null}
               <Rule
                 n={next()}
                 icon={AlertTriangle}
-                title={
-                  a.negativeMarking
-                    ? "Negative marking applies"
-                    : "No negative marking"
-                }
-                tone={a.negativeMarking ? "amber" : "brand"}
+                title={a.negativeMarking ? "Negative marking applies" : "No negative marking"}
+                important={a.negativeMarking}
               >
                 {a.negativeMarking ? (
                   <>
-                    <b>
-                      A wrong objective answer deducts the marks shown on the
-                      question.
-                    </b>{" "}
-                    Unanswered questions score zero — skip if you are unsure.
+                    <b>A wrong objective answer deducts the marks shown on the question.</b> Unanswered questions score zero — skip if you are unsure.
                   </>
                 ) : (
                   "Wrong answers do not cost marks. Unanswered questions score zero, so attempt every question."
@@ -350,96 +253,76 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
               </Rule>
             </Group>
 
-            <Group label="Rules & integrity">
-              <Rule
-                n={next()}
-                icon={Send}
-                title="Automatic submission"
-                tone="amber"
-              >
-                When time runs out, your saved answers are submitted
-                automatically.{" "}
-                <b>After submission, answers cannot be changed.</b>
+            <Group label="Rules and integrity">
+              <Rule n={next()} icon={Send} title="Automatic submission" important>
+                When time runs out, your saved answers are submitted automatically. <b>After submission, answers cannot be changed.</b>
               </Rule>
-              {tabRule && (
-                <Rule
-                  n={next()}
-                  icon={ShieldAlert}
-                  title="Stay on the test page"
-                  tone="red"
-                >
-                  <span className="font-semibold">{tabRule}</span>
-                </Rule>
-              )}
               <Rule n={next()} icon={ShieldCheck} title="Work on your own">
-                No outside help, other people or other devices. Only one session
-                is allowed — opening the test elsewhere ends this one.
+                No outside help, other people or other devices. Only one session is allowed — opening the test elsewhere ends this one.
               </Rule>
             </Group>
-          </div>
 
-          {/* Right column */}
-          <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
-            {sections.length > 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                  Test structure
-                </p>
-                <ul className="mt-3 divide-y divide-slate-100">
-                  {sections.map((s, i) => (
-                    <li
-                      key={i}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">
-                          {i + 1}
-                        </span>
-                        <span className="truncate text-slate-800">
-                          {s.title}
-                        </span>
-                      </span>
-                      <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold tabular-nums text-brand-800 ring-1 ring-brand-200">
-                        {s.questionCount} Q
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+            {tabRule && (
+              <div className="border-t border-[#e6d9bf] p-4 sm:p-5">
+                <ProctorNotice text={tabRule} />
               </div>
             )}
-
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                Before you start
-              </p>
-              <ul className="mt-3 space-y-2.5 text-sm text-slate-700">
-                <li className="flex gap-2.5">
-                  <MonitorSmartphone
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
-                    aria-hidden
-                  />{" "}
-                  Laptop or desktop with Chrome, Edge, Firefox or Safari
-                </li>
-                <li className="flex gap-2.5">
-                  <Wifi
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
-                    aria-hidden
-                  />{" "}
-                  Stable internet connection
-                </li>
-                <li className="flex gap-2.5">
-                  <Clock
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
-                    aria-hidden
-                  />{" "}
-                  {a.durationMinutes} free minutes without interruption
-                </li>
-              </ul>
-            </div>
-
-            <StartPanel paths={paths} />
-          </aside>
+          </section>
         </div>
+
+        {/* Right column: start first, then the test outline */}
+        <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
+          <StartPanel paths={paths} />
+
+          {sections.length > 0 && (
+            <section aria-labelledby="structure-title" className={CARD}>
+              <h2 id="structure-title" className="px-5 py-4 text-base font-semibold tracking-tight text-ink">Test structure</h2>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="divide-x divide-white/10 bg-ink text-xs font-semibold text-brand-300">
+                    <th scope="col" className="w-12 px-3 py-2.5 text-center font-semibold">#</th>
+                    <th scope="col" className="px-4 py-2.5 text-left font-semibold">Section</th>
+                    <th scope="col" className="w-24 px-4 py-2.5 text-right font-semibold">Questions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#efe5d1]">
+                  {sections.map((s, i) => (
+                    <tr key={i} className="divide-x divide-[#efe5d1]">
+                      <td className="px-3 py-3 text-center tabular-nums text-stone-500">{i + 1}</td>
+                      <td className="px-4 py-3 font-medium text-ink">{s.title}</td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-brand-800">{s.questionCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="divide-x divide-[#efe5d1] border-t border-[#e6d9bf] bg-[#f8f1e3]">
+                    <td className="px-3 py-2.5" />
+                    <td className="px-4 py-2.5 font-semibold text-stone-700">Total</td>
+                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-ink">{snap.totalQuestions ?? sections.reduce((t, s) => t + s.questionCount, 0)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </section>
+          )}
+
+          <section aria-labelledby="ready-title" className={CARD}>
+            <h2 id="ready-title" className="border-b border-[#e6d9bf] px-5 py-4 text-base font-semibold tracking-tight text-ink">Before you start</h2>
+            <ul className="divide-y divide-[#efe5d1] text-sm text-stone-700">
+              {[
+                { icon: MonitorSmartphone, text: "Laptop or desktop with Chrome, Edge, Firefox or Safari" },
+                { icon: Wifi, text: "Stable internet connection" },
+                { icon: Clock, text: `${a.durationMinutes} free minutes without interruption` },
+              ].map((x) => (
+                <li key={x.text} className="grid grid-cols-[3rem_minmax(0,1fr)]">
+                  <span className="grid place-items-center border-r border-[#efe5d1]">
+                    <x.icon className="h-4 w-4 text-brand-700" aria-hidden />
+                  </span>
+                  <span className="px-4 py-3 leading-relaxed">{x.text}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
       </div>
     </PublicShell>
   );
@@ -447,14 +330,14 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
 function SessionReplaced({ code }: { code: string }) {
   return (
-    <PublicShell>
+    <PublicShell dark>
       <div className="mx-auto max-w-lg px-4 py-20 text-center">
         <AlertTriangle
           className="mx-auto h-10 w-10 text-amber-500"
           aria-hidden
         />
-        <h1 className="mt-4 text-xl font-semibold">Session opened elsewhere</h1>
-        <p className="mt-2 text-sm text-slate-600">
+        <h1 className="mt-4 text-xl font-semibold text-ink">Session opened elsewhere</h1>
+        <p className="mt-2 text-sm text-stone-600">
           Your assessment was opened in another browser or device. Only one
           session is allowed. Please contact the recruitment team.
         </p>
