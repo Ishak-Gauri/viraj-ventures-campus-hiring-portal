@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { QuestionPicker } from "./question-picker";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Checkbox, Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, FormAlert, Input } from "@/components/ui/form";
+import { RoleCombobox } from "@/components/role-combobox";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionState } from "@/lib/action-state";
 
@@ -26,25 +27,25 @@ export function AssessmentForm({
   values,
   readOnly,
   submitLabel = "Save settings",
-  roles,
-  defaultRoleId,
+  initialRole = null,
   withPicker = false,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: AssessmentValues;
   readOnly?: boolean;
   submitLabel?: string;
-  roles: { id: string; name: string }[];
-  defaultRoleId?: string;
+  /** The job role picked when the form opens (edit, or "New test" from a role bank) */
+  initialRole?: { id: string; name: string } | null;
   /** New test paper: let the user tick existing questions from the role bank. */
   withPicker?: boolean;
 }) {
   const [state, formAction] = useActionState(action, {});
-  const [roleId, setRoleId] = useState(values?.jobRoleId ?? defaultRoleId ?? "");
+  const [role, setRole] = useState<{ id: string; name: string } | null>(initialRole);
+  const roleId = role?.id ?? "";
   const f = state.fields ?? {};
   return (
     <form action={formAction}>
-      <fieldset disabled={readOnly} className="space-y-6">
+      <fieldset disabled={readOnly} className="min-w-0 space-y-6">
         {readOnly && <FormAlert tone="info">Read-only: this version is published. Make a new version to change it.</FormAlert>}
         {state.error && <FormAlert>{state.error}</FormAlert>}
         {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
@@ -53,21 +54,20 @@ export function AssessmentForm({
             <CardHeader title="1. Basic details" description="Which job role this test is for and what it is called." />
             <CardBody className="space-y-5">
               <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} hint="The test can only use questions from this role's bank.">
-                <Select id="jobRoleId" name="jobRoleId" value={roleId} onChange={(e) => setRoleId(e.target.value)} required>
-                  <option value="" disabled>Select job role…</option>
-                  {roles.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </Select>
+                <RoleCombobox
+                  id="jobRoleId"
+                  name="jobRoleId"
+                  required
+                  value={role}
+                  invalid={!!f.jobRoleId}
+                  includeInactive={!!values}
+                  placeholder="Search job role, e.g. QA Engineer"
+                  onPick={(r) => setRole({ id: r.id, name: r.name })}
+                  onClear={readOnly ? undefined : () => setRole(null)}
+                />
               </Field>
-              <Field label="Test name" htmlFor="title" required error={f.title} hint="Example: QA Engineer — Round 1">
-                <Input id="title" name="title" defaultValue={values?.title} required placeholder="QA Engineer — Round 1" />
-              </Field>
-              <Field label="Note for staff (not shown to students)" htmlFor="description">
-                <Textarea id="description" name="description" rows={3} defaultValue={values?.description} />
-              </Field>
-              <Field label="Extra instructions for students" htmlFor="instructions" hint="Shown before the test starts, after the standard rules.">
-                <Textarea id="instructions" name="instructions" rows={4} defaultValue={values?.instructions} />
+              <Field label="Test name" htmlFor="title" required error={f.title} hint="Must be unique across all test papers, e.g. QA Engineer — Campus Round 1, 2027.">
+                <Input id="title" name="title" defaultValue={values?.title} required maxLength={160} placeholder="e.g. QA Engineer — Campus Round 1, 2027" />
               </Field>
             </CardBody>
           </Card>

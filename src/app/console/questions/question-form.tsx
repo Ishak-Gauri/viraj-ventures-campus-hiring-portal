@@ -8,6 +8,8 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionState } from "@/lib/action-state";
 import { RichTextarea } from "@/components/rich-textarea";
+import { RoleCombobox } from "@/components/role-combobox";
+import { SectionPicker } from "./section-picker";
 import type { QuestionOption, QuestionTypeT, RubricCriterion } from "@/lib/types";
 
 export interface QuestionFormValues {
@@ -61,21 +63,43 @@ const blank: QuestionFormValues = {
   language: "en",
 };
 
+/** Writing a question straight into a test paper's section (from the test paper page). */
+export interface SectionTarget {
+  sectionId: string;
+  sectionTitle: string;
+  assessmentId: string;
+  assessmentTitle: string;
+}
+
 export function QuestionForm({
   action,
   values,
   readOnly,
-  roles,
-  defaultRoleId,
+  defaultRole,
+  target,
+  canApprove = false,
+  savedNote,
+  initialSubject,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   values?: QuestionFormValues;
   readOnly?: boolean;
-  roles: { id: string; name: string }[];
-  defaultRoleId?: string;
+  /** The question's job role (id + name) */
+  defaultRole?: { id: string; name: string } | null;
+  target?: SectionTarget | null;
+  /** New questions: show "Approve now" */
+  canApprove?: boolean;
+  /** Shown after "Save & write another" */
+  savedNote?: string | null;
+  /** New questions: start in this section (after "Save & write another") */
+  initialSubject?: string;
 }) {
   const [state, formAction] = useActionState(action, {});
-  const [v, setV] = useState<QuestionFormValues>(values ?? { ...blank, jobRoleId: defaultRoleId ?? "" });
+  const [role, setRole] = useState<{ id: string; name: string } | null>(defaultRole ?? null);
+  const [v, setV] = useState<QuestionFormValues>(
+    values ?? { ...blank, jobRoleId: defaultRole?.id ?? "", subject: target?.sectionTitle ?? initialSubject ?? "" },
+  );
+  const isNew = !values;
   const set = <K extends keyof QuestionFormValues>(k: K, val: QuestionFormValues[K]) => setV((p) => ({ ...p, [k]: val }));
   const f = state.fields ?? {};
   const isChoice = v.type !== "SUBJECTIVE";
@@ -108,6 +132,19 @@ export function QuestionForm({
   return (
     <form action={formAction} className="space-y-6">
       <input type="hidden" name="payload" value={payload} />
+      {target && <input type="hidden" name="addToSection" value={target.sectionId} />}
+      {target && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e6d9bf] bg-[#fbf6ea] px-4 py-3 text-sm">
+          <span className="text-slate-700">
+            Writing into section <b className="font-semibold text-slate-900">{target.sectionTitle}</b> of <b className="font-semibold text-slate-900">{target.assessmentTitle}</b>.
+            {canApprove ? " Approve it to make it count right away." : " It joins the section once it is approved."}
+          </span>
+          <LinkButton href={`/console/assessments/${target.assessmentId}#section-${target.sectionId}`} size="sm" variant="outline">
+            Back to test paper
+          </LinkButton>
+        </div>
+      )}
+      {savedNote && <FormAlert tone="success">{savedNote}</FormAlert>}
       {state.error && <FormAlert>{state.error}</FormAlert>}
       {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
 
@@ -115,13 +152,23 @@ export function QuestionForm({
         <Card>
           <CardHeader title="Question" />
           <CardBody className="grid gap-5 md:grid-cols-4">
-            <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} className="md:col-span-4" hint="This question can only be used in assessments for this role.">
-              <Select id="jobRoleId" value={v.jobRoleId} onChange={(e) => set("jobRoleId", e.target.value)} aria-invalid={!!f.jobRoleId}>
-                <option value="" disabled>Select job role…</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>{r.name}</option>
-                ))}
-              </Select>
+            <Field label="Job role (question bank)" htmlFor="jobRoleId" required error={f.jobRoleId} className="md:col-span-2" hint={target ? "Same as the test paper." : "The question can only be used in test papers for this role."}>
+              <RoleCombobox
+                id="jobRoleId"
+                name="jobRolePick"
+                value={role}
+                invalid={!!f.jobRoleId}
+                includeInactive={!isNew}
+                placeholder="Search job role, e.g. QA Engineer"
+                onPick={(r) => {
+                  setRole({ id: r.id, name: r.name });
+                  set("jobRoleId", r.id);
+                }}
+                onClear={target || readOnly ? undefined : () => { setRole(null); set("jobRoleId", ""); }}
+              />
+            </Field>
+            <Field label="Section" htmlFor="subject" required={!!target} error={f.subject} className="md:col-span-2" hint={target ? `Goes into “${target.sectionTitle}” of ${target.assessmentTitle}.` : "e.g. Aptitude, Technical. Empty = General."}>
+              <SectionPicker roleId={v.jobRoleId} value={v.subject} onChange={(t) => set("subject", t)} locked={!!target} invalid={!!f.subject} />
             </Field>
             <Field label="Type" htmlFor="type" required className="md:col-span-2">
               <Select id="type" value={v.type} onChange={(e) => changeType(e.target.value as QuestionTypeT)}>
@@ -138,31 +185,27 @@ export function QuestionForm({
                 <option value="HARD">Hard</option>
               </Select>
             </Field>
-            <Field label="Language" htmlFor="language">
-              <Input id="language" value={v.language} onChange={(e) => set("language", e.target.value)} maxLength={10} />
+            <Field label="Marks" htmlFor="marks" required error={f.marks} hint="Score for a correct answer">
+              <Input id="marks" type="number" min={0.25} step={0.25} value={v.marks} onChange={(e) => set("marks", Number(e.target.value))} />
             </Field>
             <Field label="Question text" htmlFor="stem" required error={f.stem} className="md:col-span-4">
               <RichTextarea id="stem" rows={6} value={v.stem} onChange={(t) => set("stem", t)} invalid={!!f.stem} placeholder="Type the question… use the toolbar for code, bold or lists" />
             </Field>
-            <Field label="Subject / section" htmlFor="subject" hint="e.g. Aptitude, Technical">
-              <Input id="subject" value={v.subject} onChange={(e) => set("subject", e.target.value)} />
-            </Field>
-            <Field label="Topic" htmlFor="topic" required error={f.topic}>
-              <Input id="topic" value={v.topic} onChange={(e) => set("topic", e.target.value)} />
-            </Field>
-            <Field label="Marks" htmlFor="marks" required error={f.marks}>
-              <Input id="marks" type="number" min={0.25} step={0.25} value={v.marks} onChange={(e) => set("marks", Number(e.target.value))} />
-            </Field>
-            {isChoice ? (
-              <Field label="Negative marks" htmlFor="neg" hint="Deducted if wrong (when enabled)" error={f.negativeMarks}>
-                <Input id="neg" type="number" min={0} step={0.25} value={v.negativeMarks} onChange={(e) => set("negativeMarks", Number(e.target.value))} />
-              </Field>
-            ) : (
-              <div />
+            {isChoice && (
+              <details className="group rounded-lg border border-slate-200 md:col-span-4" open={!!(f.negativeMarks || (v.negativeMarks ?? 0) > 0)}>
+                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
+                  <span>
+                    More options <span className="font-normal text-slate-500">· negative marks (optional)</span>
+                  </span>
+                  <span className="text-slate-400 transition group-open:rotate-180" aria-hidden>⌄</span>
+                </summary>
+                <div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2">
+                  <Field label="Negative marks" htmlFor="neg" error={f.negativeMarks} hint="Cut for a wrong answer, only if the test paper has negative marking on.">
+                    <Input id="neg" type="number" min={0} step={0.25} value={v.negativeMarks} onChange={(e) => set("negativeMarks", Number(e.target.value))} />
+                  </Field>
+                </div>
+              </details>
             )}
-            <Field label="Tags" htmlFor="tags" hint="Comma separated" className="md:col-span-4">
-              <Input id="tags" value={v.tags.join(", ")} onChange={(e) => set("tags", e.target.value.split(",").map((t) => t.trim()).filter(Boolean))} />
-            </Field>
           </CardBody>
         </Card>
 
@@ -262,11 +305,28 @@ export function QuestionForm({
       </fieldset>
 
       {!readOnly && (
-        <div className="flex justify-end gap-2">
-          <LinkButton href="/console/questions" variant="outline">
-            Back
-          </LinkButton>
-          <SubmitButton pendingText="Saving…">Save question</SubmitButton>
+        <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.04)] backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          {isNew && canApprove ? (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="approve" defaultChecked={!!target} className="h-4 w-4 accent-brand-600" />
+              Approve now <span className="text-slate-500">(ready for tests; otherwise it stays a draft)</span>
+            </label>
+          ) : (
+            <span className="text-xs text-slate-500">{isNew ? "New questions start as drafts." : "Fields marked * are required."}</span>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            <LinkButton href={target ? `/console/assessments/${target.assessmentId}#section-${target.sectionId}` : role ? `/console/banks/${role.id}` : "/console/questions"} variant="outline">
+              Cancel
+            </LinkButton>
+            {isNew && (
+              <SubmitButton name="next" value="another" variant="outline" pendingText="Saving…">
+                Save &amp; write another
+              </SubmitButton>
+            )}
+            <SubmitButton name="next" value="done" pendingText="Saving…">
+              Save question
+            </SubmitButton>
+          </div>
         </div>
       )}
     </form>

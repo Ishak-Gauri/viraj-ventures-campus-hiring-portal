@@ -5,7 +5,7 @@ import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { AnswerCard } from "@/components/answer-card";
-import { DriveFilter } from "@/components/drive-filter";
+import { DrivePicker } from "@/components/drive-picker";
 import { cn } from "@/lib/utils";
 import { Pagination, pageOf } from "@/components/pagination";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -33,8 +33,8 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
     reviewHiddenAt: null, // answers removed with Delete never come back to the queue
     attempt: sp.drive ? { candidate: { driveId: sp.drive } } : {},
   };
-  const [drives, counts, rows] = await Promise.all([
-    prisma.drive.findMany({ select: { id: true, name: true }, orderBy: { createdAt: "desc" } }),
+  const [driveSel, counts, rows] = await Promise.all([
+    sp.drive ? prisma.drive.findUnique({ where: { id: sp.drive }, select: { id: true, name: true } }) : null,
     Promise.all(TABS.map((t) => prisma.attemptQuestion.count({ where: { ...baseWhere, evalStatus: { in: t.statuses } } }))),
     prisma.attemptQuestion.findMany({
       where: { ...baseWhere, evalStatus: { in: tab.statuses } },
@@ -53,7 +53,7 @@ export default async function ReviewQueue({ searchParams }: { searchParams: Prom
       <PageHeader
         title="Review queue"
         description="Low-confidence, flagged or failed AI evaluations, plus a random quality-control sample. Oldest submissions first."
-        actions={<DriveFilter drives={drives} value={sp.drive} />}
+        actions={<DrivePicker value={driveSel} />}
       />
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
         {TABS.map((t, i) => (

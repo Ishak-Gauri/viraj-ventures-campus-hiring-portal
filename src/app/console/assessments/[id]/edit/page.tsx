@@ -12,10 +12,7 @@ export const metadata = { title: "Edit test settings" };
 export default async function EditAssessmentPage({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff("assessments.manage");
   const { id } = await params;
-  const [a, roles] = await Promise.all([
-    prisma.assessment.findUnique({ where: { id } }),
-    prisma.jobRole.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-  ]);
+  const a = await prisma.assessment.findUnique({ where: { id }, include: { jobRole: { select: { id: true, name: true } } } });
   if (!a) notFound();
   const editable = a.status === "DRAFT" || a.status === "REVIEW";
   return (
@@ -33,7 +30,7 @@ export default async function EditAssessmentPage({ params }: { params: Promise<{
         <AssessmentForm
           action={updateAssessment.bind(null, a.id)}
           readOnly={!editable}
-          roles={roles}
+          initialRole={a.jobRole}
           values={{
             jobRoleId: a.jobRoleId ?? "",
             title: a.title,

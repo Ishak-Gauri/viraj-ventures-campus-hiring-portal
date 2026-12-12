@@ -27,7 +27,8 @@ export const questionInputSchema = z
     minWords: z.coerce.number().int().min(0).max(5000).optional().nullable(),
     maxWords: z.coerce.number().int().min(1).max(5000).optional().nullable(),
     difficulty: z.enum(["EASY", "MEDIUM", "HARD"]),
-    topic: trimmed(1, 120),
+    // Optional: when empty the section (subject) name is used, so filters and AI context keep working.
+    topic: z.string().trim().max(120).optional().nullable(),
     subject: z.string().trim().max(120).optional().nullable(),
     tags: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
     language: z.string().trim().min(2).max(10).default("en"),
@@ -116,7 +117,8 @@ export const driveInputSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use only small letters, numbers and dashes (-), at least 3 characters"),
-  description: z.string().trim().max(3000).optional().default(""),
+  // Rich text (HTML) from the editor; cleaned again in the action before saving.
+  description: z.string().trim().max(60000, "About this drive is too long").optional().default(""),
   colleges: z.array(trimmed(1, 200)).default([]),
   eligibleCourses: z.array(trimmed(1, 120)).default([]),
   graduationYears: z.array(z.coerce.number().int().min(1950, "Year too old").max(2100, "Year too far ahead")).max(60).default([]),

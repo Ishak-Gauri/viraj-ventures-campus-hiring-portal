@@ -6,7 +6,7 @@ import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { CopyLink } from "@/components/copy-link";
+import { ShareLink } from "@/components/share-link";
 import { formatDateTime } from "@/lib/utils";
 import { ActionMenu } from "@/components/action-menu";
 import { MenuDivider, menuDanger, menuItem } from "@/components/menu-styles";
@@ -109,7 +109,7 @@ export default async function DrivesPage({ searchParams }: { searchParams: Promi
                       )}
                     </TD>
                     <TD>
-                      <CopyLink path={`/drive/${d.code}`} compact />
+                      <ShareLink path={`/drive/${d.code}`} title={d.name} live={live} />
                       {!live && <p className="mt-1 text-[11px] text-amber-700">{ended ? "Not accepting candidates (ended)" : "Not accepting candidates yet"}</p>}
                     </TD>
                     <TD className="text-sm">

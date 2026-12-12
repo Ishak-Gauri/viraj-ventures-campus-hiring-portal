@@ -19,6 +19,7 @@ function toData(q: ReturnType<typeof questionInputSchema.parse>) {
     expectedAnswer: q.expectedAnswer || null,
     explanation: q.explanation || null,
     subject: q.subject || null,
+    topic: q.topic || q.subject || "General",
   };
 }
 
@@ -37,8 +38,37 @@ export async function saveQuestion(id: string | null, _: ActionState, fd: FormDa
     return { error: "Choose a valid job role (question bank).", fields: { jobRoleId: "Required" } };
 
   if (!id) {
-    const q = await prisma.question.create({ data: { ...data, source: "MANUAL", status: "DRAFT", createdById: user.id } });
-    await audit({ type: "STAFF", id: user.id }, "question.created", { type: "Question", id: q.id });
+    // Written from a test paper's section? It must be an editable paper of the same role.
+    const sectionId = String(fd.get("addToSection") ?? "").trim() || null;
+    const section = sectionId
+      ? await prisma.section.findUnique({ where: { id: sectionId }, select: { id: true, title: true, assessment: { select: { id: true, status: true, jobRoleId: true } } } })
+      : null;
+    if (sectionId && !section) return { error: "That test paper section no longer exists." };
+    if (section && !["DRAFT", "REVIEW"].includes(section.assessment.status))
+      return { error: "This test paper is published, so its sections are locked. Make a new version to add questions." };
+    if (section && section.assessment.jobRoleId !== data.jobRoleId)
+      return { error: "The question must use the same job role as the test paper.", fields: { jobRoleId: "Must match the test paper" } };
+    if (section && !data.subject) data.subject = section.title;
+
+    const approve = fd.get("approve") === "on";
+    const q = await prisma.$transaction(async (tx) => {
+      const created = await tx.question.create({
+        data: { ...data, source: "MANUAL", status: approve ? "APPROVED" : "DRAFT", createdById: user.id, ...(approve ? { approvedById: user.id, approvedAt: new Date() } : {}) },
+      });
+      if (section) await tx.sectionQuestion.create({ data: { sectionId: section.id, questionId: created.id } });
+      return created;
+    });
+    await audit({ type: "STAFF", id: user.id }, "question.created", { type: "Question", id: q.id }, { approved: approve, sectionId: section?.id ?? null });
+    revalidatePath(`/console/banks/${data.jobRoleId}`);
+    if (section) revalidatePath(`/console/assessments/${section.assessment.id}`);
+
+    if (fd.get("next") === "another") {
+      const p = new URLSearchParams({ role: data.jobRoleId, saved: approve ? "approved" : "draft" });
+      if (section) p.set("section", section.id);
+      else if (data.subject) p.set("subject", data.subject);
+      redirect(`/console/questions/new?${p}`);
+    }
+    if (section) redirect(`/console/assessments/${section.assessment.id}#section-${section.id}`);
     redirect(`/console/questions/${q.id}?saved=1`);
   }
 

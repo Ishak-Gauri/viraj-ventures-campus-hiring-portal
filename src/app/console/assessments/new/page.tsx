@@ -10,12 +10,13 @@ export const metadata = { title: "New test paper" };
 export default async function NewAssessmentPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
   await requireStaff("assessments.manage");
   const { role } = await searchParams;
-  const roles = await prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  // "New test" from a role bank opens with that role picked. Other roles are searched in the form.
+  const initialRole = role ? await prisma.jobRole.findUnique({ where: { id: role }, select: { id: true, name: true } }) : null;
   return (
     <>
       <PageHeader title="New test paper" breadcrumb={<Link href="/console/assessments">Test papers</Link>} description="Step 1: fill in the details below. Step 2: on the next page add sections and questions (from the role bank or with AI)." />
       <div>
-        <AssessmentForm action={createAssessment} submitLabel="Create test →" withPicker roles={roles} defaultRoleId={role} />
+        <AssessmentForm action={createAssessment} submitLabel="Create test →" withPicker initialRole={initialRole} />
       </div>
     </>
   );

@@ -10,6 +10,7 @@ import { assessmentInputSchema, fieldErrors, sectionInputSchema } from "@/lib/va
 import { validateForPublish } from "@/lib/assessment-validate";
 import { invalidateBlueprint } from "@/lib/blueprint";
 import type { ActionState } from "@/lib/action-state";
+import { cleanName } from "@/lib/role-search";
 import type { DifficultyT } from "@/lib/types";
 
 const EDITABLE = ["DRAFT", "REVIEW"];
@@ -35,10 +36,25 @@ function parseAssessment(fd: FormData) {
   });
 }
 
+/**
+ * Test names are unique (ignoring capitals and extra spaces). Versions of one test (v1, v2 …) share
+ * a name, so `except` lists the tests that may keep it: the test itself when it is renamed.
+ */
+async function titleTaken(title: string, exceptIds: string[] = []): Promise<boolean> {
+  const hit = await prisma.assessment.findFirst({
+    where: { title: { equals: title, mode: "insensitive" }, ...(exceptIds.length ? { id: { notIn: exceptIds } } : {}) },
+    select: { id: true },
+  });
+  return !!hit;
+}
+const TITLE_TAKEN = "A test paper with this name already exists. Use a different name, e.g. add the round or year.";
+
 export async function createAssessment(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("assessments.manage");
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
+  parsed.data.title = cleanName(parsed.data.title);
+  if (await titleTaken(parsed.data.title)) return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
   const picks = [...new Set(fd.getAll("pick").map(String).filter(Boolean))].slice(0, 1000);
   const chosen = picks.length
     ? await prisma.question.findMany({
@@ -48,15 +64,25 @@ export async function createAssessment(_: ActionState, fd: FormData): Promise<Ac
     : [];
   const a = await prisma.$transaction(async (tx) => {
     const created = await tx.assessment.create({ data: { ...parsed.data, createdById: user.id } });
-    // One section per subject; every student gets all picked questions of that section.
+    // One section per subject. The form may rename a section or give each student fewer (random) questions.
+    const keys = fd.getAll("secKey").map(String);
+    const titles = fd.getAll("secTitle").map(String);
+    const counts = fd.getAll("secCount").map((v) => Math.floor(Number(v) || 0));
+    const cfg = new Map(keys.map((k, i) => [k, { title: cleanName(titles[i] ?? "").slice(0, 120), count: counts[i] ?? 0 }]));
     const groups = new Map<string, string[]>();
     for (const q of chosen) {
       const key = q.subject?.trim() || "General";
       groups.set(key, [...(groups.get(key) ?? []), q.id]);
     }
+    const used = new Set<string>();
     let order = 0;
-    for (const [title, ids] of groups) {
-      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount: ids.length, weightage: 1 } });
+    for (const [key, ids] of groups) {
+      const c = cfg.get(key);
+      let title = c?.title || key;
+      for (let n = 2; used.has(title.toLowerCase()); n++) title = `${c?.title || key} (${n})`;
+      used.add(title.toLowerCase());
+      const questionCount = c?.count && c.count > 0 ? Math.min(c.count, ids.length) : ids.length;
+      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount, weightage: 1 } });
       await tx.sectionQuestion.createMany({ data: ids.map((questionId) => ({ sectionId: sec.id, questionId })), skipDuplicates: true });
     }
     return created;
@@ -70,7 +96,17 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   await assertEditable(id);
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
-  await prisma.assessment.update({ where: { id }, data: parsed.data });
+  parsed.data.title = cleanName(parsed.data.title);
+  // Renamed? The new name must not belong to another test. (Keeping the name is always fine: versions share it.)
+  const current = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { title: true } });
+  if (current.title.toLowerCase() !== parsed.data.title.toLowerCase() && (await titleTaken(parsed.data.title, [id])))
+    return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
+  // The form no longer has the staff note / extra instructions fields: keep whatever is saved.
+  const { description, instructions, ...rest } = parsed.data;
+  await prisma.assessment.update({
+    where: { id },
+    data: { ...rest, ...(fd.has("description") ? { description } : {}), ...(fd.has("instructions") ? { instructions } : {}) },
+  });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);
   revalidatePath("/console/assessments");
@@ -88,7 +124,13 @@ function parseSection(fd: FormData): SectionParse {
   const { easy, medium, hard, ...rest } = parsed.data;
   const mixTotal = easy + medium + hard;
   if (mixTotal > 0 && mixTotal !== rest.questionCount)
-    return { ok: false, state: { error: `Difficulty mix (${mixTotal}) must add up to the question count (${rest.questionCount}).` } };
+    return {
+      ok: false,
+      state: {
+        error: `Easy + Medium + Hard = ${mixTotal}, but each student gets ${rest.questionCount} question(s). Make them equal, or turn off the fixed split.`,
+        fields: { questionCount: "Must equal Easy + Medium + Hard" },
+      },
+    };
   return {
     ok: true,
     data: {

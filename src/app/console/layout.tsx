@@ -12,13 +12,13 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   const r = user.role;
   const items: NavItem[] = [
     can(r, "dashboard.view") && { href: "/console", label: "Dashboard", icon: "dashboard" },
-    can(r, "links.view") && { href: "/console/links", label: "Test links", icon: "links" },
+    // Staff who manage drives share links from Recruitment drives; HR (no drive access) gets the links page instead.
+    can(r, "links.view") && !can(r, "drives.manage") && { href: "/console/links", label: "Test links", icon: "links" },
     can(r, "drives.manage") && { href: "/console/drives", label: "Recruitment drives", icon: "drives" },
     can(r, "drives.manage") && { href: "/console/campus-requests", label: "Campus requests", icon: "campus" },
     can(r, "assessments.manage") && { href: "/console/assessments", label: "Test papers", icon: "assessments" },
     can(r, "banks.manage") && { href: "/console/banks", label: "Role question banks", icon: "banks" },
     can(r, "questions.manage") && { href: "/console/questions/by-drive", label: "Questions by drive", icon: "questions" },
-    can(r, "questions.generate") && { href: "/console/generate", label: "AI generator", icon: "generate" },
     can(r, "candidates.view") && { href: "/console/candidates", label: "Candidates", icon: "candidates" },
     can(r, "scores.review") && { href: "/console/review", label: "Review queue", icon: "review" },
     can(r, "candidates.view") && { href: "/console/scoreboard", label: "Scoreboard", icon: "scoreboard" },

@@ -22,3 +22,6 @@ next-env.d.ts
 .vscode/
 .env.*
 !.env.example
+
+# Uploaded images / videos (rich text). On the server set UPLOAD_DIR outside the app folder.
+uploads/

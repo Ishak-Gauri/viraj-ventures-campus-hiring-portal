@@ -6,7 +6,8 @@ import { can } from "@/lib/permissions";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { CopyLink } from "@/components/copy-link";
+import { ShareLink } from "@/components/share-link";
+import { redirect } from "next/navigation";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
 import { formatDateTime } from "@/lib/utils";
@@ -18,6 +19,8 @@ const PAGE_SIZE = 20;
 /** HR's page to copy and send each drive's candidate link. */
 export default async function LinksPage({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   const user = await requireStaff("links.view");
+  // Drive managers share links from the drives list
+  if (can(user.role, "drives.manage")) redirect("/console/drives");
   const sp = await searchParams;
   const page = pageOf(sp.page);
   const q = (sp.q ?? "").trim();
@@ -98,12 +101,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Promis
                       )}
                     </TD>
                     <TD>
-                      <div className="flex items-center gap-2">
-                        <CopyLink path={`/drive/${d.code}`} compact />
-                        <a href={`/drive/${d.code}`} target="_blank" rel="noreferrer" className="whitespace-nowrap text-xs font-medium text-slate-600 hover:text-brand-700">
-                          Open ↗
-                        </a>
-                      </div>
+                      <ShareLink path={`/drive/${d.code}`} title={d.name} live={live} />
                     </TD>
                   </TR>
                 );

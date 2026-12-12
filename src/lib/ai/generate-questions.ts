@@ -282,6 +282,7 @@ export async function generateQuestions(config: GenerateConfig, userId: string):
     const row = await prisma.question.create({
       data: {
         ...q,
+        topic: q.topic || config.topic,
         options: q.options as unknown as Prisma.InputJsonValue,
         rubric: (q.rubric ?? undefined) as unknown as Prisma.InputJsonValue | undefined,
         jobRoleId: config.jobRoleId || null,
