@@ -703,3 +703,57 @@ export async function deleteDriveWithCandidates(id: string) {
   revalidatePath("/console");
   revalidatePath("/console/candidates");
 }
+
+/**
+ * Test papers page → "Add to drive": the paper becomes a job role of the drive (role name = the
+ * paper's job role, else the paper's title). Rules:
+ *  - only published papers (students can only take published tests)
+ *  - never twice in one drive
+ *  - a role of the same name with no candidates gets this paper as its new test; with candidates it is left alone
+ *  - a drive that runs one common test and already has candidates is not changed
+ */
+export async function addPaperToDrive(assessmentId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  const user = await requireStaff("drives.manage");
+  const driveId = String(fd.get("driveId") ?? "").trim();
+  if (!driveId) return { error: "Choose a drive first." };
+  const [paper, drive] = await Promise.all([
+    prisma.assessment.findUnique({ where: { id: assessmentId }, select: { title: true, status: true, jobRole: { select: { name: true } } } }),
+    prisma.drive.findUnique({
+      where: { id: driveId },
+      select: {
+        name: true,
+        status: true,
+        assessmentId: true,
+        _count: { select: { candidates: true } },
+        roles: { select: { id: true, title: true, assessmentId: true, _count: { select: { candidates: true } } } },
+      },
+    }),
+  ]);
+  if (!paper) return { error: "This test paper no longer exists." };
+  if (!drive || drive.status === "ARCHIVED") return { error: "This drive no longer exists." };
+  if (paper.status !== "PUBLISHED" && paper.status !== "ACTIVE")
+    return { error: "Publish this test paper first (open it and click Publish), then add it to a drive." };
+  if (drive.assessmentId === assessmentId || drive.roles.some((r) => r.assessmentId === assessmentId))
+    return { error: `“${paper.title}” is already in “${drive.name}”.` };
+  if (!drive.roles.length && drive.assessmentId && drive._count.candidates > 0)
+    return { error: `“${drive.name}” runs one common test and students have already registered, so a job role cannot be added now.` };
+
+  const title = (paper.jobRole?.name ?? paper.title).slice(0, 120);
+  const same = drive.roles.find((r) => r.title.trim().toLowerCase() === title.toLowerCase());
+  let message: string;
+  if (same) {
+    if (same._count.candidates > 0)
+      return { error: `“${drive.name}” already has a “${same.title}” role with registered students, so its test cannot be replaced.` };
+    await prisma.driveRole.update({ where: { id: same.id }, data: { assessmentId } });
+    message = `“${same.title}” in “${drive.name}” now uses “${paper.title}”.`;
+  } else {
+    await prisma.driveRole.create({ data: { driveId, title, assessmentId, order: drive.roles.length } });
+    message = `Added to “${drive.name}” as the “${title}” role.`;
+  }
+  await audit({ type: "STAFF", id: user.id }, "drive.paper_added", { type: "Drive", id: driveId }, { assessmentId, title });
+  revalidatePath("/console/assessments");
+  revalidatePath(`/console/drives/${driveId}`);
+  revalidatePath("/console/drives");
+  revalidatePath("/");
+  return { ok: true, message };
+}

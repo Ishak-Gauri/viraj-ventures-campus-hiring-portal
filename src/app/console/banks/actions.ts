@@ -51,7 +51,12 @@ export async function updateRole(id: string, _: ActionState, fd: FormData): Prom
   try {
     await prisma.jobRole.update({
       where: { id },
-      data: { name: parsed.data.name, description: parsed.data.description || null, active: fd.get("active") === "on" },
+      // The description field is no longer on the form: keep whatever is saved (the AI still uses it as context).
+      data: {
+        name: parsed.data.name,
+        ...(fd.has("description") ? { description: parsed.data.description || null } : {}),
+        active: fd.get("active") === "on",
+      },
     });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return { error: "A role with this name already exists." };
