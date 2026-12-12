@@ -28,8 +28,6 @@ import { driveLive, assessmentLive } from "@/lib/drive-live";
 import { Trash2 } from "lucide-react";
 import { getSettings } from "@/lib/settings";
 import { describeDefaultRule } from "@/lib/proctoring";
-import { bankPools } from "@/lib/role-setup";
-import { countsFromSnapshot } from "@/lib/role-test-counts";
 
 export const metadata = { title: "Edit drive" };
 
@@ -43,7 +41,7 @@ export default async function EditDrivePage({
   await requireStaff("drives.manage");
   const { id } = await params;
   const { notice } = await searchParams;
-  const [drive, assessments, jobRoles] = await Promise.all([
+  const [drive, assessments] = await Promise.all([
     prisma.drive.findUnique({
       where: { id },
       include: {
@@ -76,25 +74,8 @@ export default async function EditDrivePage({
       },
       orderBy: { updatedAt: "desc" },
     }),
-    prisma.jobRole.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        _count: { select: { questions: { where: { status: "APPROVED" } } } },
-        assessments: {
-          where: { status: { in: ["PUBLISHED", "ACTIVE"] } },
-          orderBy: { publishedAt: "desc" },
-          take: 1,
-          select: { title: true, version: true, publishedSnapshot: true },
-        },
-      },
-    }),
   ]);
   if (!drive) notFound();
-  // How many usable questions every role's bank has for each part of a test (the most the admin can ask for).
-  const pools = await bankPools(jobRoles.map((r) => r.id));
 
   const now = new Date();
   const hasRoles = drive.roles.length > 0;
@@ -196,37 +177,10 @@ export default async function EditDrivePage({
           description="One drive can hire for many roles. Each role has its own test; candidates pick their role while registering and get only that role's questions."
         />
         <CardBody className="space-y-5">
-          <div className="rounded-lg border border-brand-200 bg-brand-50/40 p-4">
-            <p className="mb-3 text-sm font-semibold text-slate-900">
-              Quick add from role banks
-            </p>
-            <BankRolesForm
-              action={addRolesFromBanks.bind(null, drive.id)}
-              roles={jobRoles.map((r) => {
-                const liveTest = r.assessments[0];
-                const snap = (liveTest?.publishedSnapshot ?? null) as {
-                  totalQuestions?: number;
-                } | null;
-                return {
-                  id: r.id,
-                  name: r.name,
-                  approved: r._count.questions,
-                  liveTest: liveTest
-                    ? `${liveTest.title} (v${liveTest.version})`
-                    : null,
-                  inDrive: drive.roles.some(
-                    (dr) =>
-                      dr.title.trim().toLowerCase() === r.name.toLowerCase(),
-                  ),
-                  pools: pools[r.id],
-                  liveQuestions: snap?.totalQuestions ?? null,
-                  liveCounts: liveTest
-                    ? countsFromSnapshot(liveTest.publishedSnapshot)
-                    : null,
-                };
-              })}
-            />
-          </div>
+          <BankRolesForm
+            action={addRolesFromBanks.bind(null, drive.id)}
+            inDrive={drive.roles.map((dr) => dr.title.trim().toLowerCase())}
+          />
           {drive.roles.length > 0 && (
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
               {drive.roles.map((r) => {

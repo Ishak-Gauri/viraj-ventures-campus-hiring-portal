@@ -42,7 +42,7 @@ export function DriveForm({
   prefill,
   assessments,
   locked,
-  jobRoles,
+  rolePicker,
   defaultTabRule,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
@@ -51,8 +51,8 @@ export function DriveForm({
   prefill?: Partial<DriveFormValues>;
   assessments: { id: string; title: string; status: string; version: number }[];
   locked?: boolean;
-  /** Only on the New drive page: pick job roles right away. */
-  jobRoles?: RoleOption[];
+  /** Only on the New drive page: pick job roles right away (searched from the server). */
+  rolePicker?: boolean;
   /** The Settings rule in words, shown next to "Use the default". */
   defaultTabRule?: string;
 }) {
@@ -91,9 +91,9 @@ export function DriveForm({
       .replace(/^-+|-+$/g, "")
       .slice(0, 50)
       .replace(/-+$/g, "");
-  const [picked, setPicked] = useState<string[]>([]);
-  const pickedRoles = (jobRoles ?? []).filter((r) => picked.includes(r.id));
+  const [pickedRoles, setPickedRoles] = useState<RoleOption[]>([]);
   const usesRoles = pickedRoles.length > 0;
+  const jobRoles = rolePicker;
 
   return (
     <form action={formAction} className="space-y-6 pb-24">
@@ -195,10 +195,10 @@ export function DriveForm({
       {jobRoles && (
         <Section
           title="Job roles and tests"
-          description="Tick every role you are hiring for. Students pick one role when they register and take only that role's test."
+          description="Add every role you are hiring for. Students pick one role when they register and take only that role's test."
           flush
         >
-          <RolePicker roles={jobRoles} picked={picked} onChange={setPicked} />
+          <RolePicker picked={pickedRoles} onChange={setPickedRoles} />
           {!usesRoles && (
             <div className="border-t border-slate-200">
               <Row
@@ -239,7 +239,7 @@ export function DriveForm({
           <Row
             label="Work experience"
             htmlFor="minExperienceYears"
-            help={jobRoles ? "Applies to everyone. Tick job roles above to set it per role." : "Default for job roles without their own rule. Set a role's own rule under Job roles below."}
+            help={jobRoles ? "Applies to everyone. Add job roles above to set it per role." : "Default for job roles without their own rule. Set a role's own rule under Job roles below."}
           >
             <ExperienceRangePicker
               initialMin={values?.minExperienceYears ?? null}

@@ -8,16 +8,28 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import type { ActionState } from "@/lib/action-state";
+import { cleanName } from "@/lib/role-search";
 
 const schema = z.object({
-  name: z.string().trim().min(2, "Enter a role name").max(120),
+  name: z.string().transform(cleanName).pipe(z.string().min(2, "Enter a role name").max(120)),
   description: z.string().trim().max(1000).optional().default(""),
 });
+
+/** Role names are unique ignoring capitals ("Sales Executive" = "sales executive"). */
+async function nameTaken(name: string, exceptId?: string) {
+  const hit = await prisma.jobRole.findFirst({
+    where: { name: { equals: name, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { name: true },
+  });
+  return hit?.name ?? null;
+}
 
 export async function createRole(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("banks.manage");
   const parsed = schema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  const dup = await nameTaken(parsed.data.name);
+  if (dup) return { error: `A role bank named “${dup}” already exists. Open it from the list instead of creating a new one.` };
   let id: string;
   try {
     const r = await prisma.jobRole.create({ data: { name: parsed.data.name, description: parsed.data.description || null } });
@@ -34,6 +46,8 @@ export async function updateRole(id: string, _: ActionState, fd: FormData): Prom
   const user = await requireStaff("banks.manage");
   const parsed = schema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  const dup = await nameTaken(parsed.data.name, id);
+  if (dup) return { error: `Another role bank is already named “${dup}”. Choose a different name.` };
   try {
     await prisma.jobRole.update({
       where: { id },

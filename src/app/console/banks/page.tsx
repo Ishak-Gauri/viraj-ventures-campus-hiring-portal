@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Plus, Trash2 } from "lucide-react";
+import { ArrowRight, FilePlus2, Plus, Power, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -12,15 +12,22 @@ import { RoleForm } from "./role-forms";
 import { createRole, deleteRoleFromList, setRoleActive } from "./actions";
 
 export const metadata = { title: "Role banks" };
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 10;
+const STATUSES = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+] as const;
 
-export default async function BanksPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+export default async function BanksPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; status?: string }> }) {
   await requireStaff("banks.manage");
   const sp = await searchParams;
-  const q = (sp.q ?? "").trim();
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const status = STATUSES.some((x) => x.value === sp.status) ? sp.status! : "all";
   const page = pageOf(sp.page);
-  const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
-  const [roles, total, unassigned] = await Promise.all([
+  const byName = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
+  const where = { ...byName, ...(status === "active" ? { active: true } : status === "inactive" ? { active: false } : {}) };
+  const [roles, total, unassigned, activeCount, inactiveCount] = await Promise.all([
     prisma.jobRole.findMany({
       where,
       orderBy: [{ active: "desc" }, { name: "asc" }],
@@ -30,6 +37,8 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
     }),
     prisma.jobRole.count({ where }),
     prisma.question.count({ where: { jobRoleId: null, status: { not: "ARCHIVED" } } }),
+    prisma.jobRole.count({ where: { ...byName, active: true } }),
+    prisma.jobRole.count({ where: { ...byName, active: false } }),
   ]);
   const approved = await prisma.question.groupBy({
     by: ["jobRoleId"],
@@ -37,12 +46,20 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
     _count: { _all: true },
   });
   const approvedBy = new Map(approved.map((a) => [a.jobRoleId, a._count._all]));
+  const counts: Record<string, number> = { all: activeCount + inactiveCount, active: activeCount, inactive: inactiveCount };
+  const tabHref = (v: string) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (v !== "all") p.set("status", v);
+    const qs = p.toString();
+    return `/console/banks${qs ? `?${qs}` : ""}`;
+  };
 
   return (
     <>
       <PageHeader
         title="Role question banks"
-        description="A role bank is the store of ALL questions for one job role (e.g. 60 QA questions). Test papers pick from it — one bank can feed many tests (e.g. Round 1, Round 2)."
+        description="One bank per job role holds all its questions. Test papers draw their questions from a bank, and one bank can feed many tests."
       />
       {unassigned > 0 && (
         <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -50,10 +67,14 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
           <Link href="/console/questions?role=none" className="font-medium underline">Question bank</Link>.
         </div>
       )}
-      <details className="group mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" open={roles.length === 0}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-semibold text-slate-900 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-          <Plus className="h-4 w-4 text-brand-700 transition group-open:rotate-45" aria-hidden /> New role bank
-          <span className="text-sm font-normal text-slate-500">e.g. Full-stack Developer, Data Analyst, Sales Executive</span>
+      <details className="group mb-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card" open={counts.all === 0}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+          <span>
+            <span className="flex items-center gap-2 font-semibold text-slate-900">
+              <Plus className="h-4 w-4 text-brand-700 transition group-open:rotate-45" aria-hidden /> New role bank
+            </span>
+            <span className="mt-0.5 block text-sm text-slate-500">Names must be unique — e.g. Full-stack Developer, Data Analyst, Sales Executive.</span>
+          </span>
         </summary>
         <div className="max-w-2xl border-t border-slate-200 px-5 py-5">
           <RoleForm action={createRole} />
@@ -61,36 +82,57 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
       </details>
 
       <Card>
-        <div className="border-b border-slate-200 px-5 py-3">
-          <div className="max-w-xl">
-            <SearchBar placeholder="Search job role" value={q} />
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="w-full max-w-md">
+            <SearchBar placeholder="Search job role" value={q} keep={{ status: status === "all" ? undefined : status }} />
           </div>
+          <nav aria-label="Filter by status" className="inline-flex w-fit rounded-lg bg-slate-100 p-1 text-sm">
+            {STATUSES.map((t) => (
+              <Link
+                key={t.value}
+                href={tabHref(t.value)}
+                aria-current={status === t.value ? "page" : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                  status === t.value ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {t.label}
+                <span className="rounded-full bg-slate-200/70 px-1.5 text-xs tabular-nums text-slate-600">{counts[t.value].toLocaleString("en-IN")}</span>
+              </Link>
+            ))}
+          </nav>
         </div>
         {roles.length === 0 ? (
-          <EmptyState title={q ? `No role matches “${q}”` : "No job roles yet"} description="Create your first role bank above." />
+          <EmptyState
+            title={q ? `No role matches “${q}”` : status === "inactive" ? "No inactive roles" : "No job roles yet"}
+            description={q || status !== "all" ? "Clear the search or the filter to see all roles." : "Create your first role bank above."}
+          />
         ) : (
           <Table className="min-w-[860px] table-fixed">
             <colgroup>
+              <col className="w-16" />
               <col />
               <col className="w-36" />
               <col className="w-24" />
-              <col className="w-40" />
-              <col className="w-44" />
+              <col className="w-28" />
+              <col className="w-48" />
             </colgroup>
             <THead>
               <tr>
+                <TH className="text-center">S.No</TH>
                 <TH>Job role</TH>
-                <TH>Questions</TH>
+                <TH className="text-right">Questions</TH>
                 <TH className="text-right">Tests</TH>
                 <TH>Status</TH>
                 <TH className="text-right">Actions</TH>
               </tr>
             </THead>
             <TBody>
-              {roles.map((r) => {
-                const deletable = !r._count.questions && !r._count.assessments;
+              {roles.map((r, i) => {
+                const ok = approvedBy.get(r.id) ?? 0;
                 return (
-                  <TR key={r.id} className={r.active ? undefined : "opacity-70"}>
+                  <TR key={r.id} className={r.active ? undefined : "text-slate-500"}>
+                    <TD className="text-center tabular-nums text-slate-500">{(page - 1) * PAGE_SIZE + i + 1}</TD>
                     <TD>
                       <Link href={`/console/banks/${r.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{r.name}</Link>
                       {r.description && (
@@ -99,45 +141,22 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
                         </p>
                       )}
                     </TD>
-                    <TD className="text-sm">
-                      <span className="font-semibold tabular-nums text-emerald-700">{approvedBy.get(r.id) ?? 0}</span>
+                    <TD className="text-right text-sm">
+                      <span className={`font-semibold tabular-nums ${ok ? "text-emerald-700" : "text-slate-400"}`}>{ok}</span>
                       <span className="text-slate-500"> approved</span>
-                      <p className="text-xs text-slate-500">{r._count.questions} in total</p>
+                      <p className="text-xs tabular-nums text-slate-500">{r._count.questions} in total</p>
                     </TD>
                     <TD className="text-right tabular-nums">{r._count.assessments}</TD>
-                    <TD>
-                      <div className="flex flex-col items-start gap-1.5">
-                        {r.active ? <StatusBadge status="ACTIVE" /> : <Badge tone="slate">Inactive</Badge>}
-                        <form action={setRoleActive.bind(null, r.id, !r.active)}>
-                          <button
-                            className={
-                              r.active
-                                ? "h-7 rounded-md border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                                : "h-7 rounded-md border border-emerald-200 bg-white px-2 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
-                            }
-                          >
-                            {r.active ? "Make inactive" : "Make active"}
-                          </button>
-                        </form>
-                      </div>
-                    </TD>
+                    <TD>{r.active ? <StatusBadge status="ACTIVE" /> : <Badge tone="slate">Inactive</Badge>}</TD>
                     <TD className="text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <Link href={`/console/banks/${r.id}`} className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-brand-700 hover:underline">
-                          Open <ArrowRight className="h-4 w-4" />
+                      <div className="inline-flex items-center gap-1">
+                        <Link
+                          href={`/console/banks/${r.id}`}
+                          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Open <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
-                        <form action={deleteRoleFromList.bind(null, r.id)}>
-                          <ConfirmButton
-                            message={
-                              deletable
-                                ? `Delete the role "${r.name}"?`
-                                : `Delete the role "${r.name}"?\n\n• Its ${r._count.questions} question(s): unused ones are deleted, ones already used in a test are kept as inactive (so old results stay correct).\n• Its ${r._count.assessments} test(s) are kept but will have no job role.\n\nThis cannot be undone.`
-                            }
-                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" aria-label="Delete role" />
-                          </ConfirmButton>
-                        </form>
+                        <RowMenu role={r} deletable={!r._count.questions && !r._count.assessments} />
                       </div>
                     </TD>
                   </TR>
@@ -146,8 +165,47 @@ export default async function BanksPage({ searchParams }: { searchParams: Promis
             </TBody>
           </Table>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: status === "all" ? undefined : status }} />
       </Card>
+    </>
+  );
+}
+
+/** Row actions as icon buttons (each has a tooltip): new test paper, make active / inactive, delete. */
+function RowMenu({
+  role,
+  deletable,
+}: {
+  role: { id: string; name: string; active: boolean; _count: { questions: number; assessments: number } };
+  deletable: boolean;
+}) {
+  const icon = "grid h-8 w-8 place-items-center rounded-md text-slate-500 transition-colors";
+  return (
+    <>
+      <Link href={`/console/assessments/new?role=${role.id}`} className={`${icon} hover:bg-slate-100 hover:text-slate-900`} title="New test paper from this bank" aria-label={`New test paper for ${role.name}`}>
+        <FilePlus2 className="h-4 w-4" />
+      </Link>
+      <form action={setRoleActive.bind(null, role.id, !role.active)}>
+        <button
+          className={`${icon} ${role.active ? "hover:bg-amber-50 hover:text-amber-700" : "text-emerald-600 hover:bg-emerald-50"}`}
+          title={role.active ? "Make inactive (hide from pickers)" : "Make active"}
+          aria-label={role.active ? `Make ${role.name} inactive` : `Make ${role.name} active`}
+        >
+          <Power className="h-4 w-4" />
+        </button>
+      </form>
+      <form action={deleteRoleFromList.bind(null, role.id)}>
+        <ConfirmButton
+          message={
+            deletable
+              ? `Delete the role "${role.name}"?`
+              : `Delete the role "${role.name}"?\n\n• Its ${role._count.questions} question(s): unused ones are deleted, ones already used in a test are kept as inactive (so old results stay correct).\n• Its ${role._count.assessments} test(s) are kept but will have no job role.\n\nThis cannot be undone.`
+          }
+          className={`${icon} hover:bg-red-50 hover:text-red-600`}
+        >
+          <Trash2 className="h-4 w-4" aria-label={`Delete ${role.name}`} />
+        </ConfirmButton>
+      </form>
     </>
   );
 }

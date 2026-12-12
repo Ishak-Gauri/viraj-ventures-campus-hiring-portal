@@ -10,6 +10,7 @@ import { assessmentInputSchema, fieldErrors, sectionInputSchema } from "@/lib/va
 import { validateForPublish } from "@/lib/assessment-validate";
 import { invalidateBlueprint } from "@/lib/blueprint";
 import type { ActionState } from "@/lib/action-state";
+import { cleanName } from "@/lib/role-search";
 import type { DifficultyT } from "@/lib/types";
 
 const EDITABLE = ["DRAFT", "REVIEW"];
@@ -35,10 +36,25 @@ function parseAssessment(fd: FormData) {
   });
 }
 
+/**
+ * Test names are unique (ignoring capitals and extra spaces). Versions of one test (v1, v2 …) share
+ * a name, so `except` lists the tests that may keep it: the test itself when it is renamed.
+ */
+async function titleTaken(title: string, exceptIds: string[] = []): Promise<boolean> {
+  const hit = await prisma.assessment.findFirst({
+    where: { title: { equals: title, mode: "insensitive" }, ...(exceptIds.length ? { id: { notIn: exceptIds } } : {}) },
+    select: { id: true },
+  });
+  return !!hit;
+}
+const TITLE_TAKEN = "A test paper with this name already exists. Use a different name, e.g. add the round or year.";
+
 export async function createAssessment(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await requireStaff("assessments.manage");
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
+  parsed.data.title = cleanName(parsed.data.title);
+  if (await titleTaken(parsed.data.title)) return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
   const picks = [...new Set(fd.getAll("pick").map(String).filter(Boolean))].slice(0, 1000);
   const chosen = picks.length
     ? await prisma.question.findMany({
@@ -70,6 +86,11 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   await assertEditable(id);
   const parsed = parseAssessment(fd);
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
+  parsed.data.title = cleanName(parsed.data.title);
+  // Renamed? The new name must not belong to another test. (Keeping the name is always fine: versions share it.)
+  const current = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { title: true } });
+  if (current.title.toLowerCase() !== parsed.data.title.toLowerCase() && (await titleTaken(parsed.data.title, [id])))
+    return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
   await prisma.assessment.update({ where: { id }, data: parsed.data });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);

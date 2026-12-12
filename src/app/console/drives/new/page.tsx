@@ -6,8 +6,6 @@ import { DriveForm } from "../drive-form";
 import { saveDrive, saveDriveFromRequest } from "../actions";
 import { getSettings } from "@/lib/settings";
 import { describeDefaultRule } from "@/lib/proctoring";
-import { bankPools } from "@/lib/role-setup";
-import { countsFromSnapshot } from "@/lib/role-test-counts";
 
 export const metadata = { title: "New drive" };
 
@@ -36,29 +34,13 @@ export default async function NewDrivePage({
         ),
       }
     : undefined;
-  const [assessments, roles] = await Promise.all([
-    prisma.assessment.findMany({
-      where: { status: { not: "ARCHIVED" } },
-      select: { id: true, title: true, status: true, version: true },
-      orderBy: { updatedAt: "desc" },
-    }),
-    prisma.jobRole.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: {
-        id: true,
-        name: true,
-        _count: { select: { questions: { where: { status: "APPROVED" } } } },
-        assessments: {
-          where: { status: { in: ["PUBLISHED", "ACTIVE"] } },
-          orderBy: { publishedAt: "desc" },
-          take: 1,
-          select: { title: true, version: true, publishedSnapshot: true },
-        },
-      },
-    }),
-  ]);
-  const pools = await bankPools(roles.map((r) => r.id));
+  // Job roles are searched from the server inside the form (fast with 10,000+ role banks).
+  const assessments = await prisma.assessment.findMany({
+    where: { status: { in: ["PUBLISHED", "ACTIVE"] } },
+    select: { id: true, title: true, status: true, version: true },
+    orderBy: { title: "asc" },
+    take: 500,
+  });
   const defaultTabRule = describeDefaultRule(await getSettings());
   return (
     <>
@@ -75,23 +57,7 @@ export default async function NewDrivePage({
         prefill={prefill}
         defaultTabRule={defaultTabRule}
         assessments={assessments}
-        jobRoles={roles.map((r) => {
-          const live = r.assessments[0];
-          const snap = (live?.publishedSnapshot ?? null) as {
-            totalQuestions?: number;
-          } | null;
-          return {
-            id: r.id,
-            name: r.name,
-            approved: r._count.questions,
-            liveTest: live ? `${live.title} (v${live.version})` : null,
-            liveQuestions: snap?.totalQuestions ?? null,
-            liveCounts: live
-              ? countsFromSnapshot(live.publishedSnapshot)
-              : null,
-            pools: pools[r.id],
-          };
-        })}
+        rolePicker
       />
     </>
   );
