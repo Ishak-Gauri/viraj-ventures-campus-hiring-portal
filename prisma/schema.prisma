@@ -200,6 +200,9 @@ model DriveRole {
   description  String?
   assessmentId String
   assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  // Work experience needed for THIS role, in years (both null = use the drive's rule; 10 means 10 or more).
+  minExperienceYears Int?
+  maxExperienceYears Int?
   order        Int        @default(0)
   createdAt    DateTime   @default(now())
 

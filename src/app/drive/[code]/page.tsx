@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { experienceRuleText, yearsText } from "@/lib/eligibility";
+import { effectiveExperience, experienceRuleText, yearsText } from "@/lib/eligibility";
 import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
@@ -76,6 +76,13 @@ export default async function DrivePage({
       title: r.title,
       description: r.description,
       duration: r.assessment.durationMinutes,
+      // Experience for this role: its own rule, else the drive's (null text = anyone)
+      expMin: effectiveExperience(drive, r).min,
+      expMax: effectiveExperience(drive, r).max,
+      expText: (() => {
+        const e = effectiveExperience(drive, r);
+        return experienceRuleText(e.min, e.max) ?? "Anyone";
+      })(),
       questions:
         (
           (r.assessment.publishedSnapshot ?? null) as {
@@ -117,7 +124,15 @@ export default async function DrivePage({
     ...(drive.colleges.length ? ([["Colleges", drive.colleges.join(", ")]] as [string, string][]) : []),
     ...(drive.eligibleCourses.length ? ([["Courses", drive.eligibleCourses.join(", ")]] as [string, string][]) : []),
     ...(drive.graduationYears.length ? ([["Passing-out year", yearsText(drive.graduationYears)]] as [string, string][]) : []),
-    ...(expRule ? ([["Work experience", expRule]] as [string, string][]) : []),
+    ...(roles.length && new Set(roles.map((r) => r.expText)).size > 1
+      ? ([["Work experience", "Depends on the job role — see the Experience column in Job roles"]] as [string, string][])
+      : roles.length
+        ? roles[0].expText !== "Anyone"
+          ? ([["Work experience", roles[0].expText]] as [string, string][])
+          : []
+        : expRule
+          ? ([["Work experience", expRule]] as [string, string][])
+          : []),
   ];
   const rules = [
     "Use a laptop or desktop with a current Chrome, Edge, Firefox or Safari.",
@@ -222,7 +237,7 @@ export default async function DrivePage({
                 maxExperienceYears={drive.maxExperienceYears}
                 customFields={(drive.customFields as unknown as DriveCustomField[] | null) ?? []}
                 tabRule={tabRule}
-                roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions }))}
+                roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions, expMin: r.expMin, expMax: r.expMax }))}
               />
             )}
           </div>
@@ -244,7 +259,7 @@ export default async function DrivePage({
                     <p className="font-semibold text-ink">{r.title}</p>
                     {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-stone-600">{r.description}</p>}
                     <p className="mt-2 text-sm tabular-nums text-brand-800">
-                      {r.duration} min{r.questions ? ` · ${r.questions} questions` : ""}
+                      {r.duration} min{r.questions ? ` · ${r.questions} questions` : ""} · {r.expText}
                     </p>
                   </li>
                 ))}
@@ -254,6 +269,7 @@ export default async function DrivePage({
                 <thead>
                   <tr className="divide-x divide-white/10 bg-ink text-xs font-semibold text-brand-300">
                     <th scope="col" className="px-6 py-2.5 font-medium">Role</th>
+                    <th scope="col" className="w-40 px-4 py-2.5 font-medium">Experience</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Test time</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Questions</th>
                   </tr>
@@ -265,6 +281,7 @@ export default async function DrivePage({
                         <p className="font-semibold text-ink">{r.title}</p>
                         {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-stone-600">{r.description}</p>}
                       </td>
+                      <td className="px-4 py-4 text-stone-700">{r.expText}</td>
                       <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-brand-800">{r.duration} min</td>
                       <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-stone-700">{r.questions ?? "—"}</td>
                     </tr>

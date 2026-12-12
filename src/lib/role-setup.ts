@@ -338,6 +338,8 @@ export async function addJobRolesToDrive(
   userId: string,
   opts: RoleTestOptions = {},
   perRole: Record<string, RoleTestOptions> = {},
+  /** Work experience rule per job role id (both null = use the drive's rule). */
+  experience: Record<string, { min: number | null; max: number | null }> = {},
 ): Promise<AddRolesResult> {
   const out: AddRolesResult = {
     added: [],
@@ -379,6 +381,8 @@ export async function addJobRolesToDrive(
           title: role.name,
           description: role.description?.slice(0, 300) || null,
           assessmentId: a.id,
+          minExperienceYears: experience[role.id]?.min ?? null,
+          maxExperienceYears: experience[role.id]?.max ?? null,
           order: order++,
         },
       });

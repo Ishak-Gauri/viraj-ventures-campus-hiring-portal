@@ -8,7 +8,7 @@ import { audit } from "@/lib/audit";
 import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
 import { validateField } from "@/lib/registration-rules";
-import { experienceProblem } from "@/lib/eligibility";
+import { effectiveExperience, experienceProblem, hasOwnExperience } from "@/lib/eligibility";
 import { queueRegistrationMail } from "@/lib/mail/notify";
 
 export const dynamic = "force-dynamic";
@@ -36,8 +36,10 @@ export async function POST(req: Request) {
     // Role-wise tests: the chosen role decides which assessment the candidate takes.
     let assessment = drive.assessment;
     let roleId: string | null = null;
+    let chosenRole: (typeof drive.roles)[number] | null = null;
     if (drive.roles.length) {
       const role = drive.roles.find((r) => r.id === d.roleId);
+      chosenRole = role ?? null;
       if (!role) return jsonError(422, "Please select the job role you are applying for.", "VALIDATION", { fields: { roleId: "Select a role" } });
       assessment = role.assessment;
       roleId = role.id;
@@ -63,7 +65,14 @@ export async function POST(req: Request) {
       fields.course = "Your course is not eligible for this drive.";
     if (drive.graduationYears.length && !drive.graduationYears.includes(d.graduationYear))
       fields.graduationYear = "Your graduation year is not eligible for this drive.";
-    const expProblem = experienceProblem(d.experienceYears, drive.minExperienceYears, drive.maxExperienceYears);
+    // Work experience: the chosen role's own rule when it has one, otherwise the drive's.
+    const exp = effectiveExperience(drive, chosenRole);
+    const expProblem = experienceProblem(
+      d.experienceYears,
+      exp.min,
+      exp.max,
+      hasOwnExperience(chosenRole) && chosenRole ? `the ${chosenRole.title} role` : "this drive",
+    );
     if (expProblem) fields.experienceYears = expProblem;
     const custom = (drive.customFields as unknown as DriveCustomField[] | null) ?? [];
     const extra: Record<string, string> = {};

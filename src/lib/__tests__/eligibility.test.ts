@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidateYearChoices, experienceProblem, experienceRuleText, isYearRun, yearRange, yearsText } from "../eligibility";
+import { candidateYearChoices, effectiveExperience, experienceProblem, experienceRuleText, hasOwnExperience, isYearRun, yearRange, yearsText } from "../eligibility";
 import { experienceText } from "../experience-levels";
 import { driveInputSchema, registrationSchema } from "../validators";
 
@@ -69,4 +69,19 @@ test("registration: experience years 0–10, default fresher", () => {
   assert.equal(registrationSchema.parse(base).experienceYears, 0);
   assert.equal(registrationSchema.parse({ ...base, experienceYears: 8 }).experienceYears, 8);
   assert.equal(registrationSchema.safeParse({ ...base, experienceYears: 12 }).success, false);
+});
+
+test("job role experience rule overrides the drive rule", () => {
+  const drive = { minExperienceYears: 0, maxExperienceYears: 2 };
+  // Role without its own rule → the drive's rule
+  assert.equal(hasOwnExperience({ minExperienceYears: null, maxExperienceYears: null }), false);
+  assert.deepEqual(effectiveExperience(drive, { minExperienceYears: null, maxExperienceYears: null }), { min: 0, max: 2 });
+  assert.deepEqual(effectiveExperience(drive, null), { min: 0, max: 2 });
+  // Role with its own rule → that rule
+  const senior = { minExperienceYears: 5, maxExperienceYears: null };
+  assert.equal(hasOwnExperience(senior), true);
+  const r = effectiveExperience(drive, senior);
+  assert.deepEqual(r, { min: 5, max: null });
+  assert.equal(experienceProblem(6, r.min, r.max), null);
+  assert.match(experienceProblem(1, r.min, r.max, "QA Engineer") ?? "", /needed for QA Engineer/);
 });

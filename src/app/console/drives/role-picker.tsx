@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_TOTAL,
@@ -24,107 +23,109 @@ export interface RoleOption {
   liveQuestions?: number | null;
 }
 
-/** Pick one or more job roles for a drive. For each picked role the admin decides how many questions the test has and how many come from each part. */
-export function RolePicker({ roles }: { roles: RoleOption[] }) {
-  const [picked, setPicked] = useState<string[]>([]);
+/**
+ * Job roles for a new drive, as a table: tick the roles you are hiring for. Each ticked role opens a row
+ * where the admin sets how many questions its test has and how many come from each part.
+ * Controlled: the drive form keeps the ticked ids, so "Who can apply" can show one experience row per role.
+ */
+export function RolePicker({
+  roles,
+  picked,
+  onChange,
+}: {
+  roles: RoleOption[];
+  picked: string[];
+  onChange: (ids: string[]) => void;
+}) {
   if (!roles.length)
     return (
-      <p className="text-sm text-slate-500">
+      <p className="px-6 py-5 text-sm text-slate-600">
         No job roles yet.{" "}
-        <Link
-          href="/console/banks"
-          className="font-medium text-brand-700 hover:underline"
-        >
-          Create role question banks
+        <Link href="/console/banks" className="font-medium text-brand-700 hover:underline">
+          Create a role question bank
         </Link>{" "}
-        first, or pick one common test above.
+        first, or choose one common test below.
       </p>
     );
   const all = picked.length === roles.length;
+  const some = picked.length > 0 && !all;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-600">
-          {picked.length ? (
-            <b className="text-slate-900">{picked.length} role(s) selected</b>
-          ) : (
-            "Select the roles you are hiring for in this drive (you can pick many)."
-          )}
-        </p>
-        <button
-          type="button"
-          onClick={() => setPicked(all ? [] : roles.map((r) => r.id))}
-          className="text-sm font-medium text-brand-700 hover:underline"
-        >
-          {all ? "Clear all" : "Select all"}
-        </button>
+    <div>
+      {/* Head row */}
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)_8rem] items-center border-y border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 sm:grid-cols-[3rem_minmax(0,1fr)_9rem_minmax(0,1.2fr)]">
+        <label className="flex justify-center py-2.5">
+          <input
+            type="checkbox"
+            checked={all}
+            ref={(el) => {
+              if (el) el.indeterminate = some;
+            }}
+            onChange={() => onChange(all ? [] : roles.map((r) => r.id))}
+            aria-label={all ? "Clear all roles" : "Select all roles"}
+            className="h-4 w-4 accent-brand-700"
+          />
+        </label>
+        <span className="py-2.5">Job role</span>
+        <span className="py-2.5 text-right sm:text-left">Question bank</span>
+        <span className="hidden py-2.5 pr-6 sm:block">Test</span>
       </div>
-      <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+      <ul className="divide-y divide-slate-200">
         {roles.map((r) => {
           const on = picked.includes(r.id);
-          const hasTest = !!r.liveTest;
           const bankTotal = totalOf(r.pools);
           const tooFew = bankTotal < MIN_TOTAL || r.pools.core < 1;
-          // Starting numbers: the standard test's own numbers, else a sensible split of 26 (never more than the bank has).
-          const initial =
-            r.liveCounts ??
-            autoSplit(r.liveQuestions ?? DEFAULT_TOTAL, r.pools);
+          // Starting numbers: the standard test's own numbers, else a sensible split (never more than the bank has).
+          const initial = r.liveCounts ?? autoSplit(r.liveQuestions ?? DEFAULT_TOTAL, r.pools);
           return (
-            <div
-              key={r.id}
-              className={
-                on
-                  ? "rounded-xl border-2 border-brand-500 bg-brand-50/60 p-3"
-                  : "rounded-xl border-2 border-slate-200 bg-white p-3 hover:border-brand-300"
-              }
-            >
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  name="jobRoleIds"
-                  value={r.id}
-                  checked={on}
-                  onChange={(e) =>
-                    setPicked((p) =>
-                      e.target.checked
-                        ? [...p, r.id]
-                        : p.filter((x) => x !== r.id),
-                    )
-                  }
-                  className="mt-1 h-4 w-4 accent-brand-600"
-                />
-                <span className="min-w-0">
-                  <span className="block break-words font-semibold text-slate-900">
-                    {r.name}
+            <li key={r.id} className={on ? "bg-brand-50/50" : undefined}>
+              <label
+                className={`grid cursor-pointer grid-cols-[3rem_minmax(0,1fr)_8rem] items-center text-sm transition-colors sm:grid-cols-[3rem_minmax(0,1fr)_9rem_minmax(0,1.2fr)] ${on ? "" : "hover:bg-slate-50"}`}
+              >
+                <span className="flex justify-center py-3.5">
+                  <input
+                    type="checkbox"
+                    name="jobRoleIds"
+                    value={r.id}
+                    checked={on}
+                    onChange={(e) => onChange(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))}
+                    className="h-4 w-4 accent-brand-700"
+                  />
+                </span>
+                <span className="min-w-0 py-3.5 pr-3">
+                  <span className="block break-words font-medium text-slate-900">{r.name}</span>
+                  <span className={`block text-xs sm:hidden ${r.liveTest ? "text-slate-500" : "text-amber-700"}`}>
+                    {r.liveTest ? r.liveTest : "Test will be created on save"}
                   </span>
-                  <span className="block text-xs text-slate-500">
-                    {r.approved} approved question(s) in the bank
-                  </span>
-                  <span
-                    className={
-                      hasTest
-                        ? "block text-xs text-slate-600"
-                        : "block text-xs text-amber-700"
-                    }
-                  >
-                    {hasTest
-                      ? `Test: ${r.liveTest}${r.liveQuestions ? ` · ${r.liveQuestions} questions` : ""}`
-                      : "No test yet — one will be made automatically"}
-                  </span>
+                </span>
+                <span className="py-3.5 pr-4 text-right tabular-nums text-slate-700 sm:text-left">
+                  {r.approved} <span className="text-xs text-slate-500">approved</span>
+                </span>
+                <span className="hidden min-w-0 py-3.5 pr-6 sm:block">
+                  {r.liveTest ? (
+                    <span className="block truncate text-slate-700" title={r.liveTest}>
+                      {r.liveTest}
+                      {r.liveQuestions ? <span className="text-slate-500"> · {r.liveQuestions} questions</span> : null}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                      Created on save
+                    </span>
+                  )}
                 </span>
               </label>
 
-              {/* The admin decides: total questions + how many from each part */}
+              {/* Ticked: how many questions, and from which part of the bank */}
               {on && (
-                <div className="mt-3 border-t border-brand-200/70 pt-3">
+                <div className="border-t border-brand-200/70 px-4 pb-4 pt-3 sm:pl-12 sm:pr-6">
                   {tooFew ? (
-                    <p className="text-xs font-medium text-red-700">
-                      This bank does not have enough approved questions to make
-                      a test (it needs at least {MIN_TOTAL}, including
-                      role-knowledge questions). Add or approve questions first.
+                    <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                      This bank does not have enough approved questions for a test (at least {MIN_TOTAL}, including role-knowledge
+                      questions). Add or approve questions first.
                     </p>
                   ) : (
+                    <div className="max-w-2xl">
                     <QuestionCountFields
                       pools={r.pools}
                       initial={initial}
@@ -137,30 +138,34 @@ export function RolePicker({ roles }: { roles: RoleOption[] }) {
                       standard={r.liveCounts ?? null}
                       roleName={r.name}
                     />
+                    </div>
                   )}
                 </div>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
+
       {picked.length > 0 && (
-        <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-          Test time for new tests
-          <input
-            name="roleDurationMinutes"
-            type="number"
-            min={5}
-            max={600}
-            placeholder="auto"
-            className="h-9 w-24 rounded-md border border-slate-300 px-2 text-right text-sm"
-            aria-label="Test time in minutes"
-          />
-          minutes{" "}
-          <span className="text-xs text-slate-500">
-            (leave empty to set it automatically)
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 bg-slate-50/60 px-6 py-3.5 text-sm text-slate-700">
+          <label htmlFor="roleDurationMinutes" className="font-medium">
+            Duration for new tests
+          </label>
+          <span className="inline-flex items-center overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
+            <input
+              id="roleDurationMinutes"
+              name="roleDurationMinutes"
+              type="number"
+              min={5}
+              max={600}
+              placeholder="Auto"
+              className="h-9 w-20 border-0 px-2.5 text-right text-sm focus:outline-none"
+            />
+            <span className="border-l border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-500">min</span>
           </span>
-        </label>
+          <span className="text-xs text-slate-500">Leave blank to size it from the number of questions.</span>
+        </div>
       )}
     </div>
   );

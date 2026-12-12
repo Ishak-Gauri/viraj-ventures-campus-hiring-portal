@@ -40,6 +40,9 @@ interface Props {
     title: string;
     duration?: number | null;
     questions?: number | null;
+    /** Experience rule for this role (its own, or the drive's) */
+    expMin?: number | null;
+    expMax?: number | null;
   }[];
 }
 
@@ -64,7 +67,13 @@ export function CandidateEntry({
   const [busy, setBusy] = useState(false);
 
   const years = candidateYearChoices(graduationYears);
-  const expRule = experienceRuleText(minExperienceYears, maxExperienceYears);
+  // The experience rule follows the chosen job role (each role can have its own).
+  const [roleId, setRoleId] = useState(roles.length === 1 ? roles[0].id : "");
+  const chosen = roles.find((r) => r.id === roleId);
+  const expMin = chosen ? (chosen.expMin ?? null) : minExperienceYears;
+  const expMax = chosen ? (chosen.expMax ?? null) : maxExperienceYears;
+  const expRule = experienceRuleText(expMin, expMax);
+  const rolesDiffer = roles.length > 1 && new Set(roles.map((r) => `${r.expMin}-${r.expMax}`)).size > 1;
 
   // Clear the error when the user edits the corresponding field.
   function clearFieldError(key: string) {
@@ -179,8 +188,9 @@ export function CandidateEntry({
     } else {
       const problem = experienceProblem(
         Number(experience),
-        minExperienceYears,
-        maxExperienceYears,
+        expMin,
+        expMax,
+        chosen && rolesDiffer ? `the ${chosen.title} role` : "this drive",
       );
       if (problem) validationErrors.experienceYears = problem;
     }
@@ -368,19 +378,27 @@ export function CandidateEntry({
                     id="roleId"
                     name="roleId"
                     required
-                    defaultValue={roles.length === 1 ? roles[0].id : ""}
-                    onChange={() => clearFieldError("roleId")}
+                    value={roleId}
+                    onChange={(e) => {
+                      setRoleId(e.target.value);
+                      clearFieldError("roleId");
+                      clearFieldError("experienceYears");
+                    }}
                     {...inv("roleId")}
                   >
                     <option value="" disabled>
                       Select the role
                     </option>
 
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.title}
-                      </option>
-                    ))}
+                    {roles.map((r) => {
+                      const rule = rolesDiffer ? experienceRuleText(r.expMin, r.expMax) : null;
+                      return (
+                        <option key={r.id} value={r.id}>
+                          {r.title}
+                          {rule ? ` — ${rule}` : ""}
+                        </option>
+                      );
+                    })}
                   </Select>
                 </Field>
           </FormSection>
@@ -575,10 +593,12 @@ export function CandidateEntry({
               htmlFor="experienceYears"
               required
               hint={
-                expRule
-                  ? `This drive needs: ${expRule}`
+              rolesDiffer && !chosen
+                ? "Select your job role first — each role has its own experience rule."
+                : expRule
+                  ? `${chosen && rolesDiffer ? `${chosen.title} needs` : "This drive needs"}: ${expRule}`
                   : "Choose Fresher if you have not worked full-time yet."
-              }
+            }
               error={err("experienceYears")}
             >
               <Select

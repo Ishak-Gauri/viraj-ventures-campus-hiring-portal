@@ -84,6 +84,31 @@ function parseRoleCounts(
   return { perRole };
 }
 
+/** One experience select: "" = no limit, else 0–10 years. */
+function readYears(v: FormDataEntryValue | null): number | null | "bad" {
+  const t = String(v ?? "").trim();
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isInteger(n) && n >= 0 && n <= 10 ? n : "bad";
+}
+
+/** Work experience rule per ticked role (fields roleExpMin_<id>, roleExpMax_<id>). */
+function parseRoleExperience(
+  fd: FormData,
+  roleIds: string[],
+): { perRole: Record<string, { min: number | null; max: number | null }>; error?: string } {
+  const perRole: Record<string, { min: number | null; max: number | null }> = {};
+  for (const id of roleIds) {
+    const min = readYears(fd.get(`roleExpMin_${id}`));
+    const max = readYears(fd.get(`roleExpMax_${id}`));
+    if (min === "bad" || max === "bad") return { perRole, error: "Work experience must be between Fresher and 10+ years." };
+    if (min != null && max != null && min > max)
+      return { perRole, error: "For each job role, the maximum experience must be the same as or more than the minimum." };
+    perRole[id] = { min, max };
+  }
+  return { perRole };
+}
+
 /** "IIT Roorkee — Software Engineer 2027" → "iit-roorkee-software-engineer-2027" (unique). */
 async function autoCode(name: string, exceptId: string | null) {
   let base = name
@@ -160,6 +185,8 @@ export async function saveDrive(
     };
   const roleCounts = parseRoleCounts(fd, pickedRoles);
   if (roleCounts.error) return { error: roleCounts.error, fields: {} };
+  const roleExperience = parseRoleExperience(fd, pickedRoles);
+  if (roleExperience.error) return { error: roleExperience.error, fields: {} };
 
   if (d.status === "OPEN" && pickedRoles.length === 0) {
     const liveRoles = id
@@ -262,6 +289,7 @@ export async function saveDrive(
       user.id,
       roleMins ? { durationMinutes: roleMins } : {},
       roleCounts.perRole,
+      roleExperience.perRole,
     );
     const live = await prisma.driveRole.count({
       where: {
@@ -393,6 +421,27 @@ export async function addRole(
       ? "Role added."
       : "Role added. Publish its assessment so candidates can choose it.",
   };
+}
+
+/** Edit page: set (or clear) the work experience rule of one job role in a drive. */
+export async function updateRoleExperience(
+  driveId: string,
+  roleId: string,
+  _: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const user = await requireStaff("drives.manage");
+  const min = readYears(fd.get("minExperienceYears"));
+  const max = readYears(fd.get("maxExperienceYears"));
+  if (min === "bad" || max === "bad") return { error: "Work experience must be between Fresher and 10+ years." };
+  if (min != null && max != null && min > max) return { error: "Maximum must be the same as or more than the minimum." };
+  const role = await prisma.driveRole.findFirst({ where: { id: roleId, driveId }, select: { title: true } });
+  if (!role) return { error: "This job role is no longer in the drive." };
+  await prisma.driveRole.update({ where: { id: roleId }, data: { minExperienceYears: min, maxExperienceYears: max } });
+  await audit({ type: "STAFF", id: user.id }, "drive.role_experience", { type: "Drive", id: driveId }, { title: role.title, min, max });
+  revalidatePath(`/console/drives/${driveId}`);
+  revalidatePath("/");
+  return { ok: true };
 }
 
 export async function deleteRole(driveId: string, roleId: string) {
