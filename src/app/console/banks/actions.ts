@@ -129,3 +129,42 @@ export async function deleteRoleFromList(id: string) {
   revalidatePath("/console/assessments");
   revalidatePath("/console/questions");
 }
+
+type BankStatus = "APPROVED" | "REJECTED" | "ARCHIVED" | "DELETE";
+
+/** Run a status change for questions of a role bank; errors come back as a notice on the bank page. */
+async function runBankQuestions(roleId: string, ids: string[], status: BankStatus, back: string) {
+  const { setQuestionStatus, deleteQuestions } = await import("../questions/actions");
+  let notice: string;
+  try {
+    if (!ids.length) notice = "Select at least one question first.";
+    else {
+      if (status === "DELETE") await deleteQuestions(ids);
+      else await setQuestionStatus(ids, status);
+      const n = ids.length === 1 ? "1 question" : `${ids.length} questions`;
+      notice =
+        status === "APPROVED" ? `${n} activated — ready to use in tests.`
+        : status === "ARCHIVED" ? `${n} made inactive.`
+        : status === "REJECTED" ? `${n} rejected.`
+        : `${n} deleted (questions already used in a test were made inactive instead).`;
+    }
+  } catch (err) {
+    notice = err instanceof Error ? err.message : "Could not update the questions.";
+  }
+  revalidatePath(`/console/banks/${roleId}`);
+  const qs = new URLSearchParams(back.startsWith("?") ? back.slice(1) : back);
+  qs.set("notice", notice);
+  redirect(`/console/banks/${roleId}?${qs.toString()}`);
+}
+
+/** Bulk bar on the role bank page: fields ids[] and status (APPROVED | REJECTED | ARCHIVED | DELETE). */
+export async function bankBulkAction(roleId: string, fd: FormData) {
+  const status = String(fd.get("status")) as BankStatus;
+  if (!["APPROVED", "REJECTED", "ARCHIVED", "DELETE"].includes(status)) return;
+  await runBankQuestions(roleId, fd.getAll("ids").map(String).filter(Boolean), status, String(fd.get("back") ?? ""));
+}
+
+/** One row's Activate / Make inactive / Delete button on the role bank page. */
+export async function bankRowAction(roleId: string, id: string, status: BankStatus, fd: FormData) {
+  await runBankQuestions(roleId, [id], status, String(fd.get("back") ?? ""));
+}

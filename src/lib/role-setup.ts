@@ -47,7 +47,11 @@ function validQuestion(q: Question) {
 /** Largest group of questions sharing the same marks (random selection needs uniform marks). */
 function biggestByMarks(qs: Question[]) {
   const groups = new Map<number, Question[]>();
-  for (const q of qs) groups.set(q.marks, [...(groups.get(q.marks) ?? []), q]);
+  for (const q of qs) {
+    const g = groups.get(q.marks);
+    if (g) g.push(q);
+    else groups.set(q.marks, [q]);
+  }
   return [...groups.values()].sort((a, b) => b.length - a.length)[0] ?? [];
 }
 
@@ -71,13 +75,28 @@ export async function bankPools(
   const out: Record<string, SectionCounts> = {};
   for (const id of jobRoleIds) out[id] = { core: 0, aptitude: 0, written: 0 };
   if (!jobRoleIds.length) return out;
-  const qs = await prisma.question.findMany({
+  // Only the fields the pool check needs (not the question text), so 10,000-question banks stay light.
+  const qs = (await prisma.question.findMany({
     where: { jobRoleId: { in: jobRoleIds }, status: "APPROVED" },
-  });
+    select: {
+      jobRoleId: true,
+      type: true,
+      flags: true,
+      rubric: true,
+      expectedAnswer: true,
+      marks: true,
+      options: true,
+      correctOptionIds: true,
+      subject: true,
+    },
+  })) as unknown as Question[];
   const byRole = new Map<string, Question[]>();
-  for (const q of qs)
-    if (q.jobRoleId)
-      byRole.set(q.jobRoleId, [...(byRole.get(q.jobRoleId) ?? []), q]);
+  for (const q of qs) {
+    if (!q.jobRoleId) continue;
+    const list = byRole.get(q.jobRoleId);
+    if (list) list.push(q);
+    else byRole.set(q.jobRoleId, [q]);
+  }
   for (const [id, list] of byRole) {
     const p = splitPools(list);
     out[id] = {

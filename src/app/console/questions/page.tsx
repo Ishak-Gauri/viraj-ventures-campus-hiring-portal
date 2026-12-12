@@ -66,8 +66,8 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
         description={`${counts.APPROVED ?? 0} approved · ${counts.DRAFT ?? 0} awaiting review · ${counts.ARCHIVED ?? 0} archived`}
         actions={
           <>
-            <LinkButton href="/console/generate" variant="outline">
-              <Sparkles className="h-4 w-4" /> Generate with AI
+            <LinkButton href="/console/banks" variant="outline">
+              <Sparkles className="h-4 w-4" /> Generate with AI (in a role bank)
             </LinkButton>
             <LinkButton href="/console/questions/new">
               <Plus className="h-4 w-4" /> New question

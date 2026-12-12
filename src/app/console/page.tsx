@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { Prisma } from "@prisma/client";
-import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trash2, Trophy, UserPlus, Users, XCircle } from "lucide-react";
+import { BriefcaseBusiness, CalendarCheck, CalendarX, CheckCircle2, ClipboardCheck, Clock, FileText, Hourglass, PlayCircle, Trophy, UserPlus, Users, XCircle } from "lucide-react";
 import { CopyLink } from "@/components/copy-link";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { Card, CardBody, CardHeader, PageHeader, StatCard } from "@/components/ui/card";
+import { Card, CardHeader, PageHeader, StatCard } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DriveFilter } from "@/components/drive-filter";
@@ -14,8 +14,6 @@ import { formatDateTime, pct } from "@/lib/utils";
 import { denseRank } from "@/lib/leaderboard";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { DecisionSelect } from "./candidates/decision-select";
-import { deleteCandidateQuick } from "./candidates/actions";
-import { ConfirmButton } from "@/components/confirm-button";
 
 export const metadata = { title: "Dashboard" };
 
@@ -88,29 +86,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     prisma.drive.count({ where: { status: "OPEN", OR: [{ endsAt: null }, { endsAt: { gt: nowTs } }] } }),
     prisma.drive.count({ where: { OR: [{ status: "CLOSED" }, { status: "OPEN", endsAt: { lte: nowTs } }] } }),
   ]);
-  const [drives, byState, byRec, pendingReview, recent, buckets] = await Promise.all([
+  const [drives, byState, byRec, pendingReview] = await Promise.all([
     prisma.drive.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true }, orderBy: { createdAt: "desc" } }),
     prisma.attempt.groupBy({ by: ["state"], where, _count: { _all: true } }),
     prisma.attempt.groupBy({ by: ["recommendation"], where: { ...where, state: "EVALUATED" }, _count: { _all: true } }),
     prisma.attemptQuestion.count({ where: { evalStatus: { in: ["NEEDS_REVIEW", "AI_FAILED"] }, attempt: where } }),
-    prisma.attempt.findMany({
-      where: { ...where, submittedAt: { not: null } },
-      orderBy: { submittedAt: "desc" },
-      take: 5,
-      select: {
-        id: true,
-        submittedAt: true,
-        percentage: true,
-        state: true,
-        recommendation: true,
-        candidate: { select: { id: true, fullName: true, college: true, drive: { select: { name: true } }, role: { select: { title: true } } } },
-      },
-    }),
-    prisma.$queryRaw<{ bucket: number; n: bigint }[]>`
-      SELECT LEAST(width_bucket(a.percentage, 0, 100, 10), 10) AS bucket, count(*) AS n
-      FROM "Attempt" a JOIN "Candidate" c ON c.id = a."candidateId"
-      WHERE a.state = 'EVALUATED' ${drive ? Prisma.sql`AND c."driveId" = ${drive}` : Prisma.empty} ${roleSel ? Prisma.sql`AND c."roleId" = ${roleSel.id}` : Prisma.empty}
-      GROUP BY 1 ORDER BY 1`,
   ]);
 
   // Drive × role breakdown (respects the drive / role filter)
@@ -154,8 +134,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const registered = Object.values(s).reduce((a, b) => a + b, 0);
   const started = registered - (s.REGISTERED ?? 0);
   const completed = (s.SUBMITTED ?? 0) + (s.EVALUATING ?? 0) + (s.EVALUATED ?? 0);
-  const dist = Array.from({ length: 10 }, (_, i) => Number(buckets.find((b) => Number(b.bucket) === i + 1)?.n ?? 0));
-  const maxDist = Math.max(1, ...dist);
 
   return (
     <>
@@ -278,7 +256,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <StatCard
             label="Open campus drives"
             value={openDrives}
-            hint={`${s.IN_PROGRESS ?? 0} candidate(s) taking a test now · ${started} started`}
+            hint={`${s.IN_PROGRESS ?? 0} taking a test right now`}
             icon={<CalendarCheck className="h-5 w-5" />}
             tone="amber"
           />
@@ -287,7 +265,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <StatCard
             label="Closed campus drives"
             value={closedDrives}
-            hint={`${completed} test(s) completed${registered ? ` · ${((completed / registered) * 100).toFixed(1)}% completion` : ""}`}
+            hint="Registration has ended"
             icon={<CalendarX className="h-5 w-5" />}
             tone="green"
           />
@@ -409,7 +387,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <Card className="mt-6">
         <CardHeader
           title="Students by drive and job role"
-          description="Click any number to see those students."
+          description="Click any number to see those students. Full analytics are in Drive reports and the Scoreboard."
         />
         {bdRows.length === 0 ? (
           <p className="p-6 text-sm text-slate-500">No students have registered yet.</p>
@@ -427,7 +405,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               </tr>
             </THead>
             <TBody>
-              {bdRows.map((row) => (
+              {bdRows.slice(0, 6).map((row) => (
                 <TR key={`${row.driveId}-${row.role}`}>
                   <TD className="font-medium text-slate-900">{row.drive}</TD>
                   <TD>{row.role}</TD>
@@ -455,94 +433,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </TBody>
           </Table>
         )}
+        {bdRows.length > 6 && (
+          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/60 px-5 py-3 text-sm">
+            <span className="text-slate-500">Showing 6 of {bdRows.length} rows</span>
+            <Link href="/console/reports" className="font-medium text-brand-700 hover:underline">
+              See all in Drive reports →
+            </Link>
+          </div>
+        )}
       </Card>
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-5">
-        <Card className="xl:col-span-2">
-          <CardHeader title="Score distribution" description="Evaluated candidates by overall percentage" />
-          <CardBody>
-            <div className="flex h-48 items-end gap-1.5" role="img" aria-label="Histogram of candidate scores">
-              {dist.map((n, i) => (
-                <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                  <span className="text-[10px] tabular-nums text-slate-500">{n || ""}</span>
-                  <div className="w-full rounded-t bg-brand-500/80" style={{ height: `${(n / maxDist) * 100}%`, minHeight: n ? 4 : 0 }} />
-                </div>
-              ))}
-            </div>
-            <div className="mt-1 flex gap-1.5 text-[10px] text-slate-500">
-              {dist.map((_, i) => (
-                <span key={i} className="flex-1 text-center">
-                  {i * 10}
-                </span>
-              ))}
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card className="xl:col-span-3">
-          <CardHeader
-            title="Latest submissions"
-            actions={
-              can(user.role, "candidates.view") && (
-                <Link href={listHref()} className="text-sm font-medium text-brand-700 hover:underline">
-                  View all →
-                </Link>
-              )
-            }
-          />
-          {recent.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">No submissions yet.</p>
-          ) : (
-            <Table className="min-w-[760px]">
-              <THead>
-                <tr>
-                  <TH>Candidate</TH>
-                  <TH>Drive / role</TH>
-                  <TH>Submitted</TH>
-                  <TH>Score</TH>
-                  <TH>Result</TH>
-                  {can(user.role, "candidates.delete") && <TH className="text-right">Delete</TH>}
-                </tr>
-              </THead>
-              <TBody>
-                {recent.map((a) => (
-                  <TR key={a.id}>
-                    <TD>
-                      {can(user.role, "candidates.view") ? (
-                        <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">
-                          {a.candidate.fullName}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{a.candidate.fullName}</span>
-                      )}
-                      <p className="text-xs text-slate-500">{a.candidate.college}</p>
-                    </TD>
-                    <TD>
-                      <p className="text-sm text-slate-800">{a.candidate.drive.name}</p>
-                      {a.candidate.role && <p className="text-xs text-slate-500">{a.candidate.role.title}</p>}
-                    </TD>
-                    <TD className="text-xs">{formatDateTime(a.submittedAt)}</TD>
-                    <TD className="tabular-nums">{pct(a.percentage)}</TD>
-                    <TD><StatusBadge status={a.state} /></TD>
-                    {can(user.role, "candidates.delete") && (
-                      <TD className="text-right">
-                        <form action={deleteCandidateQuick.bind(null, a.candidate.id)}>
-                          <ConfirmButton
-                            message={`Delete ${a.candidate.fullName} and their test answers? This cannot be undone.`}
-                            className="inline-grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-4 w-4" aria-label="Delete candidate" />
-                          </ConfirmButton>
-                        </form>
-                      </TD>
-                    )}
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </Card>
-      </div>
 
       {pendingReview > 0 && can(user.role, "scores.review") && (
         <Link

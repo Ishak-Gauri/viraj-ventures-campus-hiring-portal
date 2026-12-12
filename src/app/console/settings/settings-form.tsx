@@ -280,7 +280,7 @@ export function SettingsForm({
                   AI question generation
                 </span>
                 <span className="block text-xs leading-relaxed text-slate-500">
-                  AI generator, PDF/Word → questions and "AI fill" in sections.
+                  "Generate with AI" in role banks (topic or PDF/Word) and "AI fill" in test sections.
                 </span>
               </span>
             </label>
