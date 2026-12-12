@@ -8,7 +8,8 @@ import { formatDateTime } from "@/lib/utils";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
 import { openDriveByCode } from "./actions";
-import { DriveFilters, SIZES, SORTS } from "./drive-filters";
+import { DriveFilters } from "./drive-filters";
+import { SIZES, SORTS } from "./drive-list-options";
 
 export const dynamic = "force-dynamic";
 

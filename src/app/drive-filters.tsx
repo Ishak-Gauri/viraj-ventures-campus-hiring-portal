@@ -4,12 +4,7 @@ import { useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
-export const SORTS = [
-  { value: "closing", label: "Closing soon" },
-  { value: "newest", label: "Newest" },
-  { value: "name", label: "Name A–Z" },
-] as const;
-export const SIZES = [20, 50, 100] as const;
+import { SIZES, SORTS } from "./drive-list-options";
 
 /** Role / closing-soon / sort / page-size controls for the public drive list. Keeps every other URL param. */
 export function DriveFilters({
