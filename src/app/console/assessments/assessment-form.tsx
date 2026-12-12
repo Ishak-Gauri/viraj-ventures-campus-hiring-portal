@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { QuestionPicker } from "./question-picker";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Checkbox, Field, FormAlert, Input, Textarea } from "@/components/ui/form";
+import { Checkbox, Field, FormAlert, Input } from "@/components/ui/form";
 import { RoleCombobox } from "@/components/role-combobox";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { ActionState } from "@/lib/action-state";
@@ -45,7 +45,7 @@ export function AssessmentForm({
   const f = state.fields ?? {};
   return (
     <form action={formAction}>
-      <fieldset disabled={readOnly} className="space-y-6">
+      <fieldset disabled={readOnly} className="min-w-0 space-y-6">
         {readOnly && <FormAlert tone="info">Read-only: this version is published. Make a new version to change it.</FormAlert>}
         {state.error && <FormAlert>{state.error}</FormAlert>}
         {state.message && <FormAlert tone="success">{state.message}</FormAlert>}
@@ -68,12 +68,6 @@ export function AssessmentForm({
               </Field>
               <Field label="Test name" htmlFor="title" required error={f.title} hint="Must be unique across all test papers, e.g. QA Engineer — Campus Round 1, 2027.">
                 <Input id="title" name="title" defaultValue={values?.title} required maxLength={160} placeholder="e.g. QA Engineer — Campus Round 1, 2027" />
-              </Field>
-              <Field label="Note for staff (not shown to students)" htmlFor="description">
-                <Textarea id="description" name="description" rows={3} defaultValue={values?.description} />
-              </Field>
-              <Field label="Extra instructions for students" htmlFor="instructions" hint="Shown before the test starts, after the standard rules.">
-                <Textarea id="instructions" name="instructions" rows={4} defaultValue={values?.instructions} />
               </Field>
             </CardBody>
           </Card>

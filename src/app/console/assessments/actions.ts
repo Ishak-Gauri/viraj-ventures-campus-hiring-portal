@@ -91,7 +91,12 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   const current = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { title: true } });
   if (current.title.toLowerCase() !== parsed.data.title.toLowerCase() && (await titleTaken(parsed.data.title, [id])))
     return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
-  await prisma.assessment.update({ where: { id }, data: parsed.data });
+  // The form no longer has the staff note / extra instructions fields: keep whatever is saved.
+  const { description, instructions, ...rest } = parsed.data;
+  await prisma.assessment.update({
+    where: { id },
+    data: { ...rest, ...(fd.has("description") ? { description } : {}), ...(fd.has("instructions") ? { instructions } : {}) },
+  });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);
   revalidatePath("/console/assessments");
