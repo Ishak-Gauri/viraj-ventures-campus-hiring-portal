@@ -34,7 +34,7 @@ export function DriveFilters({
   };
 
   const select =
-    "h-10 rounded-lg border border-slate-300 bg-white pl-3 pr-8 text-sm text-slate-800 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10";
+    "h-10 rounded-lg border border-[#dccdaf] bg-[#fffdf9] pl-3 pr-8 text-sm text-stone-800 shadow-sm focus:border-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/25";
 
   return (
     <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
@@ -54,11 +54,11 @@ export function DriveFilters({
         onClick={() => set("soon", soon ? null : "1")}
         className={
           soon
-            ? "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-brand-300/60 bg-brand-300/15 px-3.5 text-sm font-medium text-brand-200 sm:col-auto"
-            : "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-white/[0.14] bg-white/[0.04] px-3.5 text-sm font-medium text-slate-300 transition-colors hover:border-white/25 hover:text-white sm:col-auto"
+            ? "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-ink bg-ink px-3.5 text-sm font-semibold text-brand-300 sm:col-auto"
+            : "col-span-2 inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#dccdaf] bg-[#fffdf9] px-3.5 text-sm font-medium text-stone-700 shadow-sm transition-colors hover:border-brand-600 hover:text-ink sm:col-auto"
         }
       >
-        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${soon ? "bg-brand-300" : "bg-slate-500"}`} />
+        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${soon ? "bg-brand-300" : "bg-brand-600"}`} />
         Closing this week
       </button>
 
@@ -76,7 +76,7 @@ export function DriveFilters({
         ))}
       </select>
 
-      {pending && <Loader2 className="h-4 w-4 animate-spin text-brand-300" aria-label="Updating" />}
+      {pending && <Loader2 className="h-4 w-4 animate-spin text-brand-700" aria-label="Updating" />}
     </div>
   );
 }

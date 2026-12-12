@@ -142,13 +142,13 @@ export default async function DrivePage({
       value: `${drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}${drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}`,
     },
   ];
-  const box = "overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-soft";
-  const boxHead = "border-b border-white/[0.08] px-6 py-5";
+  const box = "overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]";
+  const boxHead = "border-b border-[#e6d9bf] px-6 py-5";
 
   return (
     <PublicShell dark>
       {/* Page header */}
-      <section className="relative border-b border-white/[0.08] bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)] text-white">
+      <section className="relative border-b border-brand-300/30 bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)] text-white">
         <div className={`${PUBLIC_CONTAINER} pb-10 pt-8 sm:pb-12 sm:pt-10`}>
           <nav aria-label="Breadcrumb" className="text-sm text-slate-400">
             <ol className="flex flex-wrap items-center gap-1.5">
@@ -193,9 +193,9 @@ export default async function DrivePage({
         <div className="lg:order-2">
           <div className="lg:sticky lg:top-24">
             {mine && (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
-              <div className="rounded-2xl border border-brand-300/25 bg-ink-soft p-6">
-                <h2 className="text-lg font-semibold text-white">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
-                <p className="mt-1 text-sm text-slate-400">
+              <div className="rounded-2xl border border-brand-300 bg-[#fffcf6] p-6">
+                <h2 className="text-lg font-semibold text-ink">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
+                <p className="mt-1 text-sm text-stone-600">
                   You are already registered for this drive on this browser
                   {mine.candidate.candidateCode ? ` (Candidate ID ${mine.candidate.candidateCode})` : ""}.
                 </p>
@@ -204,9 +204,9 @@ export default async function DrivePage({
                 </LinkButton>
               </div>
             ) : closed ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-ink-soft p-6">
-                <h2 className="text-lg font-semibold text-white">{notStarted ? "Registration has not opened yet" : "Registration is closed"}</h2>
-                <p className="mt-1 text-sm text-slate-400">
+              <div className="rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] p-6">
+                <h2 className="text-lg font-semibold text-ink">{notStarted ? "Registration has not opened yet" : "Registration is closed"}</h2>
+                <p className="mt-1 text-sm text-stone-600">
                   {notStarted && drive.startsAt
                     ? `You can register from ${formatDateTime(drive.startsAt)}.`
                     : "This drive is no longer accepting registrations. Contact the recruitment team if you think this is a mistake."}
@@ -232,18 +232,18 @@ export default async function DrivePage({
           {roles.length > 0 && (
             <section aria-labelledby="roles-title" className={box}>
               <div className={boxHead}>
-                <h2 id="roles-title" className="text-lg font-semibold tracking-tight text-white">
+                <h2 id="roles-title" className="text-lg font-semibold tracking-tight text-ink">
                   Job roles
                 </h2>
-                <p className="mt-1 text-sm text-slate-400">Each role has its own test. You choose one role when you register.</p>
+                <p className="mt-1 text-sm text-stone-600">Each role has its own test. You choose one role when you register.</p>
               </div>
               {/* Phones: stacked rows */}
-              <ul className="divide-y divide-white/[0.07] sm:hidden">
+              <ul className="divide-y divide-[#efe5d1] sm:hidden">
                 {roles.map((r) => (
                   <li key={r.id} className="px-5 py-4">
-                    <p className="font-semibold text-white">{r.title}</p>
-                    {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-slate-400">{r.description}</p>}
-                    <p className="mt-2 text-sm tabular-nums text-brand-200">
+                    <p className="font-semibold text-ink">{r.title}</p>
+                    {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-stone-600">{r.description}</p>}
+                    <p className="mt-2 text-sm tabular-nums text-brand-800">
                       {r.duration} min{r.questions ? ` · ${r.questions} questions` : ""}
                     </p>
                   </li>
@@ -252,21 +252,21 @@ export default async function DrivePage({
               {/* Larger screens: a real table with column lines */}
               <table className="hidden w-full text-left text-sm sm:table">
                 <thead>
-                  <tr className="divide-x divide-white/[0.07] border-b border-white/[0.08] bg-white/[0.025] text-xs font-medium text-slate-400">
+                  <tr className="divide-x divide-white/10 bg-ink text-xs font-semibold text-brand-300">
                     <th scope="col" className="px-6 py-2.5 font-medium">Role</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Test time</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Questions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.07]">
+                <tbody className="divide-y divide-[#efe5d1]">
                   {roles.map((r) => (
-                    <tr key={r.id} className="divide-x divide-white/[0.07] align-top transition-colors hover:bg-white/[0.02]">
+                    <tr key={r.id} className="divide-x divide-[#efe5d1] align-top transition-colors hover:bg-brand-50">
                       <td className="px-6 py-4">
-                        <p className="font-semibold text-white">{r.title}</p>
-                        {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-slate-400">{r.description}</p>}
+                        <p className="font-semibold text-ink">{r.title}</p>
+                        {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-stone-600">{r.description}</p>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-brand-200">{r.duration} min</td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-300">{r.questions ?? "—"}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-brand-800">{r.duration} min</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-stone-700">{r.questions ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -276,14 +276,14 @@ export default async function DrivePage({
 
           {eligibility.length > 0 && (
             <section aria-labelledby="elig-title" className={box}>
-              <h2 id="elig-title" className={`${boxHead} text-lg font-semibold tracking-tight text-white`}>
+              <h2 id="elig-title" className={`${boxHead} text-lg font-semibold tracking-tight text-ink`}>
                 Who can apply
               </h2>
-              <dl className="divide-y divide-white/[0.07] text-sm">
+              <dl className="divide-y divide-[#efe5d1] text-sm">
                 {eligibility.map(([k, v]) => (
                   <div key={k} className="grid sm:grid-cols-[11rem_minmax(0,1fr)]">
-                    <dt className="px-6 pb-1 pt-3 font-medium text-slate-500 sm:border-r sm:border-white/[0.07] sm:bg-white/[0.02] sm:py-3.5">{k}</dt>
-                    <dd className="break-words px-6 pb-3 pt-0 font-medium text-white sm:py-3.5">{v}</dd>
+                    <dt className="px-6 pb-1 pt-3 font-medium text-stone-500 sm:border-r sm:border-[#efe5d1] sm:bg-[#f8f1e3] sm:py-3.5">{k}</dt>
+                    <dd className="break-words px-6 pb-3 pt-0 font-medium text-ink sm:py-3.5">{v}</dd>
                   </div>
                 ))}
               </dl>
@@ -291,16 +291,16 @@ export default async function DrivePage({
           )}
 
           <section aria-labelledby="rules-title" className={box}>
-            <h2 id="rules-title" className={`${boxHead} text-lg font-semibold tracking-tight text-white`}>
+            <h2 id="rules-title" className={`${boxHead} text-lg font-semibold tracking-tight text-ink`}>
               Before you start
             </h2>
-            <ul className="divide-y divide-white/[0.07] text-sm">
+            <ul className="divide-y divide-[#efe5d1] text-sm">
               {rules.map((r) => (
                 <li key={r} className="grid grid-cols-[3.25rem_minmax(0,1fr)]">
-                  <span className="grid place-items-center border-r border-white/[0.07]">
-                    <CheckCircle2 className="h-[18px] w-[18px] text-brand-300" aria-hidden />
+                  <span className="grid place-items-center border-r border-[#efe5d1]">
+                    <CheckCircle2 className="h-[18px] w-[18px] text-brand-700" aria-hidden />
                   </span>
-                  <span className="px-5 py-3.5 leading-relaxed text-slate-300">{r}</span>
+                  <span className="px-5 py-3.5 leading-relaxed text-stone-700">{r}</span>
                 </li>
               ))}
             </ul>
