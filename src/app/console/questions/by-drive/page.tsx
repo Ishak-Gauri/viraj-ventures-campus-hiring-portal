@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BriefcaseBusiness, ChevronRight, Clock, FolderOpen, Lock, Play, Trash2 } from "lucide-react";
+import type { DriveStatus, Prisma } from "@prisma/client";
+import { ChevronRight, Clock, PenLine, Power, Trash2, X } from "lucide-react";
 import { can } from "@/lib/permissions";
 import { ConfirmButton } from "@/components/confirm-button";
 import { driveDelete, driveRemoveRole, driveSetStatus } from "./actions";
@@ -9,13 +10,20 @@ import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/search-bar";
 import { Pagination, pageOf } from "@/components/pagination";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Questions by drive" };
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 10;
-const btn = "inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition";
-const btnGhost = `${btn} border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
-const btnRed = `${btn} border-red-200 bg-white text-red-700 hover:bg-red-50`;
+const TABS: { value: string; label: string; status: DriveStatus | null }[] = [
+  { value: "all", label: "All", status: null },
+  { value: "open", label: "Open", status: "OPEN" },
+  { value: "draft", label: "Draft", status: "DRAFT" },
+  { value: "closed", label: "Closed", status: "CLOSED" },
+];
+const th = "border-r border-slate-200 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-600 last:border-r-0";
+const td = "border-r border-slate-200 px-4 py-3 align-top last:border-r-0";
+const icon = "grid h-8 w-8 place-items-center rounded-md text-slate-500 transition-colors";
 
 const testSelect = {
   id: true,
@@ -23,35 +31,28 @@ const testSelect = {
   status: true,
   version: true,
   durationMinutes: true,
-  jobRole: { select: { id: true, name: true } },
-  sections: {
-    orderBy: { order: "asc" as const },
-    select: {
-      id: true,
-      title: true,
-      questionCount: true,
-      _count: { select: { pool: true } },
-    },
-  },
+  sections: { orderBy: { order: "asc" as const }, select: { id: true, questionCount: true, _count: { select: { pool: true } } } },
 };
 
-/** Question bank organised the way HR thinks about it: Drive → Job role → Test sections → Questions. */
-export default async function QuestionsByDrive({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
+/** Which questions each drive's job roles use: Drive → Job role → Test paper → Questions. One row per drive. */
+export default async function QuestionsByDrive({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; status?: string }> }) {
   const user = await requireStaff("questions.manage");
   const canDrives = can(user.role, "drives.manage");
   const canDeleteAll = can(user.role, "candidates.delete");
   const sp = await searchParams;
-  const q = sp.q?.trim() ?? "";
+  const q = (sp.q ?? "").trim().slice(0, 100);
   const page = pageOf(sp.page);
-  const where = {
-    status: { not: "ARCHIVED" as const },
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { code: { contains: q, mode: "insensitive" as const } }] } : {}),
+  const tab = TABS.find((t) => t.value === sp.status) ?? TABS[0];
+  const search: Prisma.DriveWhereInput = {
+    status: { not: "ARCHIVED" },
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { code: { contains: q.toLowerCase() } }] } : {}),
   };
+  const where: Prisma.DriveWhereInput = tab.status ? { ...search, status: tab.status } : search;
 
-  const [drives, total] = await Promise.all([
+  const [drives, total, byStatus] = await Promise.all([
     prisma.drive.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
@@ -65,128 +66,184 @@ export default async function QuestionsByDrive({ searchParams }: { searchParams:
       },
     }),
     prisma.drive.count({ where }),
+    prisma.drive.groupBy({ by: ["status"], where: search, _count: { _all: true } }),
   ]);
+  const count = (t: (typeof TABS)[number]) => byStatus.filter((b) => !t.status || b.status === t.status).reduce((n, b) => n + b._count._all, 0);
+  const tabHref = (v: string) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (v !== "all") p.set("status", v);
+    const s = p.toString();
+    return `/console/questions/by-drive${s ? `?${s}` : ""}`;
+  };
 
   return (
     <>
       <PageHeader
         title="Questions by drive"
-        description="Open a drive, then click a job role to see the questions its test uses."
+        description="See which test paper and questions each drive’s job roles use. Open a role to see its questions section by section."
       />
-      <div className="mb-4 max-w-xl">
-        <SearchBar placeholder="Search drive name or link" value={q} />
-      </div>
 
-      {drives.length === 0 ? (
-        <Card>
-          <EmptyState title="No drives found" description={q ? `Nothing matches “${q}”.` : "Create a recruitment drive first."} />
-        </Card>
-      ) : (
-        <div className="max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain pr-1" aria-label="Drives">
-          {drives.map((d) => {
-            const roles =
-              d.roles.length > 0
-                ? d.roles.map((r) => ({ key: r.id, roleId: r.id as string | null, candidates: r._count.candidates, title: r.title, test: r.assessment }))
-                : d.assessment
-                  ? [{ key: "common", roleId: null as string | null, candidates: 0, title: "All candidates (common test)", test: d.assessment }]
-                  : [];
-            const totalQ = roles.reduce((a, r) => a + r.test.sections.reduce((x, s) => x + s._count.pool, 0), 0);
-            return (
-              <details key={d.id} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 px-5 py-4 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-400 transition group-open:rotate-90" aria-hidden />
-                  <FolderOpen className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-base font-semibold text-slate-900">{d.name}</span>
-                    <span className="block text-xs text-slate-500">
-                      /drive/{d.code} · {roles.length} role(s) · {totalQ} question(s) in pools · {d._count.candidates} candidate(s)
-                    </span>
-                  </span>
-                  <StatusBadge status={d.status} />
-                  <Link href={`/console/drives/${d.id}`} className="text-sm font-medium text-brand-700 hover:underline">
-                    Edit drive
-                  </Link>
-                  {canDrives && (d._count.candidates === 0 || canDeleteAll) && (
-                    <form action={driveDelete.bind(null, d.id, d._count.candidates > 0)}>
-                      <ConfirmButton
-                        message={
-                          d._count.candidates === 0
-                            ? `Delete drive "${d.name}"? Its job roles are removed; tests and questions are kept.`
-                            : `Delete drive "${d.name}" AND its ${d._count.candidates} candidate(s) with their answers? This cannot be undone.`
-                        }
-                        className={btnRed}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
-                      </ConfirmButton>
-                    </form>
-                  )}
-                </summary>
-
-                <div className="space-y-3 border-t border-slate-200 bg-slate-50/60 p-4 sm:p-5">
-                  {canDrives && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Drive:</span>
-                      {d.status !== "OPEN" ? (
-                        <form action={driveSetStatus.bind(null, d.id, "OPEN")}>
-                          <button className={`${btn} border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50`}>
-                            <Play className="h-3.5 w-3.5" /> Make active (open)
-                          </button>
-                        </form>
-                      ) : (
-                        <form action={driveSetStatus.bind(null, d.id, "CLOSED")}>
-                          <button className={btnGhost}>
-                            <Lock className="h-3.5 w-3.5" /> Make inactive (close)
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  )}
-                  {roles.length === 0 && (
-                    <p className="text-sm text-slate-500">
-                      No job roles or test yet.{" "}
-                      <Link href={`/console/drives/${d.id}`} className="font-medium text-brand-700 hover:underline">
-                        Add roles to this drive
-                      </Link>
-                    </p>
-                  )}
-                  {roles.map((r) => (
-                    <div key={r.key} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-brand-300 hover:shadow-sm">
-                      <Link
-                        href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}`}
-                        className="flex min-w-0 flex-1 items-center gap-3"
-                      >
-                        <BriefcaseBusiness className="h-5 w-5 shrink-0 text-brand-600" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block break-words font-semibold text-slate-900">{r.title}</span>
-                          <span className="block text-xs text-slate-500">
-                            Test: {r.test.title} (v{r.test.version}) · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min ·{" "}
-                            {r.test.sections.reduce((x, s) => x + s._count.pool, 0)} question(s) in {r.test.sections.length} section(s)
-                            {r.roleId ? ` · ${r.candidates} candidate(s)` : ""}
-                          </span>
-                        </span>
-                        <StatusBadge status={r.test.status} />
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-brand-700">
-                          View questions <ChevronRight className="h-4 w-4" aria-hidden />
-                        </span>
-                      </Link>
-                      {canDrives && r.roleId && r.candidates === 0 && (
-                        <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
-                          <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test and questions are kept.`} className={btnRed}>
-                            <Trash2 className="h-3.5 w-3.5" /> Remove
-                          </ConfirmButton>
-                        </form>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </details>
-            );
-          })}
+      <Card className="overflow-visible">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="w-full max-w-md">
+            <SearchBar placeholder="Search drive name or link" value={q} keep={{ status: tab.value === "all" ? undefined : tab.value }} />
+          </div>
+          <nav aria-label="Filter by status" className="inline-flex w-fit flex-wrap rounded-lg bg-slate-100 p-1 text-sm">
+            {TABS.map((t) => (
+              <Link
+                key={t.value}
+                href={tabHref(t.value)}
+                aria-current={tab.value === t.value ? "page" : undefined}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors",
+                  tab.value === t.value ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:text-slate-900",
+                )}
+              >
+                {t.label}
+                <span className="rounded-full bg-slate-200/70 px-1.5 text-xs tabular-nums text-slate-600">{count(t).toLocaleString("en-IN")}</span>
+              </Link>
+            ))}
+          </nav>
         </div>
-      )}
-      <div className="mt-4 rounded-xl border border-slate-200 bg-white">
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />
-      </div>
+
+        {drives.length === 0 ? (
+          <EmptyState
+            title={q || tab.status ? "No drive matches" : "No drives yet"}
+            description={q || tab.status ? "Clear the search or pick another status." : "Create a recruitment drive and add job roles to it."}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1040px] table-fixed border-collapse text-sm">
+              <colgroup>
+                <col className="w-16" />
+                <col className="w-[24%]" />
+                <col className="w-28" />
+                <col />
+                <col className="w-28" />
+                <col className="w-36" />
+              </colgroup>
+              <thead className="border-b border-slate-200 bg-[#f8f1e3]">
+                <tr>
+                  <th className={cn(th, "text-center")}>S.No</th>
+                  <th className={th}>Drive</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Job roles and test papers</th>
+                  <th className={cn(th, "text-right")}>Students</th>
+                  <th className={cn(th, "text-right")}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drives.map((d, i) => {
+                  const roles =
+                    d.roles.length > 0
+                      ? d.roles.map((r) => ({ key: r.id, roleId: r.id as string | null, candidates: r._count.candidates, title: r.title, test: r.assessment }))
+                      : d.assessment
+                        ? [{ key: "common", roleId: null as string | null, candidates: d._count.candidates, title: "All students (common test)", test: d.assessment }]
+                        : [];
+                  const canDelete = canDrives && (d._count.candidates === 0 || canDeleteAll);
+                  return (
+                    <tr key={d.id} className="border-b border-slate-200 last:border-b-0 hover:bg-slate-50/60">
+                      <td className={cn(td, "text-center tabular-nums text-slate-500")}>{(page - 1) * PAGE_SIZE + i + 1}</td>
+                      <td className={td}>
+                        <Link href={`/console/drives/${d.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{d.name}</Link>
+                        <p className="mt-0.5 truncate font-mono text-xs text-slate-500" title={`/drive/${d.code}`}>/drive/{d.code}</p>
+                      </td>
+                      <td className={td}><StatusBadge status={d.status} /></td>
+                      <td className={cn(td, "py-2")}>
+                        {roles.length === 0 ? (
+                          <p className="py-1 text-sm text-slate-500">
+                            No job roles yet.{" "}
+                            <Link href={`/console/drives/${d.id}`} className="font-medium text-brand-700 hover:underline">Add roles</Link>
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-slate-100">
+                            {roles.map((r) => {
+                              const pool = r.test.sections.reduce((x, s) => x + s._count.pool, 0);
+                              const perStudent = r.test.sections.reduce((x, s) => x + s.questionCount, 0);
+                              return (
+                                <li key={r.key} className="flex items-center gap-3 py-1.5">
+                                  <Link
+                                    href={`/console/questions/by-drive/test/${r.test.id}?drive=${d.id}${r.roleId ? `&role=${r.roleId}` : ""}`}
+                                    className="group/row flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-0.5 hover:bg-[#fbf6ea]"
+                                  >
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate font-medium text-slate-900">{r.title}</span>
+                                      <span className="line-clamp-2 block text-xs text-slate-500">
+                                        {r.test.title} · v{r.test.version} · <Clock className="inline h-3 w-3" aria-hidden /> {r.test.durationMinutes} min · {perStudent} per student from {pool} in {r.test.sections.length} section{r.test.sections.length === 1 ? "" : "s"}
+                                      </span>
+                                    </span>
+                                    <StatusBadge status={r.test.status} />
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-brand-700">
+                                      Questions <ChevronRight className="h-3.5 w-3.5 transition group-hover/row:translate-x-0.5" aria-hidden />
+                                    </span>
+                                  </Link>
+                                  {canDrives && r.roleId && r.candidates === 0 ? (
+                                    <form action={driveRemoveRole.bind(null, d.id, r.roleId)}>
+                                      <ConfirmButton message={`Remove the role "${r.title}" from this drive? Its test paper and questions are kept.`} className={cn(icon, "h-7 w-7 hover:bg-red-50 hover:text-red-600")}>
+                                        <X className="h-3.5 w-3.5" aria-label={`Remove ${r.title} from this drive`} />
+                                      </ConfirmButton>
+                                    </form>
+                                  ) : (
+                                    <span className="w-7 shrink-0" aria-hidden />
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </td>
+                      <td className={cn(td, "text-right tabular-nums")}>
+                        <span className="font-semibold text-slate-900">{d._count.candidates.toLocaleString("en-IN")}</span>
+                        {d.roles.length > 1 && (
+                          <span className="mt-0.5 block text-xs text-slate-500">{d.roles.length} roles</span>
+                        )}
+                      </td>
+                      <td className={cn(td, "text-right")}>
+                        <div className="inline-flex items-center gap-0.5">
+                          {canDrives && (
+                            <form action={driveSetStatus.bind(null, d.id, d.status === "OPEN" ? "CLOSED" : "OPEN")}>
+                              <button
+                                className={cn(icon, d.status === "OPEN" ? "text-emerald-600 hover:bg-amber-50 hover:text-amber-700" : "hover:bg-emerald-50 hover:text-emerald-700")}
+                                title={d.status === "OPEN" ? "Open — click to close registrations" : "Not open — click to open registrations"}
+                                aria-label={d.status === "OPEN" ? `Close ${d.name}` : `Open ${d.name}`}
+                              >
+                                <Power className="h-4 w-4" />
+                              </button>
+                            </form>
+                          )}
+                          <Link href={`/console/drives/${d.id}`} className={cn(icon, "hover:bg-slate-100 hover:text-slate-900")} title="Edit drive" aria-label={`Edit ${d.name}`}>
+                            <PenLine className="h-4 w-4" />
+                          </Link>
+                          {canDelete ? (
+                            <form action={driveDelete.bind(null, d.id, d._count.candidates > 0)}>
+                              <ConfirmButton
+                                message={
+                                  d._count.candidates === 0
+                                    ? `Delete drive "${d.name}"? Its job roles are removed; test papers and questions are kept.`
+                                    : `Delete drive "${d.name}" AND its ${d._count.candidates} student(s) with their answers? This cannot be undone.`
+                                }
+                                className={cn(icon, "hover:bg-red-50 hover:text-red-600")}
+                              >
+                                <Trash2 className="h-4 w-4" aria-label={`Delete ${d.name}`} />
+                              </ConfirmButton>
+                            </form>
+                          ) : (
+                            <span className={cn(icon, "cursor-not-allowed text-slate-300")} title="Has students — only a System Admin can delete it">
+                              <Trash2 className="h-4 w-4" aria-hidden />
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: tab.value === "all" ? undefined : tab.value }} alwaysShowControls />
+      </Card>
     </>
   );
 }
