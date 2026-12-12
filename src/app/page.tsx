@@ -249,7 +249,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 {/* Desktop */}
                 <table className="hidden w-full text-left text-sm lg:table">
                   <thead>
-                    <tr className="text-xs font-medium text-slate-500 [&>th]:sticky [&>th]:top-16 [&>th]:z-10 [&>th]:border-b [&>th]:border-slate-200 [&>th]:bg-slate-50">
+                    <tr className="text-xs font-medium text-slate-500 [&>th:not(:last-child)]:border-r [&>th]:sticky [&>th]:top-16 [&>th]:z-10 [&>th]:border-b [&>th]:border-slate-200 [&>th]:bg-slate-50">
                       <th scope="col" className="w-[38%] px-6 py-3 font-medium">Drive</th>
                       <th scope="col" className="px-4 py-3 font-medium">Job roles</th>
                       <th scope="col" className="px-4 py-3 font-medium">Test time</th>
@@ -257,9 +257,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                       <th scope="col" className="px-6 py-3"><span className="sr-only">Action</span></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-200">
                     {rows.map((r) => (
-                      <tr key={r.code} className="align-top transition-colors hover:bg-slate-50/60">
+                      <tr key={r.code} className="align-top transition-colors hover:bg-slate-50/70 [&>td:not(:last-child)]:border-r [&>td]:border-slate-200">
                         <td className="px-6 py-4">
                           <Link href={`/drive/${r.code}`} className="font-semibold text-slate-900 hover:underline">
                             {r.name}

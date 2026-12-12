@@ -124,6 +124,26 @@ export default async function DrivePage({
     "The timer starts when you begin and does not pause, even if you disconnect.",
   ];
 
+  const facts = [
+    {
+      icon: Clock,
+      label: "Test time",
+      value: roles.length ? durationLabel(roles.map((r) => r.duration)) : `${drive.assessment?.durationMinutes ?? "—"} minutes`,
+    },
+    {
+      icon: ListChecks,
+      label: roles.length ? "Job roles" : "Questions",
+      value: roles.length ? `${roles.length} role${roles.length === 1 ? "" : "s"}, one test each` : String(snap?.totalQuestions ?? "—"),
+    },
+    {
+      icon: CalendarDays,
+      label: "Registration window",
+      value: `${drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}${drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}`,
+    },
+  ];
+  const box = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
+  const boxHead = "border-b border-slate-200 px-6 py-4";
+
   return (
     <PublicShell>
       {/* Page header */}
@@ -154,32 +174,15 @@ export default async function DrivePage({
               {status.text}
             </p>
           </div>
-          <dl className="mt-8 grid gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-slate-200">
-            <div className="sm:pr-6">
-              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
-                <Clock className="h-4 w-4" aria-hidden /> Test time
-              </dt>
-              <dd className="mt-1 font-semibold tabular-nums text-slate-900">
-                {roles.length ? durationLabel(roles.map((r) => r.duration)) : `${drive.assessment?.durationMinutes ?? "—"} minutes`}
-              </dd>
-            </div>
-            <div className="sm:px-6">
-              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
-                <ListChecks className="h-4 w-4" aria-hidden /> {roles.length ? "Job roles" : "Questions"}
-              </dt>
-              <dd className="mt-1 font-semibold tabular-nums text-slate-900">
-                {roles.length ? `${roles.length} role${roles.length === 1 ? "" : "s"}, one test each` : (snap?.totalQuestions ?? "—")}
-              </dd>
-            </div>
-            <div className="sm:pl-6">
-              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
-                <CalendarDays className="h-4 w-4" aria-hidden /> Registration window
-              </dt>
-              <dd className="mt-1 font-semibold text-slate-900">
-                {drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}
-                {drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}
-              </dd>
-            </div>
+          <dl className="mt-8 grid divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {facts.map((f) => (
+              <div key={f.label} className="min-w-0">
+                <dt className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-medium text-slate-500">
+                  <f.icon className="h-4 w-4 shrink-0" aria-hidden /> {f.label}
+                </dt>
+                <dd className="px-5 py-4 font-semibold tabular-nums text-slate-900">{f.value}</dd>
+              </div>
+            ))}
           </dl>
         </div>
       </section>
@@ -226,64 +229,88 @@ export default async function DrivePage({
 
         <div className="min-w-0 space-y-8 lg:order-1">
           {roles.length > 0 && (
-            <section aria-labelledby="roles-title" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="border-b border-slate-200 px-6 py-4">
+            <section aria-labelledby="roles-title" className={box}>
+              <div className={boxHead}>
                 <h2 id="roles-title" className="font-semibold text-slate-900">
                   Job roles
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-500">Each role has its own test. You choose one role when you register.</p>
               </div>
-              <ul className="divide-y divide-slate-100">
+              {/* Phones: stacked rows */}
+              <ul className="divide-y divide-slate-200 sm:hidden">
                 {roles.map((r) => (
-                  <li key={r.id} className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900">{r.title}</p>
-                      {r.description && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-500">{r.description}</p>}
-                    </div>
-                    <p className="shrink-0 text-sm tabular-nums text-slate-600 sm:text-right">
-                      {r.duration} min
-                      {r.questions ? <span className="block text-slate-400 sm:mt-0.5">{r.questions} questions</span> : null}
+                  <li key={r.id} className="px-5 py-4">
+                    <p className="font-medium text-slate-900">{r.title}</p>
+                    {r.description && <p className="mt-1 line-clamp-3 text-sm leading-relaxed text-slate-500">{r.description}</p>}
+                    <p className="mt-2 text-sm tabular-nums text-slate-600">
+                      {r.duration} min{r.questions ? ` · ${r.questions} questions` : ""}
                     </p>
                   </li>
                 ))}
               </ul>
+              {/* Larger screens: a real table with column lines */}
+              <table className="hidden w-full text-left text-sm sm:table">
+                <thead>
+                  <tr className="divide-x divide-slate-200 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                    <th scope="col" className="px-6 py-2.5 font-medium">Role</th>
+                    <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Test time</th>
+                    <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Questions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {roles.map((r) => (
+                    <tr key={r.id} className="divide-x divide-slate-200 align-top transition-colors hover:bg-slate-50/70">
+                      <td className="px-6 py-4">
+                        <p className="font-medium text-slate-900">{r.title}</p>
+                        {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-slate-500">{r.description}</p>}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-700">{r.duration} min</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-700">{r.questions ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           )}
 
           {eligibility.length > 0 && (
-            <section aria-labelledby="elig-title" className="rounded-xl border border-slate-200 bg-white px-6 py-5">
-              <h2 id="elig-title" className="font-semibold text-slate-900">
+            <section aria-labelledby="elig-title" className={box}>
+              <h2 id="elig-title" className={`${boxHead} font-semibold text-slate-900`}>
                 Who can apply
               </h2>
-              <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+              <dl className="divide-y divide-slate-200 text-sm">
                 {eligibility.map(([k, v]) => (
-                  <div key={k} className="min-w-0">
-                    <dt className="text-sm text-slate-500">{k}</dt>
-                    <dd className="mt-0.5 break-words text-sm font-medium text-slate-900">{v}</dd>
+                  <div key={k} className="grid sm:grid-cols-[11rem_minmax(0,1fr)]">
+                    <dt className="bg-slate-50 px-6 pb-1 pt-3 font-medium text-slate-500 sm:border-r sm:border-slate-200 sm:py-3.5">{k}</dt>
+                    <dd className="break-words px-6 pb-3 pt-0 font-medium text-slate-900 sm:py-3.5">{v}</dd>
                   </div>
                 ))}
               </dl>
             </section>
           )}
 
-          <section aria-labelledby="rules-title" className="rounded-xl border border-slate-200 bg-white px-6 py-5">
-            <h2 id="rules-title" className="font-semibold text-slate-900">
+          <section aria-labelledby="rules-title" className={box}>
+            <h2 id="rules-title" className={`${boxHead} font-semibold text-slate-900`}>
               Before you start
             </h2>
-            <ul className="mt-4 space-y-3">
+            <ul className="divide-y divide-slate-200 text-sm">
               {rules.map((r) => (
-                <li key={r} className="flex gap-3 text-sm leading-relaxed text-slate-700">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
-                  {r}
+                <li key={r} className="grid grid-cols-[3.25rem_minmax(0,1fr)]">
+                  <span className="grid place-items-center border-r border-slate-200 bg-slate-50">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
+                  </span>
+                  <span className="px-5 py-3.5 leading-relaxed text-slate-700">{r}</span>
                 </li>
               ))}
+              {tabRule && (
+                <li role="note" className="notice-red-once grid grid-cols-[3.25rem_minmax(0,1fr)] text-red-900">
+                  <span className="grid place-items-center border-r border-red-200">
+                    <AlertTriangle className="h-4 w-4 text-red-600" aria-hidden />
+                  </span>
+                  <span className="px-5 py-3.5 font-medium leading-relaxed">{tabRule}</span>
+                </li>
+              )}
             </ul>
-            {tabRule && (
-              <div role="note" className="notice-red-once mt-5 flex gap-3 rounded-lg border p-4 text-sm text-red-900">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden />
-                <p className="font-medium">{tabRule}</p>
-              </div>
-            )}
           </section>
 
           <HrContactCard title="Questions about this drive?" />
