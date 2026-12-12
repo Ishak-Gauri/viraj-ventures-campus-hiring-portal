@@ -188,6 +188,7 @@ model Drive {
   campusRequests  CampusRequest[] // the college request(s) this drive was created for
 
   @@index([status])
+  @@index([status, endsAt])
 }
 
 // A job role inside a drive, each with its own assessment (role-wise question sets).
@@ -206,6 +207,7 @@ model DriveRole {
 
   @@unique([driveId, title])
   @@index([driveId])
+  @@index([title])
 }
 
 model Assessment {

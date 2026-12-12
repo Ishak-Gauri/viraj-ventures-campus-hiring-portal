@@ -27,7 +27,8 @@ export function Pagination({ page, pageSize, total, params }: { page: number; pa
   return (
     <nav aria-label="Pagination" className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
       <span>
-        Showing <b className="tabular-nums">{from}</b>–<b className="tabular-nums">{to}</b> of <b className="tabular-nums">{total}</b>
+        Showing <b className="tabular-nums">{from.toLocaleString("en-IN")}</b>–<b className="tabular-nums">{to.toLocaleString("en-IN")}</b> of{" "}
+        <b className="tabular-nums">{total.toLocaleString("en-IN")}</b>
       </span>
       {pages > 1 && (
         <div className="flex flex-wrap items-center gap-1.5">
@@ -44,7 +45,7 @@ export function Pagination({ page, pageSize, total, params }: { page: number; pa
                 aria-current={n === page ? "page" : undefined}
                 className={cn(base, n === page ? "border-ink bg-ink font-semibold text-brand-300" : idle)}
               >
-                {n}
+                {n.toLocaleString("en-IN")}
               </Link>
             ),
           )}
