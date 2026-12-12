@@ -116,7 +116,8 @@ export const driveInputSchema = z.object({
     .trim()
     .toLowerCase()
     .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, "Use only small letters, numbers and dashes (-), at least 3 characters"),
-  description: z.string().trim().max(3000).optional().default(""),
+  // Rich text (HTML) from the editor; cleaned again in the action before saving.
+  description: z.string().trim().max(60000, "About this drive is too long").optional().default(""),
   colleges: z.array(trimmed(1, 200)).default([]),
   eligibleCourses: z.array(trimmed(1, 120)).default([]),
   graduationYears: z.array(z.coerce.number().int().min(1950, "Year too old").max(2100, "Year too far ahead")).max(60).default([]),

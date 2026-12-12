@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { PUBLIC_CONTAINER, PublicShell } from "@/components/public-shell";
 import { formatDateTime } from "@/lib/utils";
+import { htmlToText } from "@/lib/rich-html";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
 import { DriveFilters } from "./drive-filters";
@@ -120,7 +121,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     return {
       code: d.code,
       name: d.name,
-      description: d.description,
+      description: htmlToText(d.description),
       roles: d.roles.map((r) => r.title),
       duration: lo == null ? "—" : lo === hi ? `${lo} min` : `${lo}–${hi} min`,
       closesOn: d.endsAt ? formatDateTime(d.endsAt) : null,

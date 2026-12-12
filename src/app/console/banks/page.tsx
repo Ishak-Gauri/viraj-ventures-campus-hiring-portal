@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, FilePlus2, Plus, Power, Trash2 } from "lucide-react";
+import { ArrowRight, FilePlus, Plus, Power, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -183,7 +183,7 @@ function RowMenu({
   return (
     <>
       <Link href={`/console/assessments/new?role=${role.id}`} className={`${icon} hover:bg-slate-100 hover:text-slate-900`} title="New test paper from this bank" aria-label={`New test paper for ${role.name}`}>
-        <FilePlus2 className="h-4 w-4" />
+        <FilePlus className="h-4 w-4" />
       </Link>
       <form action={setRoleActive.bind(null, role.id, !role.active)}>
         <button

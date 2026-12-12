@@ -8,6 +8,7 @@ import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { driveInputSchema, fieldErrors } from "@/lib/validators";
 import { parseList } from "@/lib/utils";
+import { htmlToText, sanitizeHtml } from "@/lib/rich-html";
 import type { ActionState } from "@/lib/action-state";
 import type { RoleTestOptions } from "@/lib/role-setup";
 import {
@@ -217,9 +218,13 @@ export async function saveDrive(
     }
   }
 
+  // "About this drive" is rich text: keep only safe HTML (no scripts, styles or unsafe links).
+  const description = d.description ? sanitizeHtml(d.description) : "";
+  if (htmlToText(description).length > 20000)
+    return { error: "About this drive is too long (max 20,000 characters).", fields: { description: "Too long" } };
   const data = {
     ...d,
-    description: d.description || null,
+    description: htmlToText(description) || /<(img|iframe|video)/i.test(description) ? description : null,
     customFields: d.customFields as unknown as Prisma.InputJsonValue,
   };
 

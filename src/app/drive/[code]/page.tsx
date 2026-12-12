@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { htmlToText, looksLikeHtml } from "@/lib/rich-html";
+import { RichHtml } from "@/components/rich-html";
 import { effectiveExperience, experienceRuleText, yearsText } from "@/lib/eligibility";
 import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, Clock, ListChecks } from "lucide-react";
@@ -183,7 +185,7 @@ export default async function DrivePage({
           <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 max-w-3xl">
               <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-[2.75rem] sm:leading-[1.1]">{drive.name}</h1>
-              {drive.description && <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-slate-400 sm:text-lg">{drive.description}</p>}
+              {drive.description && <p className="mt-4 line-clamp-3 whitespace-pre-line text-base leading-relaxed text-slate-400 sm:text-lg">{htmlToText(drive.description).split("\n")[0]}</p>}
             </div>
             <p className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-sm font-medium text-slate-200">
               <span className={`h-2 w-2 rounded-full ${status.dot}`} aria-hidden />
@@ -244,6 +246,16 @@ export default async function DrivePage({
         </div>
 
         <div className="min-w-0 space-y-8 lg:order-1">
+          {/* Full "About this drive" (rich text: headings, lists, images, videos) */}
+          {looksLikeHtml(drive.description) && (
+            <section aria-labelledby="about-title" className={box}>
+              <h2 id="about-title" className={`${boxHead} text-lg font-semibold tracking-tight text-ink`}>
+                About this drive
+              </h2>
+              <RichHtml value={drive.description} className="px-6 py-5 text-[15px] text-stone-700" />
+            </section>
+          )}
+
           {roles.length > 0 && (
             <section aria-labelledby="roles-title" className={box}>
               <div className={boxHead}>

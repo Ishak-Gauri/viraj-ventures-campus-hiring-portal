@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { FormAlert, Input, Select, Textarea } from "@/components/ui/form";
+import { FormAlert, Input, Select } from "@/components/ui/form";
+import { RichTextEditor } from "@/components/rich-text-editor";
+import { StatusSelect } from "./status-select";
 import { DateTimeInput } from "@/components/ui/datetime-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { LinkButton } from "@/components/ui/button";
@@ -140,19 +142,18 @@ export function DriveForm({
           </div>
         </Row>
         <Row label="Status" htmlFor="status" required error={f.status} help="Students can register only while the drive is Open.">
-          <Select id="status" name="status" defaultValue={values?.status ?? "DRAFT"} className="max-w-md">
-            <option value="DRAFT">Draft — not visible to students</option>
-            <option value="OPEN">Open — accepting registrations</option>
-            <option value="CLOSED">Closed — no new registrations</option>
-            <option value="ARCHIVED">Archived — hidden from everyone</option>
-          </Select>
+          <StatusSelect id="status" defaultValue={values?.status ?? "DRAFT"} />
         </Row>
-        <Row label="About this drive" htmlFor="description" error={f.description} help="Optional. Two or three lines shown on the drive page.">
-          <Textarea
+        <Row
+          label="About this drive"
+          htmlFor="description"
+          error={f.description}
+          help="Optional. Shown on the drive page. Use headings, lists, links, images and videos; the first lines also appear in the drive list."
+        >
+          <RichTextEditor
             id="description"
             name="description"
-            defaultValue={values?.description}
-            rows={3}
+            defaultValue={values?.description ?? ""}
             placeholder="e.g. On-campus hiring for the 2027 batch. Selected candidates join our Gurugram office in July 2027."
           />
         </Row>
