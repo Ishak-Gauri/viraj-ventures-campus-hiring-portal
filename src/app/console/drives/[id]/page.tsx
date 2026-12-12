@@ -15,7 +15,10 @@ import {
   deleteRole,
   duplicateDrive,
   saveDrive,
+  updateRoleExperience,
 } from "../actions";
+import { RoleExperienceForm } from "./role-experience-form";
+import { experienceRuleText } from "@/lib/eligibility";
 import { RoleForm } from "./role-form";
 import { BankRolesForm } from "./bank-roles-form";
 import { RoleTestEditor } from "./role-test-editor";
@@ -266,6 +269,13 @@ export default async function EditDrivePage({
                         )}
                       </div>
                     </div>
+                    {/* Who can apply for this role: its own work-experience rule */}
+                    <RoleExperienceForm
+                      action={updateRoleExperience.bind(null, drive.id, r.id)}
+                      initialMin={r.minExperienceYears}
+                      initialMax={r.maxExperienceYears}
+                      driveRule={experienceRuleText(drive.minExperienceYears, drive.maxExperienceYears)}
+                    />
                     {/* Edit: change the total and how many questions come from each part */}
                     <RoleTestEditor driveId={drive.id} roleId={r.id} />
                   </li>

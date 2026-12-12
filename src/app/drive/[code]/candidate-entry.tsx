@@ -40,6 +40,9 @@ interface Props {
     title: string;
     duration?: number | null;
     questions?: number | null;
+    /** Experience rule for this role (its own, or the drive's) */
+    expMin?: number | null;
+    expMax?: number | null;
   }[];
 }
 
@@ -64,7 +67,13 @@ export function CandidateEntry({
   const [busy, setBusy] = useState(false);
 
   const years = candidateYearChoices(graduationYears);
-  const expRule = experienceRuleText(minExperienceYears, maxExperienceYears);
+  // The experience rule follows the chosen job role (each role can have its own).
+  const [roleId, setRoleId] = useState(roles.length === 1 ? roles[0].id : "");
+  const chosen = roles.find((r) => r.id === roleId);
+  const expMin = chosen ? (chosen.expMin ?? null) : minExperienceYears;
+  const expMax = chosen ? (chosen.expMax ?? null) : maxExperienceYears;
+  const expRule = experienceRuleText(expMin, expMax);
+  const rolesDiffer = roles.length > 1 && new Set(roles.map((r) => `${r.expMin}-${r.expMax}`)).size > 1;
 
   // Clear the error when the user edits the corresponding field.
   function clearFieldError(key: string) {
@@ -179,8 +188,9 @@ export function CandidateEntry({
     } else {
       const problem = experienceProblem(
         Number(experience),
-        minExperienceYears,
-        maxExperienceYears,
+        expMin,
+        expMax,
+        chosen && rolesDiffer ? `the ${chosen.title} role` : "this drive",
       );
       if (problem) validationErrors.experienceYears = problem;
     }
@@ -340,8 +350,8 @@ export function CandidateEntry({
       : {};
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-brand-300/20 bg-ink-soft shadow-[0_0_0_1px_rgba(227,205,166,0.04),0_32px_64px_-32px_rgba(0,0,0,0.9)]">
-      <div className="relative border-b border-white/[0.08] bg-[radial-gradient(80%_120%_at_100%_0%,rgba(227,205,166,0.14),transparent_70%)] px-6 py-6 text-white">
+    <div className="overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_28px_56px_-32px_rgba(95,77,49,0.45)]">
+      <div className="relative bg-ink bg-[radial-gradient(80%_120%_at_100%_0%,rgba(227,205,166,0.18),transparent_70%)] px-6 py-6 text-white">
         <div className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
         <h2 className="text-xl font-semibold tracking-tight">Register for this drive</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
@@ -351,7 +361,7 @@ export function CandidateEntry({
 
       <form ref={formRef} onSubmit={onSubmit} noValidate>
         {message && (
-          <div className="border-b border-white/[0.08] px-6 py-4">
+          <div className="border-b border-[#e6d9bf] px-6 py-4">
             <FormAlert>{message}</FormAlert>
           </div>
         )}
@@ -368,19 +378,27 @@ export function CandidateEntry({
                     id="roleId"
                     name="roleId"
                     required
-                    defaultValue={roles.length === 1 ? roles[0].id : ""}
-                    onChange={() => clearFieldError("roleId")}
+                    value={roleId}
+                    onChange={(e) => {
+                      setRoleId(e.target.value);
+                      clearFieldError("roleId");
+                      clearFieldError("experienceYears");
+                    }}
                     {...inv("roleId")}
                   >
                     <option value="" disabled>
                       Select the role
                     </option>
 
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.title}
-                      </option>
-                    ))}
+                    {roles.map((r) => {
+                      const rule = rolesDiffer ? experienceRuleText(r.expMin, r.expMax) : null;
+                      return (
+                        <option key={r.id} value={r.id}>
+                          {r.title}
+                          {rule ? ` — ${rule}` : ""}
+                        </option>
+                      );
+                    })}
                   </Select>
                 </Field>
           </FormSection>
@@ -575,10 +593,12 @@ export function CandidateEntry({
               htmlFor="experienceYears"
               required
               hint={
-                expRule
-                  ? `This drive needs: ${expRule}`
+              rolesDiffer && !chosen
+                ? "Select your job role first — each role has its own experience rule."
+                : expRule
+                  ? `${chosen && rolesDiffer ? `${chosen.title} needs` : "This drive needs"}: ${expRule}`
                   : "Choose Fresher if you have not worked full-time yet."
-              }
+            }
               error={err("experienceYears")}
             >
               <Select
@@ -630,7 +650,7 @@ export function CandidateEntry({
                 <Link
                   href="/privacy"
                   target="_blank"
-                  className="font-medium text-brand-200 underline decoration-brand-300/50 underline-offset-2 hover:text-brand-100"
+                  className="font-medium text-brand-800 underline decoration-brand-600/50 underline-offset-2 hover:text-brand-900"
                 >
                   privacy notice
                 </Link>{" "}
@@ -658,10 +678,10 @@ export function CandidateEntry({
 /** One titled block of the registration form, separated from the next by a line. */
 function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="border-b border-white/[0.08] px-6 pb-6 pt-5">
+    <fieldset className="border-b border-[#e6d9bf] px-6 pb-6 pt-5">
       <legend className="sr-only">{title}</legend>
-      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-white">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-brand-300/50 bg-brand-300/10 text-xs font-semibold tabular-nums text-brand-200">
+      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-ink">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold tabular-nums text-brand-300">
           {step}
         </span>
         {title}

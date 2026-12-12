@@ -1,16 +1,15 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
+import { FormAlert, Input, Select, Textarea } from "@/components/ui/form";
 import { DateTimeInput } from "@/components/ui/datetime-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { LinkButton } from "@/components/ui/button";
 import type { ActionState } from "@/lib/action-state";
 import type { DriveCustomField } from "@/lib/types";
-import { RegistrationFields } from "./registration-fields";
+import { ListTable } from "./list-table";
 import { RolePicker, type RoleOption } from "./role-picker";
-import { ExperienceRangePicker, GraduationYearPicker } from "./eligibility-pickers";
+import { ExperienceRangePicker, GraduationYearPicker, RoleExperienceTable } from "./eligibility-pickers";
 
 export interface DriveFormValues {
   name: string;
@@ -92,36 +91,39 @@ export function DriveForm({
       .replace(/^-+|-+$/g, "")
       .slice(0, 50)
       .replace(/-+$/g, "");
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedRoles = (jobRoles ?? []).filter((r) => picked.includes(r.id));
+  const usesRoles = pickedRoles.length > 0;
+
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className="space-y-6 pb-24">
       {state.error && <FormAlert>{state.error}</FormAlert>}
-      <Card>
-        <CardHeader title="Drive details" />
-        <CardBody className="grid gap-5 md:grid-cols-2">
-          <Field label="Drive name" htmlFor="name" required error={f.name} className="md:col-span-2" hint="Example: IIT Roorkee — Software Engineer 2027">
-            <Input
-              id="name"
-              name="name"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!codeTouched.current) setCode(slug(e.target.value));
-              }}
-              required
-              placeholder="IIT Roorkee — Software Engineer 2027"
-            />
-          </Field>
-          <Field
-            label="Drive link"
-            htmlFor="code"
-            error={f.code}
-            hint={
-              isNew
-                ? "Made automatically from the drive name. You can change it. Students use this link to register."
-                : "Students use this link to register. Changing it will break links you already shared."
-            }
-          >
-            <Input
+
+      <Section title="Drive details" description="How the drive appears to students and when they can register.">
+        <Row label="Drive name" htmlFor="name" required error={f.name} help="Shown on the drive page and in every e-mail.">
+          <Input
+            id="name"
+            name="name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!codeTouched.current) setCode(slug(e.target.value));
+            }}
+            required
+            placeholder="e.g. IIT Roorkee — Campus Hiring 2027"
+          />
+        </Row>
+        <Row
+          label="Registration link"
+          htmlFor="code"
+          error={f.code}
+          help={isNew ? "Created from the drive name. Share this link with the placement cell." : "Changing it breaks links you have already shared."}
+        >
+          <div className="flex min-w-0 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
+            <span className="hidden shrink-0 items-center border-r border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 sm:flex">
+              {(origin || "").replace(/^https?:\/\//, "")}/drive/
+            </span>
+            <input
               id="code"
               name="code"
               value={code}
@@ -132,37 +134,53 @@ export function DriveForm({
               }}
               pattern="[a-z0-9][a-z0-9\-]{2,60}"
               title="Only small letters, numbers and dashes (-), at least 3 characters"
-              placeholder="iit-roorkee-software-engineer-2027"
+              placeholder="iit-roorkee-2027"
+              className="h-10 min-w-0 flex-1 border-0 bg-transparent px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
-            <p className="mt-1 break-all text-xs text-slate-500">
-              Link: <span className="font-medium text-slate-700">{origin || ""}/drive/{code || slug(name) || "…"}</span>
-            </p>
-          </Field>
-          <Field label="Status" htmlFor="status" required error={f.status} hint="Students can register only when the drive is Open.">
-            <Select id="status" name="status" defaultValue={values?.status ?? "DRAFT"}>
-              <option value="DRAFT">Draft — not visible to students yet</option>
-              <option value="OPEN">Open — students can register</option>
-              <option value="CLOSED">Closed — no new registrations</option>
-              <option value="ARCHIVED">Archived — hidden</option>
-            </Select>
-          </Field>
-          <Field label="About this drive" htmlFor="description" error={f.description} className="md:col-span-2" hint="Short text shown to students on the drive page (optional).">
-            <Textarea id="description" name="description" defaultValue={values?.description} rows={3} />
-          </Field>
-          <Field
-            label="Test for this drive"
+          </div>
+        </Row>
+        <Row label="Status" htmlFor="status" required error={f.status} help="Students can register only while the drive is Open.">
+          <Select id="status" name="status" defaultValue={values?.status ?? "DRAFT"} className="max-w-md">
+            <option value="DRAFT">Draft — not visible to students</option>
+            <option value="OPEN">Open — accepting registrations</option>
+            <option value="CLOSED">Closed — no new registrations</option>
+            <option value="ARCHIVED">Archived — hidden from everyone</option>
+          </Select>
+        </Row>
+        <Row label="About this drive" htmlFor="description" error={f.description} help="Optional. Two or three lines shown on the drive page.">
+          <Textarea
+            id="description"
+            name="description"
+            defaultValue={values?.description}
+            rows={3}
+            placeholder="e.g. On-campus hiring for the 2027 batch. Selected candidates join our Gurugram office in July 2027."
+          />
+        </Row>
+        <Row label="Registration window" htmlFor="startsAt" error={f.startsAt ?? f.endsAt} help="Leave the start empty to open now, and the end empty for no closing date.">
+          <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-slate-500">
+              Opens
+              <span className="mt-1 block">
+                <DateTimeInput id="startsAt" name="startsAt" defaultValue={values?.startsAt} />
+              </span>
+            </label>
+            <label className="text-xs font-medium text-slate-500">
+              Closes
+              <span className="mt-1 block">
+                <DateTimeInput id="endsAt" name="endsAt" defaultValue={values?.endsAt} />
+              </span>
+            </label>
+          </div>
+        </Row>
+        {!jobRoles && (
+          <Row
+            label="Common test"
             htmlFor="assessmentId"
             error={f.assessmentId}
-            hint={
-              locked
-                ? "Cannot be changed: students have already registered."
-                : jobRoles
-                  ? "One test for everyone. Hiring for several job roles? Leave this empty and pick the roles below."
-                  : "One test for everyone. For several job roles, leave this empty and use the Job roles section above."
-            }
+            help={locked ? "Locked: students have already registered." : "Used only when the drive has no job roles. Job roles are managed below."}
           >
-            <Select id="assessmentId" name="assessmentId" defaultValue={values?.assessmentId ?? ""} disabled={locked}>
-              <option value="">— No common test (use job roles) —</option>
+            <Select id="assessmentId" name="assessmentId" defaultValue={values?.assessmentId ?? ""} disabled={locked} className="max-w-xl">
+              <option value="">No common test — use job roles</option>
               {assessments.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.title} (v{a.version}, {a.status.toLowerCase()})
@@ -170,103 +188,176 @@ export function DriveForm({
               ))}
             </Select>
             {locked && <input type="hidden" name="assessmentId" value={values?.assessmentId ?? ""} />}
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Registration starts" htmlFor="startsAt" error={f.startsAt} hint="Leave empty to start now">
-              <DateTimeInput id="startsAt" name="startsAt" defaultValue={values?.startsAt} />
-            </Field>
-            <Field label="Registration ends" htmlFor="endsAt" error={f.endsAt} hint="Leave empty for no end date">
-              <DateTimeInput id="endsAt" name="endsAt" defaultValue={values?.endsAt} />
-            </Field>
-          </div>
-        </CardBody>
-      </Card>
+          </Row>
+        )}
+      </Section>
 
       {jobRoles && (
-        <Card>
-          <CardHeader
-            title="Job roles in this drive"
-            description="One drive can hire for many roles (e.g. Full-stack, QA, Sales, HR). Students choose their role when registering and get only that role's test. Leave empty if everyone takes the same test."
-          />
-          <CardBody>
-            <RolePicker roles={jobRoles} />
-          </CardBody>
-        </Card>
+        <Section
+          title="Job roles and tests"
+          description="Tick every role you are hiring for. Students pick one role when they register and take only that role's test."
+          flush
+        >
+          <RolePicker roles={jobRoles} picked={picked} onChange={setPicked} />
+          {!usesRoles && (
+            <div className="border-t border-slate-200">
+              <Row
+                label="Or one test for everyone"
+                htmlFor="assessmentId"
+                error={f.assessmentId}
+                help="Only when you are not using job roles. Every student takes this test."
+              >
+                <Select id="assessmentId" name="assessmentId" defaultValue={values?.assessmentId ?? ""} className="max-w-xl">
+                  <option value="">Select a published test</option>
+                  {assessments.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title} (v{a.version}, {a.status.toLowerCase()})
+                    </option>
+                  ))}
+                </Select>
+              </Row>
+            </div>
+          )}
+        </Section>
       )}
 
-      <Card>
-        <CardHeader
-          title="Tab switching during the test"
-          description="What happens if a student switches tab, minimises the browser or leaves the test window. Students see this rule before they start."
-        />
-        <CardBody className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Tab switching rule">
-            {TAB_OPTIONS.map((o) => (
+      <Section title="Who can apply" description="Leave any rule empty to allow everyone. Students who do not match are stopped at registration with a clear message.">
+        <Row label="Colleges" help="Students choose their college from this list. Leave empty to accept any college.">
+          <ListTable name="colleges" noun="college" initial={values?.colleges ?? []} placeholder="Add a college, e.g. IIT Roorkee — paste many, one per line" />
+        </Row>
+        <Row label="Courses" help="Students choose their course from this list. Leave empty to accept any course.">
+          <ListTable name="eligibleCourses" noun="course" initial={values?.eligibleCourses ?? []} placeholder="Add a course, e.g. B.Tech — paste many, one per line" />
+        </Row>
+        <Row label="Passing-out years" htmlFor="gy-mode" error={f.graduationYears}>
+          <GraduationYearPicker initial={values?.graduationYears ?? []} />
+        </Row>
+        {usesRoles ? (
+          <Row label="Work experience" help="Set per job role. Students see the rule of the role they pick, and are checked against it.">
+            <RoleExperienceTable roles={pickedRoles} />
+          </Row>
+        ) : (
+          <Row
+            label="Work experience"
+            htmlFor="minExperienceYears"
+            help={jobRoles ? "Applies to everyone. Tick job roles above to set it per role." : "Default for job roles without their own rule. Set a role's own rule under Job roles below."}
+          >
+            <ExperienceRangePicker
+              initialMin={values?.minExperienceYears ?? null}
+              initialMax={values?.maxExperienceYears ?? null}
+              error={f.maxExperienceYears ?? f.minExperienceYears}
+            />
+          </Row>
+        )}
+      </Section>
+
+      <Section title="Test security" description="What happens when a student switches tab, minimises the browser or leaves the test window. Students see this rule before they start.">
+        <div className="px-6 py-5">
+          <div className="grid overflow-hidden rounded-lg border border-slate-200 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Tab switching rule">
+            {TAB_OPTIONS.map((o, i) => (
               <label
                 key={o.value}
-                className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition ${tabPolicy === o.value ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500" : "border-slate-200 hover:border-slate-300"}`}
+                className={`relative flex cursor-pointer gap-3 p-4 text-sm transition-colors ${i > 0 ? "border-t border-slate-200 sm:border-t-0 sm:border-l" : ""} ${i === 2 ? "sm:border-l-0 sm:border-t lg:border-l lg:border-t-0" : ""} ${i === 3 ? "sm:border-t lg:border-t-0" : ""} ${tabPolicy === o.value ? "bg-brand-50" : "hover:bg-slate-50"}`}
               >
+                {tabPolicy === o.value && <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-brand-600" />}
                 <input
                   type="radio"
                   name="tabSwitchPolicy"
                   value={o.value}
                   checked={tabPolicy === o.value}
                   onChange={() => setTabPolicy(o.value)}
-                  className="mt-0.5 h-4 w-4 accent-brand-600"
+                  className="mt-0.5 h-4 w-4 accent-brand-700"
                 />
                 <span>
                   <span className="block font-semibold text-slate-900">{o.title}</span>
-                  <span className="block text-xs text-slate-500">{o.value === "DEFAULT" && defaultTabRule ? defaultTabRule : o.text}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{o.value === "DEFAULT" && defaultTabRule ? defaultTabRule : o.text}</span>
                 </span>
               </label>
             ))}
           </div>
           {tabPolicy === "WARN" && (
-            <Field label="Warnings before the test is submitted" htmlFor="tabSwitchWarnings" error={f.tabSwitchWarnings} hint="1 = one warning, then the next switch submits the test." className="max-w-xs">
-              <Input id="tabSwitchWarnings" name="tabSwitchWarnings" type="number" min={1} max={5} defaultValue={values?.tabSwitchWarnings ?? 1} />
-            </Field>
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+              <label htmlFor="tabSwitchWarnings" className="font-medium text-slate-700">Warnings before auto-submit</label>
+              <Input id="tabSwitchWarnings" name="tabSwitchWarnings" type="number" min={1} max={5} defaultValue={values?.tabSwitchWarnings ?? 1} className="w-20" />
+              <span className="text-xs text-slate-500">1 = one warning, then the next switch submits the test.</span>
+              {f.tabSwitchWarnings && <span className="text-xs text-red-600">{f.tabSwitchWarnings}</span>}
+            </div>
           )}
-        </CardBody>
-      </Card>
+        </div>
+      </Section>
 
-      <Card>
-        <CardHeader title="Who can apply" description="Leave a box empty to allow everyone." />
-        <CardBody className="space-y-6">
-          <div className="grid gap-5 md:grid-cols-2">
-            <Field label="Colleges" htmlFor="colleges" hint="One college per line">
-              <Textarea id="colleges" name="colleges" rows={5} defaultValue={values?.colleges.join("\n")} />
-            </Field>
-            <Field label="Courses" htmlFor="eligibleCourses" hint="One course per line, e.g. B.Tech">
-              <Textarea id="eligibleCourses" name="eligibleCourses" rows={5} defaultValue={values?.eligibleCourses.join("\n")} />
-            </Field>
+      {/* Extra registration fields are no longer edited here; keep any a drive already has. */}
+      <input
+        type="hidden"
+        name="customFields"
+        value={(values?.customFields ?? []).map((c) => `${c.key}: ${c.label}${c.required ? "*" : ""}`).join("\n")}
+      />
+
+      {/* Action bar stays at the bottom of the screen while the form scrolls */}
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-slate-500">
+            {usesRoles
+              ? `${pickedRoles.length} job role${pickedRoles.length === 1 ? "" : "s"} · tests are created or reused when you save`
+              : "Fields marked * are required."}
+          </p>
+          <div className="flex gap-2">
+            <LinkButton href="/console/drives" variant="outline">
+              Cancel
+            </LinkButton>
+            <SubmitButton pendingText="Saving…">{isNew ? "Create drive" : "Save changes"}</SubmitButton>
           </div>
-          <div className="grid gap-5 md:grid-cols-2">
-            <GraduationYearPicker initial={values?.graduationYears ?? []} error={f.graduationYears} />
-            <ExperienceRangePicker
-              initialMin={values?.minExperienceYears ?? null}
-              initialMax={values?.maxExperienceYears ?? null}
-              error={f.maxExperienceYears ?? f.minExperienceYears}
-            />
-          </div>
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Extra questions on the registration form"
-          description="Optional. Ask students for anything more than the normal details — e.g. CGPA or backlogs. Tick “Must fill” if it is required."
-        />
-        <CardBody>
-          <RegistrationFields initial={values?.customFields ?? []} error={f.customFields} />
-        </CardBody>
-      </Card>
-
-      <div className="flex justify-end gap-2">
-        <LinkButton href="/console/drives" variant="outline">
-          Cancel
-        </LinkButton>
-        <SubmitButton pendingText="Saving…">Save drive</SubmitButton>
+        </div>
       </div>
     </form>
+  );
+}
+
+/** A form section: title row, then rows divided by lines. `flush` lets the content run edge to edge (tables). */
+function Section({ title, description, flush, children }: { title: string; description?: string; flush?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+      <header className={`px-6 py-4 ${flush ? "" : "border-b border-slate-200"}`}>
+        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+        {description && <p className="mt-0.5 max-w-3xl text-sm text-slate-500">{description}</p>}
+      </header>
+      <div className={flush ? "" : "divide-y divide-slate-100"}>{children}</div>
+    </section>
+  );
+}
+
+/** One labelled row: label and help on the left, the control on the right (stacked on phones). */
+function Row({
+  label,
+  htmlFor,
+  required,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  required?: boolean;
+  help?: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-2 px-6 py-5 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8">
+      <div>
+        <label htmlFor={htmlFor} className="text-sm font-medium text-slate-900">
+          {label}
+          {required && <span className="ml-0.5 text-red-600" aria-hidden>*</span>}
+        </label>
+        {help && <p className="mt-1 text-xs leading-relaxed text-slate-500">{help}</p>}
+      </div>
+      <div className="min-w-0">
+        {children}
+        {error && (
+          <p className="mt-1.5 text-xs text-red-600" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

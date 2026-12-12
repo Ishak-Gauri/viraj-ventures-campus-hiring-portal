@@ -56,10 +56,28 @@ export function experienceRuleText(min: number | null | undefined, max: number |
   return `${lo === 0 ? "Fresher" : lo} to ${hi} years`;
 }
 
-/** Null when the candidate's years fit the drive rule, otherwise a message for them. */
-export function experienceProblem(years: number, min: number | null | undefined, max: number | null | undefined): string | null {
+/** Null when the candidate's years fit the rule, otherwise a message for them. `forWhat` names the drive or role. */
+export function experienceProblem(
+  years: number,
+  min: number | null | undefined,
+  max: number | null | undefined,
+  forWhat = "this drive",
+): string | null {
   const lo = min ?? 0;
   const hi = max ?? 10;
   if (years >= lo && years <= hi) return null;
-  return `Not eligible. Experience needed for this drive: ${experienceRuleText(min, max) ?? "a different level"}.`;
+  return `Not eligible. Experience needed for ${forWhat}: ${experienceRuleText(min, max) ?? "a different level"}.`;
+}
+
+type ExpSource = { minExperienceYears?: number | null; maxExperienceYears?: number | null };
+
+/** True when a job role has its own experience rule (otherwise the drive's rule applies). */
+export function hasOwnExperience(role: ExpSource | null | undefined): boolean {
+  return !!role && (role.minExperienceYears != null || role.maxExperienceYears != null);
+}
+
+/** The experience rule for a candidate: the chosen role's own rule when it has one, else the drive's. */
+export function effectiveExperience(drive: ExpSource, role?: ExpSource | null): { min: number | null; max: number | null } {
+  const src = hasOwnExperience(role) ? role! : drive;
+  return { min: src.minExperienceYears ?? null, max: src.maxExperienceYears ?? null };
 }

@@ -706,9 +706,9 @@ export function ExamClient({
   );
 
   return (
-    <div className="min-h-dvh bg-[#f6f4ef]">
+    <div className="ui-warm min-h-dvh bg-[#f4eee2]">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-brand-500/20 bg-ink text-white">
+      <header className="sticky top-0 z-30 bg-ink text-white shadow-[0_8px_24px_-16px_rgba(11,11,12,0.6)]">
         <div
           className={`${CONTAINER} flex min-h-16 items-center gap-2 py-2 sm:gap-3`}
         >
@@ -735,7 +735,7 @@ export function ExamClient({
                 "flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1.5 font-mono text-xs font-semibold tabular-nums sm:gap-1.5 sm:px-3 sm:text-sm",
                 low
                   ? "bg-red-600 text-white ring-1 ring-red-400 animate-pulse"
-                  : "bg-white/10 text-brand-200 ring-1 ring-brand-500/30",
+                  : "bg-white/[0.06] text-brand-200 ring-1 ring-brand-300/30",
               )}
             >
               <Timer
@@ -767,6 +767,20 @@ export function ExamClient({
             </Button>
           </div>
         </div>
+        {/* Progress: share of questions answered */}
+        <div
+          className="h-1 bg-white/[0.06]"
+          role="progressbar"
+          aria-label="Questions answered"
+          aria-valuemin={0}
+          aria-valuemax={counts.total}
+          aria-valuenow={counts.answered}
+        >
+          <div
+            className="bg-gold-gradient h-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+            style={{ width: `${counts.total ? (counts.answered / counts.total) * 100 : 0}%` }}
+          />
+        </div>
         {(!online || saveState === "offline") && (
           <div className="flex items-center justify-center gap-2 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900">
             <CloudOff className="h-3.5 w-3.5" aria-hidden /> Connection lost —
@@ -777,12 +791,17 @@ export function ExamClient({
       </header>
 
       {proctor.rule && (
-        <div className="attention-once bg-red-600/95 px-4 py-1.5 text-center text-xs font-semibold text-white">
-          <AlertTriangle
-            className="blink-icon mr-1.5 inline h-3.5 w-3.5 align-[-2px]"
-            aria-hidden
-          />
-          {proctor.rule}
+        <div role="note" className="attention-once border-b border-red-200 bg-red-50">
+          <div className={`${CONTAINER} flex items-start gap-3 py-2 text-xs font-medium text-red-900 sm:items-center`}>
+            <span className="flex shrink-0 items-center gap-2 rounded-full bg-red-600 px-2.5 py-0.5 font-semibold text-white">
+              <span className="relative flex h-2 w-2" aria-hidden>
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75 motion-reduce:animate-none" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+              </span>
+              Live monitoring
+            </span>
+            <span className="leading-relaxed">{proctor.rule}</span>
+          </div>
         </div>
       )}
 
@@ -811,45 +830,47 @@ export function ExamClient({
       )}
 
       <div
-        className={`${CONTAINER} grid gap-5 py-5 lg:grid-cols-[minmax(0,1fr)_320px]`}
+        className={`${CONTAINER} grid gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:py-8`}
       >
         {/* Question */}
         <section
           ref={questionTop}
           aria-labelledby="q-title"
-          className="scroll-mt-24 rounded-xl border border-slate-200 bg-white shadow-card"
+          className="scroll-mt-24 self-start overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-            <div className="text-sm">
-              <span className="font-medium text-brand-700">
-                {current.sectionTitle}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e6d9bf] bg-[#f8f1e3] px-5 py-3 sm:px-7">
+            <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm">
+              <span className="grid h-8 min-w-8 place-items-center rounded-lg bg-ink px-2 text-sm font-semibold tabular-nums text-brand-300">
+                {idx + 1}
               </span>
-              <span className="mx-2 text-slate-300">|</span>
-              <span id="q-title" className="font-semibold text-slate-900">
-                Question {idx + 1} of {questions.length}
+              <span className="min-w-0">
+                <span id="q-title" className="block font-semibold text-ink">
+                  Question {idx + 1} of {questions.length}
+                </span>
+                <span className="block text-xs text-stone-500">{current.sectionTitle}</span>
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs">
-              <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 ring-1 ring-emerald-200">
-                +{current.marks} marks
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                +{current.marks} {current.marks === 1 ? "mark" : "marks"}
               </span>
               {current.negativeMarks > 0 && current.type !== "SUBJECTIVE" && (
-                <span className="rounded-md bg-red-50 px-2 py-0.5 font-medium text-red-700 ring-1 ring-red-200">
+                <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 font-semibold text-red-700">
                   −{current.negativeMarks} if wrong
                 </span>
               )}
               {current.type === "MULTIPLE_CHOICE" && (
-                <span className="rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 ring-1 ring-brand-200">
+                <span className="rounded-full border border-brand-300 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">
                   Select all that apply
                 </span>
               )}
             </div>
           </div>
 
-          <div className="px-5 py-6 sm:px-7">
+          <div className="px-5 py-7 sm:px-7">
             <RichText
               text={current.stem}
-              className="no-select text-base leading-relaxed text-slate-900"
+              className="no-select text-[17px] font-medium leading-relaxed text-ink"
             />
 
             <div className="mt-6">
@@ -869,10 +890,10 @@ export function ExamClient({
                         <label
                           key={o.id}
                           className={cn(
-                            "flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 transition",
+                            "group flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3.5 transition-colors",
                             selected
-                              ? "border-brand-500 bg-brand-50 ring-1 ring-brand-500"
-                              : "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
+                              ? "border-ink bg-brand-50 shadow-[inset_4px_0_0_0_#0b0b0c]"
+                              : "border-[#e6d9bf] bg-[#fffdf9] hover:border-brand-600 hover:bg-brand-50/60",
                           )}
                         >
                           <input
@@ -884,19 +905,19 @@ export function ExamClient({
                             name={`q-${current.id}`}
                             checked={selected}
                             onChange={() => selectOption(current, o.id)}
-                            className="mt-1 h-4 w-4 shrink-0 accent-brand-700"
+                            className="mt-1 h-4 w-4 shrink-0 accent-[#0b0b0c]"
                           />
                           <span
                             className={cn(
-                              "grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-semibold",
+                              "grid h-6 w-6 shrink-0 place-items-center rounded-md border text-xs font-semibold transition-colors",
                               selected
-                                ? "bg-ink text-brand-300"
-                                : "bg-slate-100 text-slate-600",
+                                ? "border-ink bg-ink text-brand-300"
+                                : "border-[#e6d9bf] bg-[#f8f1e3] text-stone-600 group-hover:border-brand-600",
                             )}
                           >
                             {LETTERS[i]}
                           </span>
-                          <span className="no-select pt-0.5 text-sm text-slate-800">
+                          <span className="no-select pt-0.5 text-[15px] leading-relaxed text-stone-800">
                             {o.text}
                           </span>
                         </label>
@@ -908,7 +929,7 @@ export function ExamClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e6d9bf] bg-[#f8f1e3] px-5 py-3.5 sm:px-7">
             <div className="flex flex-wrap gap-2">
               <Button
                 variant={current.markedForReview ? "secondary" : "outline"}
@@ -958,15 +979,21 @@ export function ExamClient({
             Phone / tablet: always visible, directly BELOW the question. */}
         <aside>
           <div className="space-y-4 lg:sticky lg:top-24">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card">
-              {palette}
+            <div className="overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]">
+              <div className="flex items-baseline justify-between gap-3 border-b border-[#e6d9bf] px-5 py-4">
+                <p className="text-base font-semibold tracking-tight text-ink">Question palette</p>
+                <p className="text-xs tabular-nums text-stone-500">
+                  <b className="font-semibold text-ink">{counts.answered}</b> of {counts.total} answered
+                </p>
+              </div>
+              <div className="p-5">{palette}</div>
             </div>
             <Button
-              variant="secondary"
+              size="lg"
               className="w-full"
               onClick={() => setReviewOpen(true)}
             >
-              Review &amp; submit
+              Review &amp; submit <Send className="h-4 w-4" />
             </Button>
           </div>
         </aside>
@@ -984,21 +1011,20 @@ export function ExamClient({
             className="absolute inset-0 bg-slate-900/50"
             onClick={() => setPaletteOpen(false)}
           />
-          <div className="absolute inset-y-0 right-0 flex w-[88%] max-w-sm flex-col bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <p className="font-semibold">Questions</p>
+          <div className="absolute inset-y-0 right-0 flex w-[88%] max-w-sm flex-col bg-[#fffcf6] shadow-xl">
+            <div className="flex items-center justify-between bg-ink px-4 py-3 text-white">
+              <p className="font-semibold">Question palette</p>
               <button
                 onClick={() => setPaletteOpen(false)}
-                className="rounded-md p-1 hover:bg-slate-100"
+                className="rounded-md p-1 text-slate-300 hover:bg-white/10 hover:text-white"
                 aria-label="Close"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">{palette}</div>
-            <div className="border-t border-slate-100 p-4">
+            <div className="border-t border-[#e6d9bf] p-4">
               <Button
-                variant="secondary"
                 className="w-full"
                 onClick={() => {
                   setPaletteOpen(false);
@@ -1147,12 +1173,12 @@ export function ExamClient({
       {/* Time-up overlay */}
       {submitting && remainingMs <= 0 && (
         <div
-          className="fixed inset-0 z-50 grid place-items-center bg-white/90 backdrop-blur"
+          className="fixed inset-0 z-50 grid place-items-center bg-ink/90 text-white backdrop-blur"
           role="alert"
         >
           <div className="text-center">
             <Loader2
-              className="mx-auto h-8 w-8 animate-spin text-brand-700"
+              className="mx-auto h-8 w-8 animate-spin text-brand-300"
               aria-hidden
             />
             <p className="mt-3 font-semibold">
@@ -1195,7 +1221,7 @@ function SubjectiveAnswer({
         rows={12}
         maxLength={30000}
         spellCheck
-        className="block w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm leading-relaxed shadow-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+        className="block w-full rounded-xl border px-4 py-3 text-[15px] leading-relaxed"
         placeholder="Type your answer here…"
       />
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs">
@@ -1266,14 +1292,14 @@ function Stat({
   tone?: "slate" | "green" | "red" | "violet";
 }) {
   const tones = {
-    slate: "text-slate-900",
+    slate: "text-ink",
     green: "text-emerald-700",
     red: "text-red-700",
     violet: "text-violet-700",
   };
   return (
-    <div className="rounded-lg bg-slate-50 p-3">
-      <dt className="text-xs text-slate-500">{label}</dt>
+    <div className="rounded-xl border border-[#e6d9bf] bg-[#f8f1e3] p-3">
+      <dt className="text-xs text-stone-500">{label}</dt>
       <dd
         className={cn("mt-1 text-2xl font-semibold tabular-nums", tones[tone])}
       >
@@ -1304,7 +1330,7 @@ function Palette({
   return (
     <div>
       {!hideLegend && (
-        <ul className="mb-4 grid grid-cols-2 gap-2 text-xs text-slate-600">
+        <ul className="mb-5 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl border border-[#efe5d1] bg-[#f8f1e3] p-3 text-xs text-stone-600">
           <Legend
             cls="bg-emerald-600 border-emerald-600"
             label="Answered"
@@ -1316,7 +1342,7 @@ function Palette({
             n={counts.notAnswered}
           />
           <Legend
-            cls="bg-white border-slate-300"
+            cls="bg-[#fffdf9] border-[#dccdaf]"
             label="Not visited"
             n={counts.notVisited}
           />
@@ -1330,7 +1356,7 @@ function Palette({
       <div className="space-y-4">
         {sections.map((s) => (
           <div key={s.id}>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <p className="mb-2 text-sm font-semibold text-stone-700">
               {s.title}
             </p>
             <div className="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-6">
@@ -1341,15 +1367,15 @@ function Palette({
                   aria-current={i === currentIdx ? "step" : undefined}
                   aria-label={`Question ${i + 1}: ${q.status.replace("_", " ").toLowerCase()}${q.markedForReview ? ", marked for review" : ""}`}
                   className={cn(
-                    "relative grid h-9 place-items-center rounded-md border text-xs font-semibold tabular-nums transition",
+                    "relative grid h-9 place-items-center rounded-lg border text-xs font-semibold tabular-nums transition-colors",
                     q.markedForReview
                       ? "border-violet-600 bg-violet-600 text-white"
                       : q.status === "ANSWERED"
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : q.status === "NOT_ANSWERED"
                           ? "border-red-300 bg-red-50 text-red-700"
-                          : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50",
-                    i === currentIdx && "ring-2 ring-brand-500 ring-offset-1",
+                          : "border-[#dccdaf] bg-[#fffdf9] text-stone-600 hover:border-brand-600 hover:bg-brand-50",
+                    i === currentIdx && "ring-2 ring-ink ring-offset-2 ring-offset-[#fffcf6]",
                   )}
                 >
                   {i + 1}
@@ -1374,7 +1400,7 @@ function Legend({ cls, label, n }: { cls: string; label: string; n: number }) {
     <li className="flex items-center gap-2">
       <span className={cn("h-4 w-4 rounded border", cls)} aria-hidden />
       <span>
-        {label} <b className="tabular-nums text-slate-900">{n}</b>
+        {label} <b className="tabular-nums text-ink">{n}</b>
       </span>
     </li>
   );

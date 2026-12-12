@@ -25,36 +25,37 @@ export async function HrContactCard({
   title = "Contact recruitment team",
   showCampusCta = false,
   className = "",
-  tone = "dark",
+  tone = "warm",
 }: {
   title?: string;
   showCampusCta?: boolean;
   className?: string;
-  tone?: "light" | "dark";
+  /** warm: champagne card for the black & gold pages; light: plain white card */
+  tone?: "light" | "warm";
 }) {
   const s = await getSettings();
-  const dark = tone === "dark";
+  const warm = tone === "warm";
   const has = !!(s.supportEmail || s.supportPhone);
   const row = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-3 px-5 py-3.5 text-sm";
-  const label = dark ? "text-slate-500" : "text-slate-500";
-  const strong = dark ? "text-white" : "text-slate-900";
-  const link = dark
-    ? "font-medium text-white underline decoration-white/25 underline-offset-4 transition-colors hover:text-brand-200 hover:decoration-brand-300"
+  const label = warm ? "text-stone-500" : "text-slate-500";
+  const strong = warm ? "text-ink" : "text-slate-900";
+  const link = warm
+    ? "font-medium text-ink underline decoration-stone-300 underline-offset-4 transition-colors hover:text-brand-800 hover:decoration-brand-700"
     : "font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 transition-colors hover:decoration-slate-900";
   return (
     <div
       className={`min-w-0 overflow-hidden rounded-2xl border ${
-        dark ? "border-white/[0.08] bg-ink-soft" : "border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(16,24,40,0.18)]"
+        warm ? "border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]" : "border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(16,24,40,0.18)]"
       } ${className}`}
     >
-      <p className={`border-b px-5 py-4 text-base font-semibold tracking-tight ${dark ? "border-white/[0.08] text-white" : "border-slate-200 text-slate-900"}`}>{title}</p>
+      <p className={`border-b px-5 py-4 text-base font-semibold tracking-tight ${warm ? "border-[#e6d9bf] text-ink" : "border-slate-200 text-slate-900"}`}>{title}</p>
       {has ? (
-        <dl className={`divide-y ${dark ? "divide-white/[0.06]" : "divide-slate-100"}`}>
+        <dl className={`divide-y ${warm ? "divide-[#efe5d1]" : "divide-slate-100"}`}>
           <div className={row}>
             <dt className={label}>Contact</dt>
             <dd className="min-w-0 break-words">
               <span className={`block font-medium ${strong}`}>{s.supportName}</span>
-              {s.supportDesignation && <span className="block text-xs text-slate-500">{s.supportDesignation}</span>}
+              {s.supportDesignation && <span className="block text-xs text-stone-500">{s.supportDesignation}</span>}
             </dd>
           </div>
           {s.supportEmail && (
@@ -76,22 +77,22 @@ export async function HrContactCard({
           {s.supportHours && (
             <div className={row}>
               <dt className={label}>Hours</dt>
-              <dd className={`min-w-0 ${dark ? "text-slate-300" : "text-slate-700"}`}>{s.supportHours}</dd>
+              <dd className={`min-w-0 ${warm ? "text-stone-700" : "text-slate-700"}`}>{s.supportHours}</dd>
             </div>
           )}
         </dl>
       ) : (
-        <p className={`px-5 py-4 text-sm ${dark ? "text-slate-400" : "text-slate-600"}`}>Contact details will be shared by your placement cell.</p>
+        <p className={`px-5 py-4 text-sm ${warm ? "text-stone-600" : "text-slate-600"}`}>Contact details will be shared by your placement cell.</p>
       )}
       {showCampusCta && s.campusRequestsEnabled && (
         <Link
           href="/campus-drive-request"
           className={`group flex items-center justify-between gap-3 border-t px-5 py-3.5 text-sm font-medium transition-colors ${
-            dark ? "border-white/[0.08] bg-brand-300/[0.06] text-brand-200 hover:bg-brand-300/[0.12]" : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-brand-50"
+            warm ? "border-[#e6d9bf] bg-brand-50 text-brand-800 hover:bg-brand-100" : "border-slate-200 bg-slate-50 text-slate-800 hover:bg-brand-50"
           }`}
         >
           <span className="flex items-center gap-2">
-            <Building2 className={`h-4 w-4 shrink-0 ${dark ? "text-brand-300" : "text-slate-500"}`} aria-hidden />
+            <Building2 className={`h-4 w-4 shrink-0 ${warm ? "text-brand-700" : "text-slate-500"}`} aria-hidden />
             Placement coordinator? Request a campus drive
           </span>
           <ArrowRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
@@ -104,7 +105,7 @@ export async function HrContactCard({
 /** Title band for the simple public pages (help, privacy): breadcrumb, title, one line of description. */
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
   return (
-    <div className="border-b border-white/[0.08] bg-ink">
+    <div className="border-b border-brand-300/30 bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)]">
       <div className={`${PUBLIC_CONTAINER} py-10 sm:py-12`}>
         <nav aria-label="Breadcrumb" className="text-sm text-slate-400">
           <ol className="flex items-center gap-2">
@@ -141,7 +142,7 @@ export async function PublicShell({
   children: React.ReactNode;
   right?: React.ReactNode;
   fit?: boolean;
-  /** Black & gold page background (home, drive, help, privacy) */
+  /** Black & gold pages: dark header/hero/footer, warm champagne body (home, drive, help, privacy) */
   dark?: boolean;
 }) {
   const s = await getSettings();
@@ -150,7 +151,7 @@ export async function PublicShell({
   const footLink = "text-sm text-slate-400 transition-colors hover:text-white";
   const footHead = "text-sm font-semibold text-white";
   return (
-    <div className={dark ? "ui-dark flex min-h-dvh flex-col bg-ink text-slate-300" : "flex min-h-dvh flex-col bg-[#f6f6f4] text-slate-900"}>
+    <div className={dark ? "ui-warm flex min-h-dvh flex-col bg-[#f4eee2] text-stone-700" : "flex min-h-dvh flex-col bg-[#f6f6f4] text-slate-900"}>
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-ink">
         <div className={`${PUBLIC_CONTAINER} flex h-16 items-center justify-between gap-4`}>
           <Link href="/" aria-label={`${s.companyName} campus recruitment home`} className="min-w-0 shrink rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300">
@@ -178,16 +179,16 @@ export async function PublicShell({
 
       <footer className="relative bg-[#070708] text-slate-400">
         <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-300/40 to-transparent" aria-hidden />
-        <div className={`${PUBLIC_CONTAINER} grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] lg:gap-12`}>
-          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+        <div className={`${PUBLIC_CONTAINER} grid grid-cols-2 gap-x-6 gap-y-9 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] lg:gap-12`}>
+          <div className="col-span-2 min-w-0 border-b border-white/[0.08] pb-8 lg:col-span-1 lg:border-0 lg:pb-0">
             <BrandMark />
-            <p className="mt-5 max-w-sm text-sm leading-relaxed text-slate-400">
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400 sm:mt-5">
               Online registration and assessment for {s.companyName} campus drives. One attempt per candidate; results are reviewed by our HR team.
             </p>
           </div>
           <nav aria-label="Candidates">
             <p className={footHead}>Candidates</p>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
               <li><Link href="/#drives" className={footLink}>Open drives</Link></li>
               <li><Link href="/help" className={footLink}>Help &amp; support</Link></li>
               <li><Link href="/privacy" className={footLink}>Privacy notice</Link></li>
@@ -195,7 +196,7 @@ export async function PublicShell({
           </nav>
           <nav aria-label="Colleges">
             <p className={footHead}>Colleges</p>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
               {s.campusRequestsEnabled ? (
                 <li><Link href="/campus-drive-request" className={footLink}>Request a campus drive</Link></li>
               ) : (
@@ -203,7 +204,7 @@ export async function PublicShell({
               )}
             </ul>
           </nav>
-          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
             <p className={footHead}>Recruitment team</p>
             {s.supportEmail || s.supportPhone ? (
               <ul className="mt-4 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.1] text-sm">
@@ -243,7 +244,7 @@ export async function PublicShell({
           </div>
         </div>
         <div className="border-t border-white/[0.08]">
-          <div className={`${PUBLIC_CONTAINER} flex flex-col gap-3 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between`}>
+          <div className={`${PUBLIC_CONTAINER} flex items-center justify-between gap-4 py-5 text-xs text-slate-500 sm:py-6 sm:text-sm`}>
             <span>© {year} {s.companyName}. All rights reserved.</span>
             <nav aria-label="Legal" className="flex items-center gap-5">
               <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
