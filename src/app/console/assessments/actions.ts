@@ -64,15 +64,25 @@ export async function createAssessment(_: ActionState, fd: FormData): Promise<Ac
     : [];
   const a = await prisma.$transaction(async (tx) => {
     const created = await tx.assessment.create({ data: { ...parsed.data, createdById: user.id } });
-    // One section per subject; every student gets all picked questions of that section.
+    // One section per subject. The form may rename a section or give each student fewer (random) questions.
+    const keys = fd.getAll("secKey").map(String);
+    const titles = fd.getAll("secTitle").map(String);
+    const counts = fd.getAll("secCount").map((v) => Math.floor(Number(v) || 0));
+    const cfg = new Map(keys.map((k, i) => [k, { title: cleanName(titles[i] ?? "").slice(0, 120), count: counts[i] ?? 0 }]));
     const groups = new Map<string, string[]>();
     for (const q of chosen) {
       const key = q.subject?.trim() || "General";
       groups.set(key, [...(groups.get(key) ?? []), q.id]);
     }
+    const used = new Set<string>();
     let order = 0;
-    for (const [title, ids] of groups) {
-      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount: ids.length, weightage: 1 } });
+    for (const [key, ids] of groups) {
+      const c = cfg.get(key);
+      let title = c?.title || key;
+      for (let n = 2; used.has(title.toLowerCase()); n++) title = `${c?.title || key} (${n})`;
+      used.add(title.toLowerCase());
+      const questionCount = c?.count && c.count > 0 ? Math.min(c.count, ids.length) : ids.length;
+      const sec = await tx.section.create({ data: { assessmentId: created.id, title, order: order++, questionCount, weightage: 1 } });
       await tx.sectionQuestion.createMany({ data: ids.map((questionId) => ({ sectionId: sec.id, questionId })), skipDuplicates: true });
     }
     return created;
@@ -114,7 +124,13 @@ function parseSection(fd: FormData): SectionParse {
   const { easy, medium, hard, ...rest } = parsed.data;
   const mixTotal = easy + medium + hard;
   if (mixTotal > 0 && mixTotal !== rest.questionCount)
-    return { ok: false, state: { error: `Difficulty mix (${mixTotal}) must add up to the question count (${rest.questionCount}).` } };
+    return {
+      ok: false,
+      state: {
+        error: `Easy + Medium + Hard = ${mixTotal}, but each student gets ${rest.questionCount} question(s). Make them equal, or turn off the fixed split.`,
+        fields: { questionCount: "Must equal Easy + Medium + Hard" },
+      },
+    };
   return {
     ok: true,
     data: {

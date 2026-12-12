@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { ClientPager } from "@/components/client-pager";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -30,11 +31,11 @@ export function PoolList({ items, assessmentId, sectionId, editable }: { items: 
   const view = items.slice((p - 1) * PER_PAGE, p * PER_PAGE);
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       <Table className="min-w-[720px]">
         <THead>
           <tr>
-            <TH className="w-12 text-center">#</TH>
+            <TH className="w-14 text-center">S.No</TH>
             <TH>Question</TH>
             <TH>Type</TH>
             <TH>Difficulty</TH>
@@ -82,32 +83,7 @@ export function PoolList({ items, assessmentId, sectionId, editable }: { items: 
           ))}
         </TBody>
       </Table>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        <span>
-          Showing {(p - 1) * PER_PAGE + 1}–{Math.min(p * PER_PAGE, items.length)} of {items.length}
-        </span>
-        {pages > 1 && (
-          <span className="flex items-center gap-1">
-            <button type="button" onClick={() => setPage(p - 1)} disabled={p === 1} className="grid h-7 w-7 place-items-center rounded-md hover:bg-white disabled:opacity-40" aria-label="Previous page">
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            {Array.from({ length: pages }, (_, n) => n + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setPage(n)}
-                aria-current={n === p ? "page" : undefined}
-                className={n === p ? "h-7 min-w-7 rounded-md bg-ink px-2 font-semibold text-brand-300" : "h-7 min-w-7 rounded-md px-2 hover:bg-white"}
-              >
-                {n}
-              </button>
-            ))}
-            <button type="button" onClick={() => setPage(p + 1)} disabled={p === pages} className="grid h-7 w-7 place-items-center rounded-md hover:bg-white disabled:opacity-40" aria-label="Next page">
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </span>
-        )}
-      </div>
+      <ClientPager page={p} pages={pages} total={items.length} perPage={PER_PAGE} onPage={setPage} />
     </div>
   );
 }

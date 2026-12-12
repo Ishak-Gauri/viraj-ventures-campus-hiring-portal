@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Search, X } from "lucide-react";
+import { Loader2, Search, X } from "lucide-react";
+import { ClientPager } from "@/components/client-pager";
 import { Badge } from "@/components/ui/badge";
 import { titleCase } from "@/lib/utils";
 
@@ -46,11 +47,14 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
   const [loading, setLoading] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [note, setNote] = useState("");
+  /** Per-section settings (key = subject): name and questions per student */
+  const [secCfg, setSecCfg] = useState<Record<string, { title: string; count: string }>>({});
   const headBox = useRef<HTMLInputElement>(null);
 
   // New role → start over
   useEffect(() => {
     setPicked(new Map());
+    setSecCfg({});
     setData(null);
     setPage(1);
     setSubject("");
@@ -104,6 +108,16 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
     return [...m.entries()];
   }, [selected]);
   const marks = selected.reduce((n, x) => n + x.marks, 0);
+  const sections = bySubject.map(([key, n]) => {
+    const cfg = secCfg[key];
+    const count = cfg ? Math.min(n, Math.max(1, Math.floor(Number(cfg.count) || 0))) : n;
+    const sMarks = selected.filter((x) => x.subject === key).reduce((a, x) => a + x.marks, 0);
+    return { key, picked: n, title: cfg?.title ?? key, countRaw: cfg?.count ?? String(n), count, avgMarks: n ? sMarks / n : 0 };
+  });
+  const perStudent = sections.reduce((a, x) => a + x.count, 0);
+  const perStudentMarks = Math.round(sections.reduce((a, x) => a + x.count * x.avgMarks, 0) * 10) / 10;
+  const setCfg = (key: string, patch: Partial<{ title: string; count: string }>, picked: number) =>
+    setSecCfg((c) => ({ ...c, [key]: { title: c[key]?.title ?? key, count: c[key]?.count ?? String(picked), ...patch } }));
 
   const add = (list: BankQ[]) =>
     setPicked((s) => {
@@ -170,6 +184,13 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
       {[...picked.keys()].map((id) => (
         <input key={id} type="hidden" name="pick" value={id} />
       ))}
+      {sections.map((x) => (
+        <span key={x.key} hidden>
+          <input type="hidden" name="secKey" value={x.key} />
+          <input type="hidden" name="secTitle" value={x.title} />
+          <input type="hidden" name="secCount" value={x.count} />
+        </span>
+      ))}
 
       {/* Selection summary */}
       <div className="flex flex-col gap-3 rounded-xl border border-[#e6d9bf] bg-[#fbf6ea] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -197,6 +218,67 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
           </button>
         </nav>
       </div>
+
+      {sections.length > 0 && (
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+            <p className="text-sm font-semibold text-slate-900">Sections this test will have</p>
+            <p className="text-xs text-slate-600">
+              Each student gets <b className="font-semibold tabular-nums text-slate-900">{perStudent}</b> question{perStudent === 1 ? "" : "s"} ·{" "}
+              <b className="font-semibold tabular-nums text-slate-900">{perStudentMarks}</b> marks
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] table-fixed border-collapse text-left text-sm">
+              <colgroup>
+                <col className="w-16" />
+                <col />
+                <col className="w-28" />
+                <col className="w-48" />
+              </colgroup>
+              <thead className="border-b border-slate-200 bg-[#f8f1e3] text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <tr>
+                  <th className="border-r border-slate-200 px-3 py-2.5 text-center">S.No</th>
+                  <th className="border-r border-slate-200 px-3 py-2.5">Section name</th>
+                  <th className="border-r border-slate-200 px-3 py-2.5 text-right">Picked</th>
+                  <th className="px-3 py-2.5">Questions per student</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sections.map((x, i) => (
+                  <tr key={x.key} className="border-b border-slate-200 last:border-b-0">
+                    <td className="border-r border-slate-200 px-3 py-2 text-center tabular-nums text-slate-500">{i + 1}</td>
+                    <td className="border-r border-slate-200 px-3 py-2">
+                      <input
+                        value={x.title}
+                        maxLength={120}
+                        onChange={(e) => setCfg(x.key, { title: e.target.value }, x.picked)}
+                        aria-label={`Name of section ${i + 1}`}
+                        className={`${control} h-9 w-full`}
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2 text-right tabular-nums text-slate-700">{x.picked}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          max={x.picked}
+                          value={x.countRaw}
+                          onChange={(e) => setCfg(x.key, { count: e.target.value }, x.picked)}
+                          aria-label={`Questions per student in section ${i + 1}`}
+                          className={`${control} h-9 w-20 tabular-nums`}
+                        />
+                        <span className="text-xs text-slate-500">{x.count === x.picked ? "all" : `random ${x.count} of ${x.picked}`}</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {view === "bank" && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
@@ -368,7 +450,8 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
           </table>
         </div>
 
-        <Pager
+        <ClientPager
+          perPage={PER_PAGE}
           page={view === "bank" ? page : sp}
           pages={view === "bank" ? pages : selPages}
           total={view === "bank" ? total : selected.length}
@@ -377,54 +460,9 @@ export function QuestionPicker({ roleId }: { roleId: string }) {
       </div>
 
       <p className="text-xs leading-relaxed text-slate-500">
-        One section is made for each subject you pick from (e.g. Aptitude, Technical). Every student gets all the selected questions in a mixed-up order. You can
-        change “questions per student” later in section settings to give each student a random set instead.
+        One section is made for each subject you pick from (e.g. Aptitude, Technical). Set “questions per student” lower than “picked” to give every student a
+        different random set from that section. You can change all of this later on the test paper page.
       </p>
-    </div>
-  );
-}
-
-/** Showing x–y of n, with Previous / Next and a short window of page numbers (works for 1,000+ pages). */
-function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (n: number) => void }) {
-  const from = total ? (page - 1) * PER_PAGE + 1 : 0;
-  const to = Math.min(page * PER_PAGE, total);
-  const nums: (number | "…")[] = [];
-  for (let n = 1; n <= pages; n++) {
-    if (n === 1 || n === pages || Math.abs(n - page) <= 1) nums.push(n);
-    else if (nums[nums.length - 1] !== "…") nums.push("…");
-  }
-  const btn = "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-sm tabular-nums transition-colors";
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-600">
-      <span>
-        Showing <b className="font-semibold text-slate-900">{from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")}</b> of{" "}
-        <b className="font-semibold text-slate-900">{total.toLocaleString("en-IN")}</b>
-      </span>
-      {pages > 1 && (
-        <span className="flex items-center gap-1">
-          <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className={`${btn} border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40`} aria-label="Previous page">
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          {nums.map((n, i) =>
-            n === "…" ? (
-              <span key={`e${i}`} className="px-1 text-slate-400">…</span>
-            ) : (
-              <button
-                key={n}
-                type="button"
-                onClick={() => onPage(n)}
-                aria-current={n === page ? "page" : undefined}
-                className={`${btn} ${n === page ? "border-ink bg-ink font-semibold text-brand-300" : "border-slate-200 bg-white hover:bg-slate-100"}`}
-              >
-                {n.toLocaleString("en-IN")}
-              </button>
-            ),
-          )}
-          <button type="button" disabled={page >= pages} onClick={() => onPage(page + 1)} className={`${btn} border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40`} aria-label="Next page">
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </span>
-      )}
     </div>
   );
 }

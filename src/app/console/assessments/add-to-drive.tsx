@@ -30,12 +30,15 @@ export function AddToDriveButton({
   assessmentId,
   paperTitle,
   canAdd,
+  large = false,
 }: {
   action: (s: ActionState, fd: FormData) => Promise<ActionState>;
   assessmentId: string;
   paperTitle: string;
   /** Only published papers can be added */
   canAdd: boolean;
+  /** Page-header size instead of table-row size */
+  large?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -87,9 +90,9 @@ export function AddToDriveButton({
           setOpen(true);
           setPicked(null);
         }}
-        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md bg-ink px-2.5 text-xs font-semibold text-brand-300 hover:bg-[#1f1d1a]"
+        className={`inline-flex items-center gap-1.5 whitespace-nowrap bg-ink font-semibold text-brand-300 hover:bg-[#1f1d1a] ${large ? "h-10 rounded-lg px-4 text-sm" : "h-8 rounded-md px-2.5 text-xs"}`}
       >
-        <FolderPlus className="h-3.5 w-3.5" aria-hidden /> Add to drive
+        <FolderPlus className={large ? "h-4 w-4" : "h-3.5 w-3.5"} aria-hidden /> Add to drive
       </button>
       <Modal
         open={open}

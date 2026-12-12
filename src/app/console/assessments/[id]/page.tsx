@@ -17,6 +17,8 @@ import { PoolList } from "./pool-list";
 import { DismissibleNotes } from "@/components/dismissible-notes";
 import { DismissibleCard } from "@/components/dismissible-card";
 import { SectionForm } from "./section-form";
+import { AddToDriveButton } from "../add-to-drive";
+import { addPaperToDrive } from "../../drives/actions";
 import {
   deleteSection,
   moveSection,
@@ -26,7 +28,7 @@ import {
   setAssessmentStatus,
 } from "../actions";
 
-export const metadata = { title: "Assessment" };
+export const metadata = { title: "Test paper" };
 
 export default async function AssessmentPage({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff("assessments.manage");
@@ -44,9 +46,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           },
         },
       },
-      drives: { select: { id: true, name: true, status: true } },
-      roles: { select: { id: true, title: true, drive: { select: { id: true, name: true, status: true } } } },
-      _count: { select: { attempts: true } },
+      _count: { select: { attempts: true, drives: true, roles: true } },
     },
   });
   if (!a) notFound();
@@ -70,7 +70,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
     <>
       <PageHeader
         title={a.title}
-        breadcrumb={<Link href="/console/assessments">Assessments</Link>}
+        breadcrumb={<Link href="/console/assessments">Test papers</Link>}
         description={
           <span className="flex flex-wrap items-center gap-2">
             {a.jobRole ? (
@@ -110,6 +110,9 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                 </ConfirmSubmitButton>
               </form>
             )}
+            {(a.status === "PUBLISHED" || a.status === "ACTIVE") && (
+              <AddToDriveButton action={addPaperToDrive.bind(null, a.id)} assessmentId={a.id} paperTitle={a.title} canAdd large />
+            )}
             {!editable && (
               <form action={newVersion.bind(null, a.id)}>
                 <SubmitButton variant="outline"><CopyPlus className="h-4 w-4" /> New version</SubmitButton>
@@ -133,7 +136,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           ["Test time", `${a.durationMinutes} min`],
           ["Questions per candidate", `${v.totalQuestions} (${v.totalMarks} marks)`],
           ["Pass mark", `${a.passPercentage}%${a.conditionalPercentage != null ? ` · conditional ${a.conditionalPercentage}%` : ""}`],
-          ["Candidates so far", String(a._count.attempts)],
+          ["Used in drives", `${a._count.drives + a._count.roles} drive role(s) · ${a._count.attempts} candidate(s)`],
         ].map(([k, val]) => (
           <div key={k} className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{k}</p>
@@ -155,7 +158,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
             !editable
               ? "Students can take this version. It is locked — to change it, click “New version”."
               : v.ok
-                ? "Everything is in place. Click “Publish”, then add this test to a drive (Recruitment drives → open a drive → Job roles)."
+                ? "Everything is in place. Click “Publish”, then use “Add to drive” so students can take it."
                 : "Fix the points below. The list updates by itself as you add questions."
           }
           actions={
@@ -200,7 +203,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
             !editable
               ? "Students can take this version. It is locked — to change it, click “New version”."
               : v.ok
-                ? "Everything is in place. Click “Publish”, then add this test to a drive (Recruitment drives → open a drive → Job roles)."
+                ? "Everything is in place. Click “Publish”, then use “Add to drive” so students can take it."
                 : "Fix the points below. The list updates by itself as you add questions."
           }
           actions={
@@ -363,13 +366,14 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                   {/* Settings (collapsible) */}
                   <details className="group rounded-lg border border-slate-200" open={s.pool.length === 0 && editable}>
                     <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-slate-800">
-                      Section settings (name, questions per student, cut-off, easy/medium/hard mix)
+                      Section settings: name, questions per student, cut-off, difficulty split
                       <span className="text-slate-400 transition group-open:rotate-180">⌄</span>
                     </summary>
                     <div className="border-t border-slate-200 p-4">
                       <SectionForm
                         action={saveSection.bind(null, a.id, s.id)}
                         readOnly={!editable}
+                        ready={have}
                         values={{
                           title: s.title,
                           description: s.description ?? "",
@@ -390,7 +394,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
 
           {editable && (
             <Card>
-              <CardHeader title="Add section" />
+              <CardHeader title="Add a section" description="E.g. Aptitude, Technical, Written. Each section has its own question pool; students get the number you set from each." />
               <CardBody>
                 <SectionForm action={saveSection.bind(null, a.id, null)} submitLabel="Add section" />
               </CardBody>
@@ -398,29 +402,6 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
           )}
         </div>
 
-        <Card>
-          <CardHeader title="Where this test is used" description="Drives (common test) and drive job roles that give this test to candidates." />
-          <CardBody className="grid gap-2 text-sm sm:grid-cols-2">
-            {a.drives.length === 0 && a.roles.length === 0 ? (
-              <p className="text-slate-500">Not attached to any drive yet. Add it to a drive from Recruitment drives → open a drive → Job roles.</p>
-            ) : (
-              <>
-                {a.drives.map((d) => (
-                  <Link key={d.id} href={`/console/drives/${d.id}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
-                    <span className="min-w-0 break-words">{d.name} <span className="text-xs text-slate-500">· common test</span></span>
-                    <StatusBadge status={d.status} />
-                  </Link>
-                ))}
-                {a.roles.map((r) => (
-                  <Link key={r.id} href={`/console/drives/${r.drive.id}`} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
-                    <span className="min-w-0 break-words">{r.drive.name} <span className="text-xs text-slate-500">· role: {r.title}</span></span>
-                    <StatusBadge status={r.drive.status} />
-                  </Link>
-                ))}
-              </>
-            )}
-          </CardBody>
-        </Card>
       </div>
     </>
   );
