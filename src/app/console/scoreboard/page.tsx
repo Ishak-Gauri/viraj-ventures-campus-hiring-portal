@@ -70,6 +70,10 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
   );
   const campusStats = groupStats(ranked, (a) => a.candidate.college, (a) => a.percentage, (a) => a.recommendation, (a) => a.hrDecision);
   const roleStats = groupStats(ranked, (a) => a.candidate.role?.title ?? "Common test", (a) => a.percentage, (a) => a.recommendation, (a) => a.hrDecision);
+  // With a campus filter, rank inside that campus too (the campus topper is 1st); the role / drive rank is shown beside it.
+  const campusRank = campus
+    ? new Map(denseRank(ranked.filter((a) => a.candidate.college.trim() === campus), (a) => a.percentage).map((r) => [r.id, r.rank]))
+    : null;
   const filtered = ranked.filter(
     (a) =>
       (!campus || a.candidate.college.trim() === campus) &&
@@ -220,7 +224,11 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                 {role && <Chip href={href({ role: undefined, page: undefined })}>Role: {role.title}</Chip>}
                 {campus && <Chip href={href({ campus: undefined, page: undefined })}>Campus: {campus}</Chip>}
                 {sp.q && <Chip href={href({ q: undefined, page: undefined })}>“{sp.q}”</Chip>}
-                {view === "rank" && <span className="text-slate-500">Ranks stay as in the full {role ? "role" : "drive"} list.</span>}
+                {view === "rank" && (
+                  <span className="text-slate-500">
+                    {campus ? `Rank = position inside ${campus}; the small number is the rank in the whole ${role ? "role" : "drive"}.` : `Ranks stay as in the full ${role ? "role" : "drive"} list.`}
+                  </span>
+                )}
               </div>
             )}
 
@@ -235,8 +243,8 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                   <table className="w-full border-collapse text-sm" style={{ minWidth: 980 + titles.length * 120 }}>
                     <thead className="sticky top-0 z-20 border-b border-slate-200 bg-[#f8f1e3]">
                       <tr>
-                        <th className={cn(th, "sticky left-0 z-30 w-20 bg-[#f8f1e3] text-center")}>Rank</th>
-                        <th className={cn(th, "sticky left-20 z-30 min-w-[220px] bg-[#f8f1e3]")}>Student</th>
+                        <th className={cn(th, "sticky left-0 z-30 w-24 bg-[#f8f1e3] text-center")}>{campus ? "Campus rank" : "Rank"}</th>
+                        <th className={cn(th, "sticky left-24 z-30 min-w-[220px] bg-[#f8f1e3]")}>Student</th>
                         <th className={th}>Campus</th>
                         {!role && roles.length > 0 && <th className={th}>Job role</th>}
                         <th className={cn(th, "text-right")}>Score</th>
@@ -253,22 +261,28 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
                     <tbody>
                       {rows.map((a) => {
                         const secs = a.sectionScores as SectionScore[] | null;
-                        const podium = a.rank <= 3;
-                        const bg = a.rank === 1 ? "bg-[#fbf3dc]" : "bg-white";
+                        const rank = campusRank?.get(a.id) ?? a.rank;
+                        const podium = rank <= 3;
+                        const bg = rank === 1 ? "bg-[#fbf3dc]" : "bg-white";
                         return (
-                          <tr key={a.id} className={cn("border-b border-slate-200 last:border-b-0", a.rank === 1 && "bg-[#fbf3dc]")}>
-                            <td className={cn(td, "sticky left-0 z-10 w-20 text-center", bg)}>
+                          <tr key={a.id} className={cn("border-b border-slate-200 last:border-b-0", rank === 1 && "bg-[#fbf3dc]")}>
+                            <td className={cn(td, "sticky left-0 z-10 w-24 text-center", bg)}>
                               <span
                                 className={cn(
                                   "inline-flex min-w-10 items-center justify-center gap-1 rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                                  a.rank === 1 ? "bg-amber-100 text-amber-900" : a.rank === 2 ? "bg-slate-100 text-slate-800" : a.rank === 3 ? "bg-orange-50 text-orange-900" : "text-slate-700",
+                                  rank === 1 ? "bg-amber-100 text-amber-900" : rank === 2 ? "bg-slate-100 text-slate-800" : rank === 3 ? "bg-orange-50 text-orange-900" : "text-slate-700",
                                 )}
                               >
-                                {a.rank === 1 ? <Trophy className="h-3.5 w-3.5" aria-hidden /> : podium ? <Medal className="h-3.5 w-3.5" aria-hidden /> : null}
-                                {a.rank}
+                                {rank === 1 ? <Trophy className="h-3.5 w-3.5" aria-hidden /> : podium ? <Medal className="h-3.5 w-3.5" aria-hidden /> : null}
+                                {rank}
                               </span>
+                              {campusRank && (
+                                <span className="mt-1 block text-[11px] text-slate-500" title={`Rank in the whole ${role ? "role" : "drive"}`}>
+                                  #{a.rank} in {role ? "role" : "drive"}
+                                </span>
+                              )}
                             </td>
-                            <td className={cn(td, "sticky left-20 z-10", bg)}>
+                            <td className={cn(td, "sticky left-24 z-10", bg)}>
                               <Link href={`/console/candidates/${a.candidate.id}`} className="font-medium text-slate-900 hover:text-brand-700">
                                 {a.candidate.fullName}
                               </Link>
