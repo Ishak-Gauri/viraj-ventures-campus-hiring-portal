@@ -43,21 +43,27 @@ export function DrivePicker({
   const [items, setItems] = useState<DriveItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  // False until the first answer arrives, so "No drives" is never shown before the search has run
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     const ctrl = new AbortController();
+    setLoading(true);
     const t = setTimeout(async () => {
-      setLoading(true);
       try {
         const r = await fetch(`/api/console/drives?${new URLSearchParams({ q, scope: "view" })}`, { signal: ctrl.signal });
         if (r.ok) {
           const d = (await r.json()) as { drives: DriveItem[]; total: number };
           setItems(d.drives);
           setTotal(d.total);
+          setLoaded(true);
+        } else {
+          setItems([]);
+          setLoaded(true);
         }
       } catch {
-        /* aborted */
+        if (!ctrl.signal.aborted) setLoaded(true); // network error: show "no drives" instead of spinning forever
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
@@ -100,7 +106,7 @@ export function DrivePicker({
         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
       </button>
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:w-96">
+        <div className="absolute right-0 z-40 mt-1 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
           <div className="flex items-center gap-2 border-b border-slate-200 px-3">
             <Search className="h-4 w-4 text-slate-400" aria-hidden />
             <input
@@ -139,7 +145,12 @@ export function DrivePicker({
                 {value?.id === d.id && <Check className="h-4 w-4 shrink-0 text-brand-700" aria-hidden />}
               </li>
             ))}
-            {!loading && items.length === 0 && <li className="px-3 py-4 text-center text-sm text-slate-500">{q ? `No drive matches “${q}”.` : "No drives yet."}</li>}
+            {(loading || !loaded) && items.length === 0 && (
+              <li className="flex items-center justify-center gap-2 px-3 py-4 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading drives…
+              </li>
+            )}
+            {loaded && !loading && items.length === 0 && <li className="px-3 py-4 text-center text-sm text-slate-500">{q ? `No drive matches “${q}”.` : "No drives yet. Create one in Recruitment drives."}</li>}
           </ul>
           {total > items.length && (
             <p className="border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-xs text-slate-500">Latest {items.length} of {total.toLocaleString("en-IN")} — type to find others</p>
