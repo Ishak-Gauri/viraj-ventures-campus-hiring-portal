@@ -22,7 +22,8 @@ import {
   Unlink,
   Video,
 } from "lucide-react";
-import { htmlToText, looksLikeHtml, sanitizeHtml, videoEmbed } from "@/lib/rich-html";
+import { htmlToText, looksLikeHtml, sanitizeHtml } from "@/lib/rich-html";
+import { MediaDialog, type MediaKind } from "@/components/media-dialog";
 
 /** Old plain-text values become paragraphs so they open nicely in the editor. */
 function toEditorHtml(v: string): string {
@@ -37,7 +38,7 @@ function toEditorHtml(v: string): string {
 
 /**
  * Rich text editor (no extra packages): headings, bold / italic / underline / strike, lists, quote,
- * links, images, videos (YouTube, Vimeo, Loom, Google Drive, .mp4), divider, undo / redo,
+ * links, images and videos (upload from the computer, or a YouTube / Vimeo / Loom / Google Drive / .mp4 link), divider, undo / redo,
  * and an HTML view for pasting your own code. Everything is cleaned with the same allow-list the
  * server uses, so scripts and unsafe links never get through. Sends the HTML in a hidden input `name`.
  */
@@ -103,31 +104,41 @@ export function RichTextEditor({
   const block = (tag: string) => run("formatBlock", active[tag] ? "<p>" : `<${tag}>`);
   const insertHtml = (h: string) => run("insertHTML", sanitizeHtml(h));
 
-  const addLink = () => {
-    const url = window.prompt("Link address (https://…, mailto:… or /page)");
-    if (!url) return;
-    const clean = sanitizeHtml(`<a href="${url.replace(/"/g, "&quot;")}">x</a>`);
-    if (!/href=/.test(clean)) return setNote("That link is not allowed. Use an https://, mailto: or tel: address.");
+  // Toolbar dialogs (image / video / link). The cursor position is saved so the item lands where you were typing.
+  const savedRange = useRef<Range | null>(null);
+  const [dialog, setDialog] = useState<MediaKind | null>(null);
+  const [selText, setSelText] = useState("");
+  const openDialog = (k: MediaKind) => {
     const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) run("createLink", url.trim());
-    else insertHtml(`<a href="${url.replace(/"/g, "&quot;")}">${url.replace(/</g, "&lt;")}</a>`);
+    savedRange.current = sel && sel.rangeCount && ref.current?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+    setSelText(sel && !sel.isCollapsed && savedRange.current ? sel.toString() : "");
     setNote(null);
+    setDialog(k);
   };
-  const addImage = () => {
-    const url = window.prompt("Image address (https://…)");
-    if (!url) return;
-    const h = sanitizeHtml(`<img src="${url.replace(/"/g, "&quot;")}" alt="">`);
-    if (!h) return setNote("Only https:// image addresses can be used.");
-    insertHtml(h);
-    setNote(null);
+  const restoreRange = () => {
+    ref.current?.focus();
+    const r = savedRange.current;
+    const sel = window.getSelection();
+    if (r && sel) {
+      sel.removeAllRanges();
+      sel.addRange(r);
+    } else if (ref.current && sel) {
+      // No saved cursor: put it at the end
+      const end = document.createRange();
+      end.selectNodeContents(ref.current);
+      end.collapse(false);
+      sel.removeAllRanges();
+      sel.addRange(end);
+    }
   };
-  const addVideo = () => {
-    const url = window.prompt("Video link — YouTube, Vimeo, Loom, Google Drive or a direct .mp4 file");
-    if (!url) return;
-    const h = videoEmbed(url);
-    if (!h) return setNote("This video link is not supported. Use YouTube, Vimeo, Loom, Google Drive or a direct .mp4 / .webm link.");
-    insertHtml(`${h}<p><br></p>`);
-    setNote(null);
+  const insertFromDialog = (h: string, opts?: { asLink?: string }) => {
+    // The dialog blocks the page while open, so close it first, then put the cursor back and insert.
+    setDialog(null);
+    setTimeout(() => {
+      restoreRange();
+      if (opts?.asLink) run("createLink", opts.asLink);
+      else insertHtml(h);
+    }, 60);
   };
 
   const toggleSource = () => {
@@ -162,10 +173,10 @@ export function RichTextEditor({
     { key: "q", label: "Quote", icon: Quote, on: active.blockquote, act: () => block("blockquote") },
     { key: "hr", label: "Divider", icon: Minus, act: () => insertHtml("<hr><p><br></p>") },
     "|",
-    { key: "link", label: "Add link", icon: Link2, act: addLink },
+    { key: "link", label: "Add link", icon: Link2, act: () => openDialog("link") },
     { key: "unlink", label: "Remove link", icon: Unlink, act: () => run("unlink") },
-    { key: "img", label: "Add image (https link)", icon: ImageIcon, act: addImage },
-    { key: "video", label: "Add video", icon: Video, act: addVideo },
+    { key: "img", label: "Add image (upload or link)", icon: ImageIcon, act: () => openDialog("image") },
+    { key: "video", label: "Add video (upload or link)", icon: Video, act: () => openDialog("video") },
     "|",
     { key: "clear", label: "Clear formatting", icon: Eraser, act: () => run("removeFormat") },
     { key: "undo", label: "Undo (Ctrl+Z)", icon: Undo2, act: () => run("undo") },
@@ -251,6 +262,7 @@ export function RichTextEditor({
         </span>
       </div>
       <input type="hidden" name={name} value={value} />
+      <MediaDialog kind={dialog ?? "image"} open={dialog != null} onClose={() => setDialog(null)} onInsert={insertFromDialog} selectedText={selText} />
     </div>
   );
 }

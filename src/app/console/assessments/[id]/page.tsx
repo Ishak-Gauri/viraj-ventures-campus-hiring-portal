@@ -331,7 +331,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                       <p className="text-sm font-semibold text-slate-900">Questions in this section ({s.pool.length})</p>
                       {editable && (
                         <div className="flex gap-2">
-                          <LinkButton href={`/console/questions/new${a.jobRoleId ? `?role=${a.jobRoleId}` : ""}`} size="sm" variant="outline">
+                          <LinkButton href={`/console/questions/new?section=${s.id}`} size="sm" variant="outline">
                             <Plus className="h-4 w-4" /> Write a question
                           </LinkButton>
                           <LinkButton href={`/console/assessments/${a.id}/pool/${s.id}`} size="sm" variant="outline">

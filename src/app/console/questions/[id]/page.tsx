@@ -18,7 +18,6 @@ export default async function QuestionPage({ params, searchParams }: { params: P
   await requireStaff("questions.manage");
   const { id } = await params;
   const sp = await searchParams;
-  const roles = await prisma.jobRole.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } });
   const q = await prisma.question.findUnique({
     where: { id },
     include: {
@@ -80,7 +79,7 @@ export default async function QuestionPage({ params, searchParams }: { params: P
       <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
         <QuestionForm
           action={saveQuestion.bind(null, q.id)}
-          roles={roles}
+          defaultRole={q.jobRole}
           values={{
             jobRoleId: q.jobRoleId ?? "",
             type: q.type,

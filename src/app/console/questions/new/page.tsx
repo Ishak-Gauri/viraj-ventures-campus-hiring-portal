@@ -7,14 +7,54 @@ import { saveQuestion } from "../actions";
 
 export const metadata = { title: "New question" };
 
-export default async function NewQuestionPage({ searchParams }: { searchParams: Promise<{ role?: string }> }) {
+type SP = { role?: string; section?: string; subject?: string; saved?: string };
+
+export default async function NewQuestionPage({ searchParams }: { searchParams: Promise<SP> }) {
   await requireStaff("questions.manage");
-  const { role } = await searchParams;
-  const roles = await prisma.jobRole.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const sp = await searchParams;
+
+  // From a test paper: write straight into one of its sections
+  const section = sp.section
+    ? await prisma.section.findUnique({
+        where: { id: sp.section },
+        select: { id: true, title: true, assessment: { select: { id: true, title: true, status: true, jobRole: { select: { id: true, name: true } } } } },
+      })
+    : null;
+  const target =
+    section && ["DRAFT", "REVIEW"].includes(section.assessment.status) && section.assessment.jobRole
+      ? { sectionId: section.id, sectionTitle: section.title, assessmentId: section.assessment.id, assessmentTitle: section.assessment.title }
+      : null;
+  const role = target
+    ? section!.assessment.jobRole
+    : sp.role
+      ? await prisma.jobRole.findUnique({ where: { id: sp.role }, select: { id: true, name: true } })
+      : null;
+  const savedNote = sp.saved === "approved" ? "Saved and approved. Write the next one." : sp.saved === "draft" ? "Saved as a draft. Write the next one." : null;
+
   return (
     <>
-      <PageHeader title="New question" breadcrumb={role ? <Link href={`/console/banks/${role}`}>Role bank</Link> : <Link href="/console/questions">Question bank</Link>} description="New questions start as Draft and must be approved before use." />
-      <QuestionForm action={saveQuestion.bind(null, null)} roles={roles} defaultRoleId={role} />
+      <PageHeader
+        title={target ? `New question · ${target.sectionTitle}` : "New question"}
+        breadcrumb={
+          target ? (
+            <Link href={`/console/assessments/${target.assessmentId}#section-${target.sectionId}`}>{target.assessmentTitle}</Link>
+          ) : role ? (
+            <Link href={`/console/banks/${role.id}`}>{role.name} bank</Link>
+          ) : (
+            <Link href="/console/banks">Role banks</Link>
+          )
+        }
+        description={target ? "The question is saved in the role bank and added to this section." : "Pick the job role and section. New questions start as drafts unless you approve them now."}
+      />
+      <QuestionForm
+        key={`${sp.saved ?? ""}-${Date.now()}`}
+        action={saveQuestion.bind(null, null)}
+        defaultRole={role}
+        target={target}
+        canApprove
+        savedNote={savedNote}
+        initialSubject={!target && sp.subject ? sp.subject.slice(0, 120) : undefined}
+      />
     </>
   );
 }

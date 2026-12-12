@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Select } from "@/components/ui/form";
 import { EXPERIENCE_LEVELS, experienceLabel, experienceYears } from "@/lib/experience-levels";
-import { adminYearChoices, experienceRuleText, isYearRun, yearRange, yearsText } from "@/lib/eligibility";
+import { experienceRuleText, isYearRun, yearRange, yearsText } from "@/lib/eligibility";
+import { YearField, YearGrid } from "@/components/year-picker";
 
 type Mode = "ANY" | "RANGE" | "PICK";
 
@@ -13,11 +14,6 @@ type Mode = "ANY" | "RANGE" | "PICK";
  */
 export function GraduationYearPicker({ initial, error }: { initial: number[]; error?: string }) {
   const thisYear = new Date().getFullYear();
-  const choices = useMemo(() => {
-    // Keep years already saved on the drive even if they are outside the normal list.
-    const all = new Set([...adminYearChoices(), ...initial]);
-    return [...all].sort((a, b) => b - a);
-  }, [initial]);
 
   const sorted = [...new Set(initial)].sort((a, b) => a - b);
   const [mode, setMode] = useState<Mode>(!sorted.length ? "ANY" : isYearRun(sorted) ? "RANGE" : "PICK");
@@ -60,51 +56,55 @@ export function GraduationYearPicker({ initial, error }: { initial: number[]; er
         </div>
 
         {mode === "RANGE" && (
-          <div className="grid max-w-md grid-cols-2 gap-3">
-            <label className="text-sm text-slate-700">
-              From
-              <Select value={from} onChange={(e) => setFrom(Number(e.target.value))} className="mt-1" aria-label="From year">
-                {choices.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </Select>
-            </label>
-            <label className="text-sm text-slate-700">
-              To
-              <Select value={to} onChange={(e) => setTo(Number(e.target.value))} className="mt-1" aria-label="To year">
-                {choices.map((y) => (
-                  <option key={y} value={y}>{y}</option>
-                ))}
-              </Select>
-            </label>
+          <div className="space-y-2">
+            <div className="grid max-w-md grid-cols-2 gap-3">
+              <div>
+                <span className="text-sm text-slate-700">From</span>
+                <div className="mt-1">
+                  <YearField label="From year" value={from} onChange={(y) => { setFrom(y); if (y > to) setTo(y); }} />
+                </div>
+              </div>
+              <div>
+                <span className="text-sm text-slate-700">To</span>
+                <div className="mt-1">
+                  <YearField label="To year" value={to} onChange={(y) => { setTo(y); if (y < from) setFrom(y); }} />
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {[
+                ["This year's batch", thisYear, thisYear],
+                ["Last 2 batches", thisYear - 1, thisYear],
+                ["This + next year", thisYear, thisYear + 1],
+                ["Last 3 years", thisYear - 2, thisYear],
+              ].map(([label, a, b]) => (
+                <button
+                  key={String(label)}
+                  type="button"
+                  onClick={() => { setFrom(Number(a)); setTo(Number(b)); }}
+                  className={`rounded-full border px-2.5 py-1 font-medium transition-colors ${from === a && to === b ? "border-ink bg-ink text-brand-300" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {to - from + 1 > 60 && <p className="text-xs text-red-600">A range can cover up to 60 years.</p>}
           </div>
         )}
 
         {mode === "PICK" && (
-          <div>
-            <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200 p-2" role="group" aria-label="Pick passing-out years">
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-                {choices.map((y) => {
-                  const on = picked.has(y);
-                  return (
-                    <button
-                      key={y}
-                      type="button"
-                      onClick={() => toggle(y)}
-                      aria-pressed={on}
-                      className={`rounded-md px-2 py-1.5 text-sm tabular-nums ring-1 ${on ? "bg-brand-600 text-white ring-brand-600" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50"}`}
-                    >
-                      {y}
-                    </button>
-                  );
-                })}
-              </div>
+          <div className="max-w-sm">
+            <div className="rounded-xl border border-slate-200 bg-white p-3">
+              <YearGrid focusYear={sorted[sorted.length - 1] ?? thisYear} selected={(y) => picked.has(y)} onPick={toggle} />
             </div>
-            <div className="mt-2 flex gap-3 text-xs">
-              <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setPicked(new Set())}>
-                Clear
-              </button>
-              <span className="text-slate-500">{picked.size} selected · scroll for older years</span>
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
+              <span className="text-slate-600">{picked.size} selected</span>
+              {picked.size > 0 && (
+                <button type="button" className="font-medium text-slate-600 hover:text-red-600" onClick={() => setPicked(new Set())}>
+                  Clear
+                </button>
+              )}
+              <span className="text-slate-400">Use ‹ › for earlier or later years</span>
             </div>
           </div>
         )}

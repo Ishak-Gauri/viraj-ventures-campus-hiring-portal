@@ -1,6 +1,7 @@
 // Rich text for drive descriptions: a strict allow-list HTML sanitizer, a plain-text version,
 // and video embeds. Pure functions (no DOM, no server imports): used by the editor in the
 // browser, by the server action before saving, and by the pages before showing the HTML.
+import { MEDIA_URL } from "./media";
 
 /** Tags kept as they are. Everything else is removed (its text stays, unless listed in DROP_WITH_CONTENT). */
 const TAGS = new Set([
@@ -52,6 +53,7 @@ function safeUrl(raw: string, attr: string, tag: string): string | null {
   const probe = v.replace(/[\s\u0000-\u001f]/g, "").toLowerCase();
   if (tag === "iframe") return IFRAME_HOSTS.some((r) => r.test(v)) ? v : null;
   if (attr === "href") return /^(https?:|mailto:|tel:|#|\/(?!\/))/.test(probe) ? v : null;
+  if (MEDIA_URL.test(v)) return v; // our own uploaded images / videos
   return /^https:/.test(probe) || /^http:/.test(probe) ? v : null; // src / poster: web addresses only
 }
 
