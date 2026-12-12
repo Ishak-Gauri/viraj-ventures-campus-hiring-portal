@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import {
   DEFAULT_TOTAL,
@@ -9,6 +10,7 @@ import {
   type SectionCounts,
 } from "@/lib/role-test-counts";
 import { QuestionCountFields } from "./question-count-fields";
+import { MiniPager, ROWS_PER_PAGE } from "./list-table";
 
 export interface RoleOption {
   id: string;
@@ -37,6 +39,7 @@ export function RolePicker({
   picked: string[];
   onChange: (ids: string[]) => void;
 }) {
+  const [page, setPage] = useState(1);
   if (!roles.length)
     return (
       <p className="px-6 py-5 text-sm text-slate-600">
@@ -49,103 +52,117 @@ export function RolePicker({
     );
   const all = picked.length === roles.length;
   const some = picked.length > 0 && !all;
+  const pages = Math.max(1, Math.ceil(roles.length / ROWS_PER_PAGE));
+  const cur = Math.min(page, pages);
+  // Rows on other pages stay in the form (only hidden), so ticked roles there are still saved.
+  const onPage = (i: number) => Math.floor(i / ROWS_PER_PAGE) + 1 === cur;
+  const cell = "border-slate-200 px-4 py-3 align-middle";
 
   return (
     <div>
-      {/* Head row */}
-      <div className="grid grid-cols-[3rem_minmax(0,1fr)_8rem] items-center border-y border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500 sm:grid-cols-[3rem_minmax(0,1fr)_9rem_minmax(0,1.2fr)]">
-        <label className="flex justify-center py-2.5">
-          <input
-            type="checkbox"
-            checked={all}
-            ref={(el) => {
-              if (el) el.indeterminate = some;
-            }}
-            onChange={() => onChange(all ? [] : roles.map((r) => r.id))}
-            aria-label={all ? "Clear all roles" : "Select all roles"}
-            className="h-4 w-4 accent-brand-700"
-          />
-        </label>
-        <span className="py-2.5">Job role</span>
-        <span className="py-2.5 text-right sm:text-left">Question bank</span>
-        <span className="hidden py-2.5 pr-6 sm:block">Test</span>
+      <div className="overflow-x-auto border-t border-slate-200">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr className="bg-slate-50 text-left text-xs font-semibold text-slate-500 [&>th]:border-b [&>th]:border-slate-200 [&>th:not(:last-child)]:border-r">
+              <th scope="col" className="w-12 px-0 py-2.5 text-center">
+                <input
+                  type="checkbox"
+                  checked={all}
+                  ref={(el) => {
+                    if (el) el.indeterminate = some;
+                  }}
+                  onChange={() => onChange(all ? [] : roles.map((r) => r.id))}
+                  aria-label={all ? "Clear all roles" : "Select all roles"}
+                  className="h-4 w-4 align-middle accent-brand-700"
+                />
+              </th>
+              <th scope="col" className="w-14 px-3 py-2.5 text-center font-semibold">S.No</th>
+              <th scope="col" className="px-4 py-2.5 font-semibold">Job role</th>
+              <th scope="col" className="w-36 px-4 py-2.5 text-right font-semibold">Approved questions</th>
+              <th scope="col" className="px-4 py-2.5 font-semibold">Test</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roles.map((r, i) => {
+              const on = picked.includes(r.id);
+              const bankTotal = totalOf(r.pools);
+              const tooFew = bankTotal < MIN_TOTAL || r.pools.core < 1;
+              // Starting numbers: the standard test's own numbers, else a sensible split (never more than the bank has).
+              const initial = r.liveCounts ?? autoSplit(r.liveQuestions ?? DEFAULT_TOTAL, r.pools);
+              const hide = onPage(i) ? "" : "hidden";
+              const toggle = (checked: boolean) => onChange(checked ? [...picked, r.id] : picked.filter((x) => x !== r.id));
+              return (
+                <Fragment key={r.id}>
+                  <tr
+                    className={`${hide} cursor-pointer transition-colors [&>td]:border-b [&>td:not(:last-child)]:border-r ${on ? "bg-brand-50/60" : "hover:bg-slate-50"}`}
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("input")) return;
+                      toggle(!on);
+                    }}
+                  >
+                    <td className={`${cell} px-0 text-center`}>
+                      <input
+                        type="checkbox"
+                        name="jobRoleIds"
+                        value={r.id}
+                        checked={on}
+                        onChange={(e) => toggle(e.target.checked)}
+                        aria-label={`Hire for ${r.name}`}
+                        className="h-4 w-4 align-middle accent-brand-700"
+                      />
+                    </td>
+                    <td className={`${cell} px-3 text-center tabular-nums text-slate-500`}>{i + 1}</td>
+                    <td className={`${cell} font-medium text-slate-900`}>{r.name}</td>
+                    <td className={`${cell} text-right tabular-nums ${r.approved ? "text-slate-700" : "text-slate-400"}`}>{r.approved}</td>
+                    <td className={cell}>
+                      {r.liveTest ? (
+                        <span className="text-slate-700">
+                          {r.liveTest}
+                          {r.liveQuestions ? <span className="text-slate-500"> · {r.liveQuestions} questions</span> : null}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+                          Created on save
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+
+                  {/* Ticked: how many questions, and from which part of the bank */}
+                  {on && (
+                    <tr className={`${hide} bg-brand-50/40`}>
+                      <td colSpan={5} className="border-b border-slate-200 px-4 pb-4 pt-3 sm:pl-[6.5rem] sm:pr-6">
+                        {tooFew ? (
+                          <p className="max-w-2xl rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                            This bank does not have enough approved questions for a test (at least {MIN_TOTAL}, including role-knowledge
+                            questions). Add or approve questions first.
+                          </p>
+                        ) : (
+                          <div className="max-w-2xl">
+                            <QuestionCountFields
+                              pools={r.pools}
+                              initial={initial}
+                              names={{
+                                core: `roleCore_${r.id}`,
+                                aptitude: `roleApt_${r.id}`,
+                                written: `roleWritten_${r.id}`,
+                              }}
+                              idPrefix={`rq-${r.id}`}
+                              standard={r.liveCounts ?? null}
+                              roleName={r.name}
+                            />
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-
-      <ul className="divide-y divide-slate-200">
-        {roles.map((r) => {
-          const on = picked.includes(r.id);
-          const bankTotal = totalOf(r.pools);
-          const tooFew = bankTotal < MIN_TOTAL || r.pools.core < 1;
-          // Starting numbers: the standard test's own numbers, else a sensible split (never more than the bank has).
-          const initial = r.liveCounts ?? autoSplit(r.liveQuestions ?? DEFAULT_TOTAL, r.pools);
-          return (
-            <li key={r.id} className={on ? "bg-brand-50/50" : undefined}>
-              <label
-                className={`grid cursor-pointer grid-cols-[3rem_minmax(0,1fr)_8rem] items-center text-sm transition-colors sm:grid-cols-[3rem_minmax(0,1fr)_9rem_minmax(0,1.2fr)] ${on ? "" : "hover:bg-slate-50"}`}
-              >
-                <span className="flex justify-center py-3.5">
-                  <input
-                    type="checkbox"
-                    name="jobRoleIds"
-                    value={r.id}
-                    checked={on}
-                    onChange={(e) => onChange(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))}
-                    className="h-4 w-4 accent-brand-700"
-                  />
-                </span>
-                <span className="min-w-0 py-3.5 pr-3">
-                  <span className="block break-words font-medium text-slate-900">{r.name}</span>
-                  <span className={`block text-xs sm:hidden ${r.liveTest ? "text-slate-500" : "text-amber-700"}`}>
-                    {r.liveTest ? r.liveTest : "Test will be created on save"}
-                  </span>
-                </span>
-                <span className="py-3.5 pr-4 text-right tabular-nums text-slate-700 sm:text-left">
-                  {r.approved} <span className="text-xs text-slate-500">approved</span>
-                </span>
-                <span className="hidden min-w-0 py-3.5 pr-6 sm:block">
-                  {r.liveTest ? (
-                    <span className="block truncate text-slate-700" title={r.liveTest}>
-                      {r.liveTest}
-                      {r.liveQuestions ? <span className="text-slate-500"> · {r.liveQuestions} questions</span> : null}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
-                      Created on save
-                    </span>
-                  )}
-                </span>
-              </label>
-
-              {/* Ticked: how many questions, and from which part of the bank */}
-              {on && (
-                <div className="border-t border-brand-200/70 px-4 pb-4 pt-3 sm:pl-12 sm:pr-6">
-                  {tooFew ? (
-                    <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
-                      This bank does not have enough approved questions for a test (at least {MIN_TOTAL}, including role-knowledge
-                      questions). Add or approve questions first.
-                    </p>
-                  ) : (
-                    <div className="max-w-2xl">
-                    <QuestionCountFields
-                      pools={r.pools}
-                      initial={initial}
-                      names={{
-                        core: `roleCore_${r.id}`,
-                        aptitude: `roleApt_${r.id}`,
-                        written: `roleWritten_${r.id}`,
-                      }}
-                      idPrefix={`rq-${r.id}`}
-                      standard={r.liveCounts ?? null}
-                      roleName={r.name}
-                    />
-                    </div>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <MiniPager page={cur} pages={pages} total={roles.length} onPage={setPage} noun="roles" />
 
       {picked.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 bg-slate-50/60 px-6 py-3.5 text-sm text-slate-700">

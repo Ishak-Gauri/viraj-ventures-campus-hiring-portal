@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { LinkButton } from "@/components/ui/button";
 import type { ActionState } from "@/lib/action-state";
 import type { DriveCustomField } from "@/lib/types";
-import { RegistrationFields } from "./registration-fields";
+import { ListTable } from "./list-table";
 import { RolePicker, type RoleOption } from "./role-picker";
 import { ExperienceRangePicker, GraduationYearPicker, RoleExperienceTable } from "./eligibility-pickers";
 
@@ -222,11 +222,11 @@ export function DriveForm({
       )}
 
       <Section title="Who can apply" description="Leave any rule empty to allow everyone. Students who do not match are stopped at registration with a clear message.">
-        <Row label="Colleges" htmlFor="colleges" help="One per line. Students pick from this list.">
-          <Textarea id="colleges" name="colleges" rows={4} defaultValue={values?.colleges.join("\n")} placeholder={"e.g. IIT Roorkee\nQuantum University"} />
+        <Row label="Colleges" help="Students choose their college from this list. Leave empty to accept any college.">
+          <ListTable name="colleges" noun="college" initial={values?.colleges ?? []} placeholder="Add a college, e.g. IIT Roorkee — paste many, one per line" />
         </Row>
-        <Row label="Courses" htmlFor="eligibleCourses" help="One per line. Students pick from this list.">
-          <Textarea id="eligibleCourses" name="eligibleCourses" rows={4} defaultValue={values?.eligibleCourses.join("\n")} placeholder={"e.g. B.Tech\nMCA"} />
+        <Row label="Courses" help="Students choose their course from this list. Leave empty to accept any course.">
+          <ListTable name="eligibleCourses" noun="course" initial={values?.eligibleCourses ?? []} placeholder="Add a course, e.g. B.Tech — paste many, one per line" />
         </Row>
         <Row label="Passing-out years" htmlFor="gy-mode" error={f.graduationYears}>
           <GraduationYearPicker initial={values?.graduationYears ?? []} />
@@ -285,11 +285,12 @@ export function DriveForm({
         </div>
       </Section>
 
-      <Section title="Additional registration fields" description="Optional. Ask for details beyond the standard form, such as CGPA or active backlogs. Mark a field Required if students must fill it.">
-        <div className="px-6 py-5">
-          <RegistrationFields initial={values?.customFields ?? []} error={f.customFields} />
-        </div>
-      </Section>
+      {/* Extra registration fields are no longer edited here; keep any a drive already has. */}
+      <input
+        type="hidden"
+        name="customFields"
+        value={(values?.customFields ?? []).map((c) => `${c.key}: ${c.label}${c.required ? "*" : ""}`).join("\n")}
+      />
 
       {/* Action bar stays at the bottom of the screen while the form scrolls */}
       <div className="sticky bottom-0 z-20 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
