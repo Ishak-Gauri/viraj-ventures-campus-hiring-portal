@@ -366,7 +366,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
             </Table>
           </form>
         )}
-        <Pagination page={page} pageSize={size} total={total} params={keep} />
+        <Pagination page={page} pageSize={size} total={total} params={keep} alwaysShowControls />
       </Card>
 
     </>

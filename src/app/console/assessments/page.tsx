@@ -114,15 +114,14 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
             action={<LinkButton href="/console/assessments/new">New test paper</LinkButton>}
           />
         ) : (
-          <Table className="min-w-[1260px] table-fixed">
+          <Table className="min-w-[1080px] table-fixed">
             <colgroup>
               <col className="w-16" />
               <col />
+              <col className="w-28" />
               <col className="w-32" />
-              <col className="w-32" />
-              <col className="w-52" />
-              <col className="w-36" />
-              <col className="w-[21rem]" />
+              <col className="w-48" />
+              <col className="w-80" />
             </colgroup>
             <THead>
               <tr>
@@ -131,7 +130,6 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                 <TH>Status</TH>
                 <TH>Size</TH>
                 <TH>Used in drives</TH>
-                <TH>Created</TH>
                 <TH className="text-right">Actions</TH>
               </tr>
             </THead>
@@ -156,6 +154,8 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                         ) : (
                           <span className="font-medium text-red-600">No job role</span>
                         )}
+                        <span aria-hidden>·</span>
+                        <span title="Created">{formatDateTime(a.createdAt)}</span>
                       </p>
                     </TD>
                     <TD><StatusBadge status={a.status} /></TD>
@@ -180,7 +180,6 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                         </>
                       )}
                     </TD>
-                    <TD className="whitespace-nowrap text-xs">{formatDateTime(a.createdAt)}</TD>
                     <TD className="text-right">
                       <div className="inline-flex items-center gap-1">
                         <AddToDriveButton action={addPaperToDrive.bind(null, a.id)} assessmentId={a.id} paperTitle={a.title} canAdd={live} />
@@ -199,7 +198,7 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
             </TBody>
           </Table>
         )}
-        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: tab.value === "all" ? undefined : tab.value, role: roleFilter?.id }} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined, status: tab.value === "all" ? undefined : tab.value, role: roleFilter?.id }} alwaysShowControls />
       </Card>
     </>
   );

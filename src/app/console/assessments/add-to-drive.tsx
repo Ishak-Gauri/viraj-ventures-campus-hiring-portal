@@ -75,7 +75,7 @@ export function AddToDriveButton({
   if (!canAdd)
     return (
       <span
-        className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-400"
+        className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-400"
         title="Publish this test paper first, then add it to a drive"
       >
         <FolderPlus className="h-3.5 w-3.5" aria-hidden /> Add to drive
