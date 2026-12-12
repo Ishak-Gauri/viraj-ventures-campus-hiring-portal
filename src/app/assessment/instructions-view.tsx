@@ -7,12 +7,10 @@ import {
   FileText,
   Layers,
   ListChecks,
-  MonitorSmartphone,
   Save,
   Send,
   ShieldCheck,
   Timer,
-  Wifi,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { getCandidateSession } from "@/lib/candidate-session";
@@ -197,19 +195,7 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
       <div className={`${PUBLIC_CONTAINER} grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-10 lg:py-12`}>
         {/* Instructions */}
-        <div className="min-w-0 space-y-6">
-          {a.instructions && (
-            <section aria-labelledby="special-title" className={`${CARD} relative`}>
-              <span aria-hidden className="bg-gold-gradient absolute inset-y-0 left-0 w-1" />
-              <div className="px-6 py-5">
-                <h2 id="special-title" className="flex items-center gap-2 text-base font-semibold text-ink">
-                  <AlertTriangle className="h-4 w-4 text-brand-700" aria-hidden /> Instructions from the recruitment team
-                </h2>
-                <div className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-stone-700">{a.instructions}</div>
-              </div>
-            </section>
-          )}
-
+        <div className="min-w-0">
           <section aria-labelledby="rules-title" className={CARD}>
             <div className="flex flex-wrap items-end justify-between gap-2 px-6 py-5">
               <div>
@@ -270,58 +256,10 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
           </section>
         </div>
 
-        {/* Right column: start first, then the test outline */}
+        {/* Right column: the start panel */}
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
           <StartPanel paths={paths} />
 
-          {sections.length > 0 && (
-            <section aria-labelledby="structure-title" className={CARD}>
-              <h2 id="structure-title" className="px-5 py-4 text-base font-semibold tracking-tight text-ink">Test structure</h2>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="divide-x divide-white/10 bg-ink text-xs font-semibold text-brand-300">
-                    <th scope="col" className="w-12 px-3 py-2.5 text-center font-semibold">#</th>
-                    <th scope="col" className="px-4 py-2.5 text-left font-semibold">Section</th>
-                    <th scope="col" className="w-24 px-4 py-2.5 text-right font-semibold">Questions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#efe5d1]">
-                  {sections.map((s, i) => (
-                    <tr key={i} className="divide-x divide-[#efe5d1]">
-                      <td className="px-3 py-3 text-center tabular-nums text-stone-500">{i + 1}</td>
-                      <td className="px-4 py-3 font-medium text-ink">{s.title}</td>
-                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-brand-800">{s.questionCount}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="divide-x divide-[#efe5d1] border-t border-[#e6d9bf] bg-[#f8f1e3]">
-                    <td className="px-3 py-2.5" />
-                    <td className="px-4 py-2.5 font-semibold text-stone-700">Total</td>
-                    <td className="px-4 py-2.5 text-right font-semibold tabular-nums text-ink">{snap.totalQuestions ?? sections.reduce((t, s) => t + s.questionCount, 0)}</td>
-                  </tr>
-                </tfoot>
-              </table>
-            </section>
-          )}
-
-          <section aria-labelledby="ready-title" className={CARD}>
-            <h2 id="ready-title" className="border-b border-[#e6d9bf] px-5 py-4 text-base font-semibold tracking-tight text-ink">Before you start</h2>
-            <ul className="divide-y divide-[#efe5d1] text-sm text-stone-700">
-              {[
-                { icon: MonitorSmartphone, text: "Laptop or desktop with Chrome, Edge, Firefox or Safari" },
-                { icon: Wifi, text: "Stable internet connection" },
-                { icon: Clock, text: `${a.durationMinutes} free minutes without interruption` },
-              ].map((x) => (
-                <li key={x.text} className="grid grid-cols-[3rem_minmax(0,1fr)]">
-                  <span className="grid place-items-center border-r border-[#efe5d1]">
-                    <x.icon className="h-4 w-4 text-brand-700" aria-hidden />
-                  </span>
-                  <span className="px-4 py-3 leading-relaxed">{x.text}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
         </aside>
       </div>
     </PublicShell>
