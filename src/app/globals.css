@@ -33,6 +33,7 @@
 
 @layer base {
   html {
+    font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     -webkit-text-size-adjust: 100%;
@@ -77,9 +78,9 @@
    animation off completely on any PC with "Show animations" turned off in
    Windows, which is why only one static shade was visible. */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.notice-amber):not(.notice-red),
-  *:not(.notice-amber):not(.notice-red)::before,
-  *:not(.notice-amber):not(.notice-red)::after {
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once),
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once)::before,
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once)::after {
     animation: none !important;
     transition: none !important;
   }
@@ -147,6 +148,13 @@
 
 .notice-icon-blink {
   animation: notice-icon-blink 1.4s ease-in-out infinite;
+}
+
+/* Calm version for the public pages: same red notice, pulses 3 times when the page opens, then stays still. */
+.notice-red-once {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  animation: notice-red-blink 1.4s ease-in-out 3;
 }
 
 /* With "reduce motion" the box colour blink stays (a safe ~0.7 Hz),
@@ -417,4 +425,74 @@ body {
 th {
   white-space: nowrap;
   word-break: keep-all;
+}
+
+/* ─── Black & gold public pages (home, drive, help, privacy) ─────────────────────────
+   `.ui-dark` re-colours the shared light form controls (Input, Select, Field label,
+   Checkbox, FormAlert) for the dark candidate pages. Unlayered, so it wins over the
+   light utility classes those components carry. */
+.ui-dark {
+  color-scheme: dark;
+}
+.ui-dark :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  background-color: rgb(255 255 255 / 0.04);
+  border-color: rgb(255 255 255 / 0.14);
+  color: #fff;
+  box-shadow: none;
+}
+.ui-dark :is(input, textarea)::placeholder {
+  color: #64748b;
+}
+.ui-dark :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover {
+  border-color: rgb(255 255 255 / 0.24);
+}
+.ui-dark :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  border-color: var(--color-brand-300);
+  background-color: rgb(255 255 255 / 0.06);
+  box-shadow: 0 0 0 3px rgb(227 205 166 / 0.18);
+  outline: none;
+}
+.ui-dark :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgb(248 113 113 / 0.15);
+}
+.ui-dark select option {
+  background-color: #141416;
+  color: #fff;
+}
+.ui-dark label {
+  color: #cbd5e1;
+}
+.ui-dark input[type="checkbox"] {
+  accent-color: var(--color-brand-300);
+}
+.ui-dark .text-red-600 {
+  color: #f87171;
+}
+.ui-dark .bg-red-50 {
+  background-color: rgb(239 68 68 / 0.1);
+}
+.ui-dark .border-red-200 {
+  border-color: rgb(248 113 113 / 0.3);
+}
+.ui-dark .text-red-800 {
+  color: #fecaca;
+}
+
+/* ─── Live proctoring notice ("This test is monitored …") ───────────────────────────────
+   A red "live" dot that keeps pinging, a scan line that sweeps across now and then,
+   and a short glow when the page opens — like the warning strip in exam apps. */
+@keyframes proctor-sweep {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(260%); }
+}
+@keyframes proctor-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0); }
+  50% { box-shadow: 0 0 0 4px rgb(239 68 68 / 0.18), 0 0 28px 2px rgb(239 68 68 / 0.25); }
+}
+.proctor-notice {
+  animation: proctor-glow 1.6s ease-in-out 3;
+}
+.proctor-sweep {
+  animation: proctor-sweep 3.2s ease-in-out infinite;
 }

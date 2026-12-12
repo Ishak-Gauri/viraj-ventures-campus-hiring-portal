@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, ShieldAlert } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { ProctorNotice } from "@/components/proctor-notice";
 import { Button } from "@/components/ui/button";
 import {
   Checkbox,
@@ -107,7 +108,11 @@ export function CandidateEntry({
 
   // Scroll and focus the first field containing an error.
   function focusFirstError(errorFields: Errors) {
-    const firstError = Object.keys(errorFields)[0];
+    // First field with an error in the order it appears on the form
+    const names = Array.from(formRef.current?.elements ?? [])
+      .map((el) => (el as HTMLInputElement).name)
+      .filter(Boolean);
+    const firstError = names.find((n) => errorFields[n]) ?? Object.keys(errorFields)[0];
 
     if (!firstError) return;
 
@@ -323,6 +328,7 @@ export function CandidateEntry({
     }
   }
 
+  let step = 1; // section numbers (the job-role section only exists for multi-role drives)
   const err = (k: string) => errors[k];
 
   const inv = (k: string) =>
@@ -334,344 +340,333 @@ export function CandidateEntry({
       : {};
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-brand-500/20 bg-ink px-6 py-4">
-        <h2 className="font-semibold text-white">Candidate registration</h2>
-
-        <p className="text-xs text-slate-400">
-          Fields marked * are required. Only one attempt is allowed per
-          candidate.
+    <div className="overflow-hidden rounded-2xl border border-brand-300/20 bg-ink-soft shadow-[0_0_0_1px_rgba(227,205,166,0.04),0_32px_64px_-32px_rgba(0,0,0,0.9)]">
+      <div className="relative border-b border-white/[0.08] bg-[radial-gradient(80%_120%_at_100%_0%,rgba(227,205,166,0.14),transparent_70%)] px-6 py-6 text-white">
+        <div className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
+        <h2 className="text-xl font-semibold tracking-tight">Register for this drive</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
+          Takes about two minutes. Fields marked <span className="text-brand-300">*</span> are required; one attempt per candidate.
         </p>
       </div>
 
-      <form
-        ref={formRef}
-        onSubmit={onSubmit}
-        noValidate
-        className="space-y-4 p-6"
-      >
-        {message && <FormAlert>{message}</FormAlert>}
-
-        {/* Job role */}
-        {roles.length > 0 && (
-          <Field
-            label="Applying for (job role)"
-            htmlFor="roleId"
-            required
-            error={err("roleId")}
-          >
-            <Select
-              id="roleId"
-              name="roleId"
-              required
-              defaultValue={roles.length === 1 ? roles[0].id : ""}
-              onChange={() => clearFieldError("roleId")}
-              {...inv("roleId")}
-            >
-              <option value="" disabled>
-                Select the role
-              </option>
-
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.title}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-
-        {/* Full name */}
-        <Field
-          label="Full name"
-          htmlFor="fullName"
-          required
-          error={err("fullName")}
-        >
-          <Input
-            id="fullName"
-            name="fullName"
-            autoComplete="name"
-            required
-            maxLength={120}
-            onChange={() => clearFieldError("fullName")}
-            {...inv("fullName")}
-          />
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* Roll number */}
-          <Field
-            label="Roll number"
-            htmlFor="rollNumber"
-            required
-            error={err("rollNumber")}
-          >
-            <Input
-              id="rollNumber"
-              name="rollNumber"
-              required
-              maxLength={50}
-              className="uppercase"
-              autoComplete="off"
-              onChange={handleRollNumberChange}
-              {...inv("rollNumber")}
-            />
-          </Field>
-
-          {/* Graduation year */}
-          <Field
-            label="Graduation year"
-            htmlFor="graduationYear"
-            required
-            error={err("graduationYear")}
-          >
-            <Select
-              id="graduationYear"
-              name="graduationYear"
-              required
-              defaultValue=""
-              onChange={() => clearFieldError("graduationYear")}
-              {...inv("graduationYear")}
-            >
-              <option value="" disabled>
-                Select year
-              </option>
-
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* Email */}
-          <Field label="Email" htmlFor="email" required error={err("email")}>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              onChange={() => clearFieldError("email")}
-              {...inv("email")}
-            />
-          </Field>
-
-          {/* Mobile */}
-          <Field
-            label="Mobile number"
-            htmlFor="mobile"
-            required
-            error={err("mobile")}
-          >
-            <Input
-              id="mobile"
-              name="mobile"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              placeholder="9876543210"
-              maxLength={10}
-              required
-              onChange={() => clearFieldError("mobile")}
-              {...inv("mobile")}
-            />
-          </Field>
-        </div>
-
-        {/* College */}
-        <Field
-          label="College / University"
-          htmlFor="college"
-          required
-          error={err("college")}
-        >
-          {colleges.length ? (
-            <Select
-              id="college"
-              name="college"
-              required
-              defaultValue=""
-              onChange={() => clearFieldError("college")}
-              {...inv("college")}
-            >
-              <option value="" disabled>
-                Select your college
-              </option>
-
-              {colleges.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </Select>
-          ) : (
-            <Input
-              id="college"
-              name="college"
-              required
-              maxLength={200}
-              onChange={() => clearFieldError("college")}
-              {...inv("college")}
-            />
-          )}
-        </Field>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* Course */}
-          <Field label="Course" htmlFor="course" required error={err("course")}>
-            {courses.length ? (
-              <Select
-                id="course"
-                name="course"
-                required
-                defaultValue=""
-                onChange={() => clearFieldError("course")}
-                {...inv("course")}
-              >
-                <option value="" disabled>
-                  Select course
-                </option>
-
-                {courses.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </Select>
-            ) : (
-              <Input
-                id="course"
-                name="course"
-                placeholder="e.g. B.Tech"
-                required
-                onChange={() => clearFieldError("course")}
-                {...inv("course")}
-              />
-            )}
-          </Field>
-
-          {/* Specialization */}
-          <Field
-            label="Specialization"
-            htmlFor="specialization"
-            required
-            error={err("specialization")}
-          >
-            <Input
-              id="specialization"
-              name="specialization"
-              placeholder="e.g. Computer Science"
-              required
-              maxLength={80}
-              onChange={() => clearFieldError("specialization")}
-              {...inv("specialization")}
-            />
-          </Field>
-        </div>
-
-        {/* Work experience */}
-        <Field
-          label="Work experience"
-          htmlFor="experienceYears"
-          required
-          hint={
-            expRule
-              ? `This drive needs: ${expRule}`
-              : "Choose Fresher if you have not worked full-time yet."
-          }
-          error={err("experienceYears")}
-        >
-          <Select
-            id="experienceYears"
-            name="experienceYears"
-            required
-            defaultValue=""
-            onChange={() => clearFieldError("experienceYears")}
-            {...inv("experienceYears")}
-          >
-            <option value="" disabled>
-              Select experience
-            </option>
-            {EXPERIENCE_LEVELS.map((l) => (
-              <option key={l} value={experienceYears(l)}>
-                {experienceLabel(l)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-
-        {/* Custom fields */}
-        {customFields.map((f) => (
-          <Field
-            key={f.key}
-            label={f.label}
-            htmlFor={`extra.${f.key}`}
-            required={f.required}
-            error={err(`extra.${f.key}`)}
-          >
-            <Input
-              id={`extra.${f.key}`}
-              name={`extra.${f.key}`}
-              required={f.required}
-              maxLength={500}
-              onChange={() => clearFieldError(`extra.${f.key}`)}
-              {...inv(`extra.${f.key}`)}
-            />
-          </Field>
-        ))}
-
-        {/* Tab monitoring rule: whole box blinks light red <-> strong red */}
-        {tabRule && (
-          <div
-            role="note"
-            className="notice-red flex gap-2.5 rounded-lg border-2 p-3 text-xs text-red-900"
-          >
-            <ShieldAlert
-              className="notice-icon-blink mt-0.5 h-4 w-4 shrink-0 text-red-600"
-              aria-hidden
-            />
-            <span className="font-semibold">{tabRule}</span>
+      <form ref={formRef} onSubmit={onSubmit} noValidate>
+        {message && (
+          <div className="border-b border-white/[0.08] px-6 py-4">
+            <FormAlert>{message}</FormAlert>
           </div>
         )}
 
-        {/* Consent */}
-        <Checkbox
-          name="consent"
-          required
-          label={
-            <>
-              I have read the{" "}
-              <Link
-                href="/privacy"
-                target="_blank"
-                className="font-medium text-brand-700 underline"
-              >
-                privacy notice
-              </Link>{" "}
-              and agree that my responses are evaluated (including AI-assisted
-              evaluation reviewed by HR) and that the test window is monitored
-              for tab switching.
-            </>
-          }
-        />
+        {roles.length > 0 && (
+          <FormSection step={step++} title="Job role">
+                <Field
+                  label="Applying for (job role)"
+                  htmlFor="roleId"
+                  required
+                  error={err("roleId")}
+                >
+                  <Select
+                    id="roleId"
+                    name="roleId"
+                    required
+                    defaultValue={roles.length === 1 ? roles[0].id : ""}
+                    onChange={() => clearFieldError("roleId")}
+                    {...inv("roleId")}
+                  >
+                    <option value="" disabled>
+                      Select the role
+                    </option>
 
-        {err("consent") && (
-          <p className="text-xs text-red-600" role="alert">
-            {err("consent")}
-          </p>
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.title}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+          </FormSection>
         )}
 
-        {/* Submit */}
-        <Button type="submit" size="lg" className="w-full" disabled={busy}>
-          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Register &amp; continue
-        </Button>
+        <FormSection step={step++} title="Personal details">
+            <Field
+              label="Full name"
+              htmlFor="fullName"
+              required
+              error={err("fullName")}
+            >
+              <Input
+                id="fullName"
+                name="fullName"
+                autoComplete="name"
+                required
+                maxLength={120}
+                onChange={() => clearFieldError("fullName")}
+                {...inv("fullName")}
+              />
+            </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Email" htmlFor="email" required error={err("email")}>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                onChange={() => clearFieldError("email")}
+                {...inv("email")}
+              />
+            </Field>
+            <Field
+              label="Mobile number"
+              htmlFor="mobile"
+              required
+              error={err("mobile")}
+            >
+              <Input
+                id="mobile"
+                name="mobile"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                placeholder="9876543210"
+                maxLength={10}
+                required
+                onChange={() => clearFieldError("mobile")}
+                {...inv("mobile")}
+              />
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection step={step++} title="Education">
+            <Field
+              label="College / University"
+              htmlFor="college"
+              required
+              error={err("college")}
+            >
+              {colleges.length ? (
+                <Select
+                  id="college"
+                  name="college"
+                  required
+                  defaultValue=""
+                  onChange={() => clearFieldError("college")}
+                  {...inv("college")}
+                >
+                  <option value="" disabled>
+                    Select your college
+                  </option>
+
+                  {colleges.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input
+                  id="college"
+                  name="college"
+                  required
+                  maxLength={200}
+                  onChange={() => clearFieldError("college")}
+                  {...inv("college")}
+                />
+              )}
+            </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Course" htmlFor="course" required error={err("course")}>
+              {courses.length ? (
+                <Select
+                  id="course"
+                  name="course"
+                  required
+                  defaultValue=""
+                  onChange={() => clearFieldError("course")}
+                  {...inv("course")}
+                >
+                  <option value="" disabled>
+                    Select course
+                  </option>
+
+                  {courses.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <Input
+                  id="course"
+                  name="course"
+                  placeholder="e.g. B.Tech"
+                  required
+                  onChange={() => clearFieldError("course")}
+                  {...inv("course")}
+                />
+              )}
+            </Field>
+            <Field
+              label="Specialization"
+              htmlFor="specialization"
+              required
+              error={err("specialization")}
+            >
+              <Input
+                id="specialization"
+                name="specialization"
+                placeholder="e.g. Computer Science"
+                required
+                maxLength={80}
+                onChange={() => clearFieldError("specialization")}
+                {...inv("specialization")}
+              />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Roll number"
+              htmlFor="rollNumber"
+              required
+              error={err("rollNumber")}
+            >
+              <Input
+                id="rollNumber"
+                name="rollNumber"
+                required
+                maxLength={50}
+                className="uppercase"
+                autoComplete="off"
+                onChange={handleRollNumberChange}
+                {...inv("rollNumber")}
+              />
+            </Field>
+            <Field
+              label="Graduation year"
+              htmlFor="graduationYear"
+              required
+              error={err("graduationYear")}
+            >
+              <Select
+                id="graduationYear"
+                name="graduationYear"
+                required
+                defaultValue=""
+                onChange={() => clearFieldError("graduationYear")}
+                {...inv("graduationYear")}
+              >
+                <option value="" disabled>
+                  Select year
+                </option>
+
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection step={step++} title={customFields.length ? "Experience and other details" : "Experience"}>
+            <Field
+              label="Work experience"
+              htmlFor="experienceYears"
+              required
+              hint={
+                expRule
+                  ? `This drive needs: ${expRule}`
+                  : "Choose Fresher if you have not worked full-time yet."
+              }
+              error={err("experienceYears")}
+            >
+              <Select
+                id="experienceYears"
+                name="experienceYears"
+                required
+                defaultValue=""
+                onChange={() => clearFieldError("experienceYears")}
+                {...inv("experienceYears")}
+              >
+                <option value="" disabled>
+                  Select experience
+                </option>
+                {EXPERIENCE_LEVELS.map((l) => (
+                  <option key={l} value={experienceYears(l)}>
+                    {experienceLabel(l)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {customFields.map((f) => (
+              <Field
+                key={f.key}
+                label={f.label}
+                htmlFor={`extra.${f.key}`}
+                required={f.required}
+                error={err(`extra.${f.key}`)}
+              >
+                <Input
+                  id={`extra.${f.key}`}
+                  name={`extra.${f.key}`}
+                  required={f.required}
+                  maxLength={500}
+                  onChange={() => clearFieldError(`extra.${f.key}`)}
+                  {...inv(`extra.${f.key}`)}
+                />
+              </Field>
+            ))}
+        </FormSection>
+
+        <div className="space-y-4 px-6 py-6">
+          {tabRule && <ProctorNotice text={tabRule} compact />}
+          <Checkbox
+            name="consent"
+            required
+            label={
+              <>
+                I have read the{" "}
+                <Link
+                  href="/privacy"
+                  target="_blank"
+                  className="font-medium text-brand-200 underline decoration-brand-300/50 underline-offset-2 hover:text-brand-100"
+                >
+                  privacy notice
+                </Link>{" "}
+                and agree that my responses are evaluated (including AI-assisted
+                evaluation reviewed by HR) and that the test window is monitored
+                for tab switching.
+              </>
+            }
+          />
+          {err("consent") && (
+            <p className="text-xs text-red-600" role="alert">
+              {err("consent")}
+            </p>
+          )}
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+            Register and continue
+          </Button>
+        </div>
       </form>
     </div>
+  );
+}
+
+/** One titled block of the registration form, separated from the next by a line. */
+function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="border-b border-white/[0.08] px-6 pb-6 pt-5">
+      <legend className="sr-only">{title}</legend>
+      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-white">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-brand-300/50 bg-brand-300/10 text-xs font-semibold tabular-nums text-brand-200">
+          {step}
+        </span>
+        {title}
+      </p>
+      <div className="space-y-4">{children}</div>
+    </fieldset>
   );
 }
