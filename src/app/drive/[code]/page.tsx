@@ -141,53 +141,53 @@ export default async function DrivePage({
       value: `${drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}${drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}`,
     },
   ];
-  const box = "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
-  const boxHead = "border-b border-slate-200 px-6 py-4";
+  const box = "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(16,24,40,0.18)]";
+  const boxHead = "border-b border-slate-200 px-6 py-5";
 
   return (
     <PublicShell>
       {/* Page header */}
-      <section className="border-b border-slate-200 bg-white">
-        <div className={`${PUBLIC_CONTAINER} py-8 sm:py-10`}>
-          <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+      <section className="relative border-b border-white/[0.08] bg-ink text-white">
+        <div className={`${PUBLIC_CONTAINER} pb-10 pt-8 sm:pb-12 sm:pt-10`}>
+          <nav aria-label="Breadcrumb" className="text-sm text-slate-400">
             <ol className="flex flex-wrap items-center gap-1.5">
               <li>
-                <Link href="/#drives" className="hover:text-slate-900">
+                <Link href="/#drives" className="transition-colors hover:text-white">
                   Open drives
                 </Link>
               </li>
               <li aria-hidden>
                 <ChevronRight className="h-3.5 w-3.5" />
               </li>
-              <li className="truncate text-slate-900" aria-current="page">
+              <li className="truncate text-slate-200" aria-current="page">
                 {drive.name}
               </li>
             </ol>
           </nav>
           <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 max-w-3xl">
-              <h1 className="text-3xl font-semibold tracking-[-0.02em] text-slate-900 sm:text-4xl">{drive.name}</h1>
-              {drive.description && <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-slate-600">{drive.description}</p>}
+              <h1 className="text-3xl font-semibold tracking-[-0.025em] text-white sm:text-[2.75rem] sm:leading-[1.1]">{drive.name}</h1>
+              {drive.description && <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-slate-400 sm:text-lg">{drive.description}</p>}
             </div>
-            <p className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-700">
+            <p className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-sm font-medium text-slate-200">
               <span className={`h-2 w-2 rounded-full ${status.dot}`} aria-hidden />
               {status.text}
             </p>
           </div>
-          <dl className="mt-8 grid divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <dl className="mt-10 grid divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-white/[0.03] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             {facts.map((f) => (
               <div key={f.label} className="min-w-0">
-                <dt className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-medium text-slate-500">
-                  <f.icon className="h-4 w-4 shrink-0" aria-hidden /> {f.label}
+                <dt className="flex items-center gap-2 px-5 pt-4 text-sm text-slate-400">
+                  <f.icon className="h-4 w-4 shrink-0 text-brand-300" aria-hidden /> {f.label}
                 </dt>
-                <dd className="px-5 py-4 font-semibold tabular-nums text-slate-900">{f.value}</dd>
+                <dd className="px-5 pb-4 pt-1.5 text-[15px] font-semibold tabular-nums text-white">{f.value}</dd>
               </div>
             ))}
           </dl>
         </div>
       </section>
 
-      <div className={`${PUBLIC_CONTAINER} grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-12`}>
+      <div className={`${PUBLIC_CONTAINER} grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_460px] lg:gap-12 lg:py-12`}>
         {/* Registration first on phones, right column on desktop */}
         <div className="lg:order-2">
           <div className="lg:sticky lg:top-24">
@@ -231,7 +231,7 @@ export default async function DrivePage({
           {roles.length > 0 && (
             <section aria-labelledby="roles-title" className={box}>
               <div className={boxHead}>
-                <h2 id="roles-title" className="font-semibold text-slate-900">
+                <h2 id="roles-title" className="text-lg font-semibold tracking-tight text-slate-900">
                   Job roles
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-500">Each role has its own test. You choose one role when you register.</p>
@@ -251,7 +251,7 @@ export default async function DrivePage({
               {/* Larger screens: a real table with column lines */}
               <table className="hidden w-full text-left text-sm sm:table">
                 <thead>
-                  <tr className="divide-x divide-slate-200 border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+                  <tr className="divide-x divide-slate-200 border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
                     <th scope="col" className="px-6 py-2.5 font-medium">Role</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Test time</th>
                     <th scope="col" className="w-28 px-4 py-2.5 text-right font-medium">Questions</th>
@@ -261,10 +261,10 @@ export default async function DrivePage({
                   {roles.map((r) => (
                     <tr key={r.id} className="divide-x divide-slate-200 align-top transition-colors hover:bg-slate-50/70">
                       <td className="px-6 py-4">
-                        <p className="font-medium text-slate-900">{r.title}</p>
+                        <p className="font-semibold text-slate-900">{r.title}</p>
                         {r.description && <p className="mt-1 line-clamp-2 leading-relaxed text-slate-500">{r.description}</p>}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-700">{r.duration} min</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-right font-medium tabular-nums text-slate-900">{r.duration} min</td>
                       <td className="whitespace-nowrap px-4 py-4 text-right tabular-nums text-slate-700">{r.questions ?? "—"}</td>
                     </tr>
                   ))}
@@ -275,7 +275,7 @@ export default async function DrivePage({
 
           {eligibility.length > 0 && (
             <section aria-labelledby="elig-title" className={box}>
-              <h2 id="elig-title" className={`${boxHead} font-semibold text-slate-900`}>
+              <h2 id="elig-title" className={`${boxHead} text-lg font-semibold tracking-tight text-slate-900`}>
                 Who can apply
               </h2>
               <dl className="divide-y divide-slate-200 text-sm">
@@ -290,14 +290,14 @@ export default async function DrivePage({
           )}
 
           <section aria-labelledby="rules-title" className={box}>
-            <h2 id="rules-title" className={`${boxHead} font-semibold text-slate-900`}>
+            <h2 id="rules-title" className={`${boxHead} text-lg font-semibold tracking-tight text-slate-900`}>
               Before you start
             </h2>
             <ul className="divide-y divide-slate-200 text-sm">
               {rules.map((r) => (
                 <li key={r} className="grid grid-cols-[3.25rem_minmax(0,1fr)]">
-                  <span className="grid place-items-center border-r border-slate-200 bg-slate-50">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
+                  <span className="grid place-items-center border-r border-slate-200">
+                    <CheckCircle2 className="h-[18px] w-[18px] text-emerald-600" aria-hidden />
                   </span>
                   <span className="px-5 py-3.5 leading-relaxed text-slate-700">{r}</span>
                 </li>

@@ -36,8 +36,8 @@ export async function HrContactCard({
   const label = "text-slate-500";
   const link = "font-medium text-slate-900 underline decoration-slate-300 underline-offset-4 transition-colors hover:decoration-slate-900";
   return (
-    <div className={`min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] ${className}`}>
-      <p className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-sm font-semibold text-slate-900">{title}</p>
+    <div className={`min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_12px_32px_-24px_rgba(16,24,40,0.18)] ${className}`}>
+      <p className="border-b border-slate-200 px-5 py-4 text-base font-semibold tracking-tight text-slate-900">{title}</p>
       {has ? (
         <dl className="divide-y divide-slate-100">
           <div className={row}>

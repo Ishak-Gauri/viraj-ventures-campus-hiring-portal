@@ -327,6 +327,7 @@ export function CandidateEntry({
     }
   }
 
+  let step = 1; // section numbers (the job-role section only exists for multi-role drives)
   const err = (k: string) => errors[k];
 
   const inv = (k: string) =>
@@ -338,12 +339,12 @@ export function CandidateEntry({
       : {};
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06),0_8px_24px_-12px_rgba(16,24,40,0.12)]">
-      <div className="bg-gold-gradient h-1" aria-hidden />
-      <div className="border-b border-slate-200 px-6 py-5">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900">Register for this drive</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Takes about two minutes. Fields marked <span className="text-red-600">*</span> are required; one attempt per candidate.
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06),0_24px_48px_-24px_rgba(16,24,40,0.25)]">
+      <div className="relative bg-ink px-6 py-6 text-white">
+        <div className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
+        <h2 className="text-xl font-semibold tracking-tight">Register for this drive</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
+          Takes about two minutes. Fields marked <span className="text-brand-300">*</span> are required; one attempt per candidate.
         </p>
       </div>
 
@@ -355,7 +356,7 @@ export function CandidateEntry({
         )}
 
         {roles.length > 0 && (
-          <FormSection title="Job role">
+          <FormSection step={step++} title="Job role">
                 <Field
                   label="Applying for (job role)"
                   htmlFor="roleId"
@@ -384,7 +385,7 @@ export function CandidateEntry({
           </FormSection>
         )}
 
-        <FormSection title="Personal details">
+        <FormSection step={step++} title="Personal details">
             <Field
               label="Full name"
               htmlFor="fullName"
@@ -435,7 +436,7 @@ export function CandidateEntry({
           </div>
         </FormSection>
 
-        <FormSection title="Education">
+        <FormSection step={step++} title="Education">
             <Field
               label="College / University"
               htmlFor="college"
@@ -567,7 +568,7 @@ export function CandidateEntry({
           </div>
         </FormSection>
 
-        <FormSection title={customFields.length ? "Experience and other details" : "Experience"}>
+        <FormSection step={step++} title={customFields.length ? "Experience and other details" : "Experience"}>
             <Field
               label="Work experience"
               htmlFor="experienceYears"
@@ -617,7 +618,7 @@ export function CandidateEntry({
             ))}
         </FormSection>
 
-        <div className="space-y-4 bg-slate-50/60 px-6 py-5">
+        <div className="space-y-4 px-6 py-6">
           {tabRule && (
             <div
               role="note"
@@ -665,14 +666,17 @@ export function CandidateEntry({
 }
 
 /** One titled block of the registration form, separated from the next by a line. */
-function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
+function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="border-b border-slate-200">
+    <fieldset className="border-b border-slate-200 px-6 pb-6 pt-5">
       <legend className="sr-only">{title}</legend>
-      <p aria-hidden className="border-b border-slate-100 bg-slate-50 px-6 py-2.5 text-sm font-semibold text-slate-700">
+      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-slate-900">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border border-brand-300 bg-brand-50 text-xs font-semibold tabular-nums text-brand-800">
+          {step}
+        </span>
         {title}
       </p>
-      <div className="space-y-4 px-6 py-5">{children}</div>
+      <div className="space-y-4">{children}</div>
     </fieldset>
   );
 }
