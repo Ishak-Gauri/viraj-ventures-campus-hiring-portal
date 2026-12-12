@@ -33,6 +33,7 @@
 
 @layer base {
   html {
+    font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     -webkit-text-size-adjust: 100%;
@@ -77,9 +78,9 @@
    animation off completely on any PC with "Show animations" turned off in
    Windows, which is why only one static shade was visible. */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.notice-amber):not(.notice-red),
-  *:not(.notice-amber):not(.notice-red)::before,
-  *:not(.notice-amber):not(.notice-red)::after {
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once),
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once)::before,
+  *:not(.notice-amber):not(.notice-red):not(.notice-red-once)::after {
     animation: none !important;
     transition: none !important;
   }
@@ -147,6 +148,13 @@
 
 .notice-icon-blink {
   animation: notice-icon-blink 1.4s ease-in-out infinite;
+}
+
+/* Calm version for the public pages: same red notice, pulses 3 times when the page opens, then stays still. */
+.notice-red-once {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  animation: notice-red-blink 1.4s ease-in-out 3;
 }
 
 /* With "reduce motion" the box colour blink stays (a safe ~0.7 Hz),

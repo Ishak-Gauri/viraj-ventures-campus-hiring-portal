@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { experienceRuleText, yearsText } from "@/lib/eligibility";
-import { AlertTriangle, CalendarDays, Clock, ListChecks } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, Clock, ListChecks } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { PublicShell, PUBLIC_CONTAINER, HrContactCard } from "@/components/public-shell";
-import { Card } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/utils";
 import type { DriveCustomField } from "@/lib/types";
 import { CandidateEntry } from "./candidate-entry";
@@ -104,204 +104,189 @@ export default async function DrivePage({
       })
     : null;
 
+  const notStarted = drive.startsAt != null && now < drive.startsAt;
+  const daysLeft = drive.endsAt ? Math.ceil((drive.endsAt.getTime() - now.getTime()) / 86_400_000) : null;
+  const status = closed
+    ? { dot: "bg-slate-400", text: notStarted && drive.startsAt ? `Registration opens ${formatDateTime(drive.startsAt)}` : "Registration closed" }
+    : {
+        dot: "bg-emerald-500",
+        text: daysLeft == null ? "Registration open" : daysLeft <= 1 ? "Registration closes today" : `Registration open · closes in ${daysLeft} days`,
+      };
+  const eligibility: [string, string][] = [
+    ...(drive.colleges.length ? ([["Colleges", drive.colleges.join(", ")]] as [string, string][]) : []),
+    ...(drive.eligibleCourses.length ? ([["Courses", drive.eligibleCourses.join(", ")]] as [string, string][]) : []),
+    ...(drive.graduationYears.length ? ([["Passing-out year", yearsText(drive.graduationYears)]] as [string, string][]) : []),
+    ...(expRule ? ([["Work experience", expRule]] as [string, string][]) : []),
+  ];
+  const rules = [
+    "Use a laptop or desktop with a current Chrome, Edge, Firefox or Safari.",
+    "Keep a stable internet connection. Answers are saved automatically.",
+    "The timer starts when you begin and does not pause, even if you disconnect.",
+  ];
+
   return (
     <PublicShell>
-      <div
-        className={`${PUBLIC_CONTAINER} grid gap-8 py-10 lg:grid-cols-[1fr_440px]`}
-      >
-        <div>
-          <p className="text-sm font-medium text-brand-700">
-            Recruitment drive
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">
-            {drive.name}
-          </h1>
-          {drive.description && (
-            <p className="mt-4 whitespace-pre-line text-slate-600">
-              {drive.description}
+      {/* Page header */}
+      <section className="border-b border-slate-200 bg-white">
+        <div className={`${PUBLIC_CONTAINER} py-8 sm:py-10`}>
+          <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+            <ol className="flex flex-wrap items-center gap-1.5">
+              <li>
+                <Link href="/#drives" className="hover:text-slate-900">
+                  Open drives
+                </Link>
+              </li>
+              <li aria-hidden>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </li>
+              <li className="truncate text-slate-900" aria-current="page">
+                {drive.name}
+              </li>
+            </ol>
+          </nav>
+          <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 max-w-3xl">
+              <h1 className="text-3xl font-semibold tracking-[-0.02em] text-slate-900 sm:text-4xl">{drive.name}</h1>
+              {drive.description && <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-slate-600">{drive.description}</p>}
+            </div>
+            <p className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-700">
+              <span className={`h-2 w-2 rounded-full ${status.dot}`} aria-hidden />
+              {status.text}
             </p>
-          )}
-
-          <dl className="mt-8 grid gap-4 sm:grid-cols-3">
-            <Card className="p-4">
-              <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-                <Clock className="h-3.5 w-3.5" aria-hidden /> Duration
+          </div>
+          <dl className="mt-8 grid gap-y-4 sm:grid-cols-3 sm:divide-x sm:divide-slate-200">
+            <div className="sm:pr-6">
+              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
+                <Clock className="h-4 w-4" aria-hidden /> Test time
+              </dt>
+              <dd className="mt-1 font-semibold tabular-nums text-slate-900">
+                {roles.length ? durationLabel(roles.map((r) => r.duration)) : `${drive.assessment?.durationMinutes ?? "—"} minutes`}
+              </dd>
+            </div>
+            <div className="sm:px-6">
+              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
+                <ListChecks className="h-4 w-4" aria-hidden /> {roles.length ? "Job roles" : "Questions"}
+              </dt>
+              <dd className="mt-1 font-semibold tabular-nums text-slate-900">
+                {roles.length ? `${roles.length} role${roles.length === 1 ? "" : "s"}, one test each` : (snap?.totalQuestions ?? "—")}
+              </dd>
+            </div>
+            <div className="sm:pl-6">
+              <dt className="flex items-center gap-1.5 text-sm text-slate-500">
+                <CalendarDays className="h-4 w-4" aria-hidden /> Registration window
               </dt>
               <dd className="mt-1 font-semibold text-slate-900">
-                {roles.length
-                  ? durationLabel(roles.map((r) => r.duration))
-                  : `${drive.assessment?.durationMinutes ?? "—"} minutes`}
-              </dd>
-            </Card>
-            <Card className="p-4">
-              <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-                <ListChecks className="h-3.5 w-3.5" aria-hidden /> Questions
-              </dt>
-              <dd className="mt-1 font-semibold text-slate-900">
-                {roles.length
-                  ? `${roles.length} job role(s)`
-                  : (snap?.totalQuestions ?? "—")}
-              </dd>
-            </Card>
-            <Card className="p-4">
-              <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden /> Window
-              </dt>
-              <dd className="mt-1 text-sm font-semibold text-slate-900">
                 {drive.startsAt ? formatDateTime(drive.startsAt) : "Open now"}
-                {drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : ""}
+                {drive.endsAt ? ` – ${formatDateTime(drive.endsAt)}` : " · no end date"}
               </dd>
-            </Card>
+            </div>
           </dl>
+        </div>
+      </section>
 
-          {roles.length > 0 && (
-            <Card className="mt-6 overflow-hidden">
-              <div className="border-b border-slate-100 px-5 py-3">
-                <h2 className="font-semibold text-slate-900">Open roles</h2>
-                <p className="text-xs text-slate-500">
-                  Each role has its own test. Choose your role in the
-                  registration form.
+      <div className={`${PUBLIC_CONTAINER} grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_440px] lg:gap-12`}>
+        {/* Registration first on phones, right column on desktop */}
+        <div className="lg:order-2">
+          <div className="lg:sticky lg:top-24">
+            {mine && (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+                <h2 className="text-lg font-semibold text-slate-900">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  You are already registered for this drive on this browser
+                  {mine.candidate.candidateCode ? ` (Candidate ID ${mine.candidate.candidateCode})` : ""}.
                 </p>
+                <LinkButton href={mine.state === "IN_PROGRESS" ? "/assessment/take" : "/assessment"} size="lg" className="mt-5 w-full">
+                  {mine.state === "IN_PROGRESS" ? "Continue your test" : "Go to instructions"}
+                </LinkButton>
+              </div>
+            ) : closed ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-6">
+                <h2 className="text-lg font-semibold text-slate-900">{notStarted ? "Registration has not opened yet" : "Registration is closed"}</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  {notStarted && drive.startsAt
+                    ? `You can register from ${formatDateTime(drive.startsAt)}.`
+                    : "This drive is no longer accepting registrations. Contact the recruitment team if you think this is a mistake."}
+                </p>
+              </div>
+            ) : (
+              <CandidateEntry
+                driveCode={drive.code}
+                colleges={drive.colleges}
+                courses={drive.eligibleCourses}
+                graduationYears={drive.graduationYears}
+                minExperienceYears={drive.minExperienceYears}
+                maxExperienceYears={drive.maxExperienceYears}
+                customFields={(drive.customFields as unknown as DriveCustomField[] | null) ?? []}
+                tabRule={tabRule}
+                roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions }))}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="min-w-0 space-y-8 lg:order-1">
+          {roles.length > 0 && (
+            <section aria-labelledby="roles-title" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="border-b border-slate-200 px-6 py-4">
+                <h2 id="roles-title" className="font-semibold text-slate-900">
+                  Job roles
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-500">Each role has its own test. You choose one role when you register.</p>
               </div>
               <ul className="divide-y divide-slate-100">
                 {roles.map((r) => (
-                  <li
-                    key={r.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm"
-                  >
-                    <div>
+                  <li key={r.id} className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+                    <div className="min-w-0">
                       <p className="font-medium text-slate-900">{r.title}</p>
-                      {r.description && (
-                        <p className="text-xs text-slate-500">
-                          {r.description}
-                        </p>
-                      )}
+                      {r.description && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-slate-500">{r.description}</p>}
                     </div>
-                    <span className="text-xs text-slate-500">
+                    <p className="shrink-0 text-sm tabular-nums text-slate-600 sm:text-right">
                       {r.duration} min
-                      {r.questions ? ` · ${r.questions} questions` : ""}
-                    </span>
+                      {r.questions ? <span className="block text-slate-400 sm:mt-0.5">{r.questions} questions</span> : null}
+                    </p>
                   </li>
                 ))}
               </ul>
-            </Card>
+            </section>
           )}
 
-          {(drive.colleges.length > 0 ||
-            drive.eligibleCourses.length > 0 ||
-            drive.graduationYears.length > 0 ||
-            expRule) && (
-            <Card className="mt-6 p-5 text-sm">
-              <h2 className="font-semibold text-slate-900">Eligibility</h2>
-              <ul className="mt-2 space-y-1 text-slate-600">
-                {drive.colleges.length > 0 && (
-                  <li>Colleges: {drive.colleges.join(", ")}</li>
-                )}
-                {drive.eligibleCourses.length > 0 && (
-                  <li>Courses: {drive.eligibleCourses.join(", ")}</li>
-                )}
-                {drive.graduationYears.length > 0 && (
-                  <li>Graduation year: {yearsText(drive.graduationYears)}</li>
-                )}
-                {expRule && <li>Work experience: {expRule}</li>}
-              </ul>
-            </Card>
-          )}
-
-          {/* One uniform yellow notice: the whole box blinks, text is a single colour (no per-line highlights). */}
-          <div
-            role="note"
-            className="notice-amber mt-6 rounded-xl border-2 p-4 text-sm text-amber-950"
-          >
-            <p className="flex items-center gap-2 text-base font-bold">
-              <AlertTriangle
-                className="notice-icon-blink h-5 w-5 shrink-0 text-amber-600"
-                aria-hidden
-              />
-              Before you begin — please read
-            </p>
-            <ul className="mt-2 list-disc space-y-1.5 pl-5 font-medium marker:text-amber-600">
-              <li>
-                Use a laptop or desktop with a current version of Chrome, Edge,
-                Firefox or Safari.
-              </li>
-              <li>
-                Ensure a stable internet connection. Answers are saved
-                automatically.
-              </li>
-              <li>
-                The timer does not pause once you start — it continues even if
-                you disconnect.
-              </li>
-              {tabRule && <li>{tabRule}</li>}
-            </ul>
-          </div>
-
-          <HrContactCard title="Questions? Contact the recruitment team" className="mt-6" />
-        </div>
-
-        <div>
-          {mine &&
-          (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
-            <Card className="overflow-hidden">
-              <div className="border-b border-brand-500/20 bg-ink px-6 py-4">
-                <h2 className="font-semibold text-white">
-                  Welcome back, {mine.candidate.fullName.split(" ")[0]}
-                </h2>
-                <p className="text-xs text-slate-400">
-                  You are already registered for this drive on this browser
-                  {mine.candidate.candidateCode
-                    ? ` · Candidate ID ${mine.candidate.candidateCode}`
-                    : ""}
-                  .
-                </p>
-              </div>
-              <div className="p-6">
-                <LinkButton
-                  href={
-                    mine.state === "IN_PROGRESS"
-                      ? "/assessment/take"
-                      : "/assessment"
-                  }
-                  size="lg"
-                  className="w-full"
-                >
-                  {mine.state === "IN_PROGRESS"
-                    ? "Continue your test"
-                    : "Go to instructions"}
-                </LinkButton>
-              </div>
-            </Card>
-          ) : closed ? (
-            <Card className="p-6">
-              <h2 className="font-semibold text-slate-900">
-                Registration closed
+          {eligibility.length > 0 && (
+            <section aria-labelledby="elig-title" className="rounded-xl border border-slate-200 bg-white px-6 py-5">
+              <h2 id="elig-title" className="font-semibold text-slate-900">
+                Who can apply
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                This drive is not accepting registrations right now.
-              </p>
-            </Card>
-          ) : (
-            <CandidateEntry
-              driveCode={drive.code}
-              colleges={drive.colleges}
-              courses={drive.eligibleCourses}
-              graduationYears={drive.graduationYears}
-              minExperienceYears={drive.minExperienceYears}
-              maxExperienceYears={drive.maxExperienceYears}
-              customFields={
-                (drive.customFields as unknown as DriveCustomField[] | null) ??
-                []
-              }
-              tabRule={tabRule}
-              roles={roles.map((r) => ({
-                id: r.id,
-                title: r.title,
-                duration: r.duration,
-                questions: r.questions,
-              }))}
-            />
+              <dl className="mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2">
+                {eligibility.map(([k, v]) => (
+                  <div key={k} className="min-w-0">
+                    <dt className="text-sm text-slate-500">{k}</dt>
+                    <dd className="mt-0.5 break-words text-sm font-medium text-slate-900">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           )}
+
+          <section aria-labelledby="rules-title" className="rounded-xl border border-slate-200 bg-white px-6 py-5">
+            <h2 id="rules-title" className="font-semibold text-slate-900">
+              Before you start
+            </h2>
+            <ul className="mt-4 space-y-3">
+              {rules.map((r) => (
+                <li key={r} className="flex gap-3 text-sm leading-relaxed text-slate-700">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden />
+                  {r}
+                </li>
+              ))}
+            </ul>
+            {tabRule && (
+              <div role="note" className="notice-red-once mt-5 flex gap-3 rounded-lg border p-4 text-sm text-red-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden />
+                <p className="font-medium">{tabRule}</p>
+              </div>
+            )}
+          </section>
+
+          <HrContactCard title="Questions about this drive?" />
         </div>
       </div>
     </PublicShell>

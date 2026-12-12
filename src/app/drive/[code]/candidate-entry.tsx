@@ -334,13 +334,12 @@ export function CandidateEntry({
       : {};
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-brand-500/20 bg-ink px-6 py-4">
-        <h2 className="font-semibold text-white">Candidate registration</h2>
-
-        <p className="text-xs text-slate-400">
-          Fields marked * are required. Only one attempt is allowed per
-          candidate.
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(16,24,40,0.06),0_8px_24px_-12px_rgba(16,24,40,0.12)]">
+      <div className="bg-gold-gradient h-1" aria-hidden />
+      <div className="border-b border-slate-200 px-6 py-5">
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900">Register for this drive</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Takes about two minutes. Fields marked <span className="text-red-600">*</span> are required; one attempt per candidate.
         </p>
       </div>
 
@@ -629,10 +628,10 @@ export function CandidateEntry({
         {tabRule && (
           <div
             role="note"
-            className="notice-red flex gap-2.5 rounded-lg border-2 p-3 text-xs text-red-900"
+            className="flex gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-relaxed text-red-900"
           >
             <ShieldAlert
-              className="notice-icon-blink mt-0.5 h-4 w-4 shrink-0 text-red-600"
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
               aria-hidden
             />
             <span className="font-semibold">{tabRule}</span>
@@ -669,7 +668,7 @@ export function CandidateEntry({
         {/* Submit */}
         <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-          Register &amp; continue
+          Register and continue
         </Button>
       </form>
     </div>

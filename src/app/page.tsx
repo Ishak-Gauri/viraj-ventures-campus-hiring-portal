@@ -1,83 +1,56 @@
 import Link from "next/link";
-import fs from "node:fs";
-import path from "node:path";
-import {
-  ArrowRight,
-  BadgeCheck,
-  BriefcaseBusiness,
-  CalendarDays,
-  Clock,
-  Laptop,
-  Lightbulb,
-  Mail,
-  Phone,
-  ShieldCheck,
-  Wifi,
-} from "lucide-react";
+import { ArrowRight, CalendarDays, Clock, Laptop, Search, ShieldCheck, UserCheck, Wifi } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { BrandMark, HrContactCard } from "@/components/public-shell";
+import { HrContactCard, PUBLIC_CONTAINER, PublicShell } from "@/components/public-shell";
 import { formatDateTime } from "@/lib/utils";
-import type { Prisma } from "@prisma/client";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Pagination, pageOf } from "@/components/pagination";
 import { SearchBar } from "@/components/search-bar";
+import { openDriveByCode } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-/** Drop a real photo at public/images/hero-campus.jpg to replace the illustrated hero. */
-const HERO_IMAGE = fs.existsSync(
-  path.join(process.cwd(), "public", "images", "hero-campus.jpg"),
-)
-  ? "/images/hero-campus.jpg"
-  : "/images/hero-building.svg";
+const PAGE_SIZE = 6;
+const LIVE = ["PUBLISHED", "ACTIVE"] as ("PUBLISHED" | "ACTIVE")[];
 
-const BEFORE_YOU_BEGIN = [
-  {
-    icon: Laptop,
-    title: "Device",
-    text: "Laptop or desktop with a current Chrome, Edge, Firefox or Safari.",
-  },
-  {
-    icon: Wifi,
-    title: "Stay on the page",
-    text: "The test window is monitored. Switching tabs can submit your test automatically.",
-  },
-  {
-    icon: Clock,
-    title: "Timing",
-    text: "The timer starts when you begin and does not pause.",
-  },
-  {
-    icon: BadgeCheck,
-    title: "Evaluation",
-    text: "Answer keys and rubrics; final decisions are made by HR.",
-  },
+const STEPS = [
+  { title: "Register for your drive", text: "Fill in your college details. You get a Candidate ID by e-mail." },
+  { title: "Take the online test", text: "One attempt, timed by the server. Answers save as you go." },
+  { title: "HR reviews the results", text: "Shortlisted candidates are contacted by the recruitment team." },
 ];
 
-export default async function HomePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; page?: string }>;
-}) {
+const CHECKLIST = [
+  { icon: Laptop, title: "Use a laptop or desktop", text: "A current Chrome, Edge, Firefox or Safari works best." },
+  { icon: Wifi, title: "Keep a stable connection", text: "Answers are saved automatically if the network drops." },
+  { icon: Clock, title: "Set aside the full time", text: "The timer starts when you begin and never pauses." },
+  { icon: ShieldCheck, title: "Stay on the test page", text: "Leaving the window is recorded and can submit the test." },
+];
+
+/** "Closes today", "Closes in 3 days" … for the drives table. */
+function closesIn(end: Date | null, now: Date) {
+  if (!end) return "Open until further notice";
+  const days = Math.ceil((end.getTime() - now.getTime()) / 86_400_000);
+  if (days <= 1) return "Closes today";
+  if (days <= 31) return `Closes in ${days} days`;
+  return null;
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const now = new Date();
   const settings = await getSettings();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim();
   const page = pageOf(sp.page);
-  const PAGE_SIZE = 5;
-  const LIVE = ["PUBLISHED", "ACTIVE"] as ("PUBLISHED" | "ACTIVE")[];
 
+  const openConditions: Prisma.DriveWhereInput[] = [
+    { status: "OPEN" },
+    { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+    { OR: [{ assessment: { status: { in: LIVE } } }, { roles: { some: { assessment: { status: { in: LIVE } } } } }] },
+  ];
   const where: Prisma.DriveWhereInput = {
-    status: "OPEN",
     AND: [
-      { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
-      {
-        OR: [
-          { assessment: { status: { in: LIVE } } },
-          { roles: { some: { assessment: { status: { in: LIVE } } } } },
-        ],
-      },
+      ...openConditions,
       ...(q
         ? [
             {
@@ -93,10 +66,10 @@ export default async function HomePage({
     ],
   };
 
-  const [drives, total] = await Promise.all([
+  const [drives, total, openTotal] = await Promise.all([
     prisma.drive.findMany({
       where,
-      orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
+      orderBy: [{ endsAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
@@ -104,462 +77,276 @@ export default async function HomePage({
         name: true,
         description: true,
         endsAt: true,
-        assessment: {
-          select: { durationMinutes: true, publishedSnapshot: true },
-        },
-        roles: {
-          where: { assessment: { status: { in: LIVE } } },
-          select: { title: true },
-        },
+        assessment: { select: { durationMinutes: true } },
+        roles: { where: { assessment: { status: { in: LIVE } } }, orderBy: { order: "asc" }, select: { title: true, assessment: { select: { durationMinutes: true } } } },
       },
     }),
     prisma.drive.count({ where }),
+    q ? prisma.drive.count({ where: { AND: openConditions } }) : Promise.resolve(null),
   ]);
+  const liveCount = openTotal ?? total;
 
   const rows = drives.map((d) => {
-    const duration = d.roles.length
-      ? "By role"
-      : d.assessment
-        ? `${d.assessment.durationMinutes} min`
-        : "—";
-
-    const rolesOrQuestions = d.roles.length
-      ? d.roles.map((r) => r.title).join(", ")
-      : "—";
-
-    const closes = d.endsAt ? formatDateTime(d.endsAt) : "No end date";
-
+    const mins = d.roles.length ? d.roles.map((r) => r.assessment.durationMinutes) : d.assessment ? [d.assessment.durationMinutes] : [];
+    const lo = mins.length ? Math.min(...mins) : null;
+    const hi = mins.length ? Math.max(...mins) : null;
     return {
       code: d.code,
       name: d.name,
       description: d.description,
-      duration,
-      rolesOrQuestions,
-      closes,
+      roles: d.roles.map((r) => r.title),
+      duration: lo == null ? "—" : lo === hi ? `${lo} min` : `${lo}–${hi} min`,
+      closesOn: d.endsAt ? formatDateTime(d.endsAt) : null,
+      closesHint: closesIn(d.endsAt, now),
+      urgent: !!d.endsAt && d.endsAt.getTime() - now.getTime() < 3 * 86_400_000,
     };
   });
 
   return (
-    <div className="relative flex min-h-dvh w-full max-w-full flex-col overflow-x-clip bg-[#faf7f1]">
-      {/* Navbar — glossy black */}
-      <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-[linear-gradient(180deg,#26262b_0%,#0d0d0f_45%,#000_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_24px_rgba(0,0,0,0.35)]">
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/[0.07] to-transparent"
-          aria-hidden
-        />
-        <div className="relative mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between gap-2 px-4 sm:px-8 lg:px-10">
-          <Link href="/" aria-label="Home" className="min-w-0 shrink">
-            <BrandMark />
-          </Link>
-          <nav className="flex shrink-0 items-center gap-1 text-sm">
-            <Link
-              href="/help"
-              className="rounded-md px-3 py-2 font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
-            >
-              Help
-            </Link>
-          </nav>
-        </div>
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-brand-400/60 to-transparent"
-          aria-hidden
-        />
-      </header>
-
-      {/* Hero */}
-      <section className="relative w-full overflow-hidden bg-ink">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={HERO_IMAGE}
-          alt=""
-          aria-hidden
-          className="absolute inset-0 h-full w-full object-cover object-right"
-        />
-        <div
-          className="absolute inset-0 bg-[linear-gradient(90deg,rgba(8,10,16,0.97)_0%,rgba(8,10,16,0.9)_38%,rgba(8,10,16,0.55)_62%,rgba(8,10,16,0.25)_100%)]"
-          aria-hidden
-        />
-        <div className="relative mx-auto grid w-full max-w-[1440px] gap-8 px-4 py-10 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-center lg:gap-10 lg:px-10">
+    <PublicShell>
+      {/* Hero: the one thing a candidate came to do — open their drive */}
+      <section className="border-b border-white/[0.08] bg-ink text-white">
+        <div className={`${PUBLIC_CONTAINER} grid gap-12 py-14 sm:py-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-16 lg:py-20`}>
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-brand-400">
-              Candidate portal
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-sm text-slate-300">
+              <span className={`h-2 w-2 rounded-full ${liveCount > 0 ? "bg-emerald-400" : "bg-slate-500"}`} aria-hidden />
+              {liveCount === 0 ? "No drives open right now" : liveCount === 1 ? "1 drive open for registration" : `${liveCount} drives open for registration`}
             </p>
-            <h1 className="mt-3 break-words text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-[2.6rem]">
-              {settings.companyName} Campus Recruitment
+            <h1 className="mt-6 max-w-2xl text-[2.25rem] font-semibold leading-[1.1] tracking-[-0.025em] sm:text-5xl">
+              Campus recruitment at {settings.companyName}
             </h1>
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
-              Register for your campus drive and complete the online assessment.
-              Use the drive link shared by your placement cell. Each candidate
-              gets one attempt.
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg">
+              Register with the link from your placement cell and take the online assessment. Each candidate gets one attempt.
             </p>
-            <div
-              className="bg-gold-gradient mt-6 h-[3px] w-16 rounded-full"
-              aria-hidden
-            />
+
+            <form action={openDriveByCode} className="mt-8 max-w-xl">
+              <label htmlFor="drive-code" className="text-sm font-medium text-slate-200">
+                Have a drive code or link?
+              </label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+                  <input
+                    id="drive-code"
+                    name="code"
+                    required
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="e.g. demo-drive"
+                    className="h-12 w-full rounded-lg border border-white/15 bg-white/[0.06] pl-10 pr-3 text-base text-white placeholder:text-slate-500 focus:border-brand-300 focus:bg-white/[0.08] focus:outline-none focus:ring-2 focus:ring-brand-300/40"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="bg-gold-gradient inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-lg px-6 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+                >
+                  Open drive
+                </button>
+              </div>
+              <p className="mt-3 text-sm text-slate-500">
+                No code?{" "}
+                <a href="#drives" className="font-medium text-slate-300 underline decoration-slate-600 underline-offset-4 hover:text-white">
+                  Browse open drives
+                </a>
+              </p>
+            </form>
           </div>
 
-          <HrContactCard tone="dark" showCampusCta />
+          {/* How it works — a real sequence, so it is numbered */}
+          <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
+            <h2 className="text-sm font-semibold text-white">How it works</h2>
+            <ol className="relative mt-6 space-y-7">
+              <span className="absolute bottom-3 left-[15px] top-3 w-px bg-white/10" aria-hidden />
+              {STEPS.map((st, i) => (
+                <li key={st.title} className="relative flex gap-4">
+                  <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full border border-brand-300/50 bg-ink text-sm font-semibold tabular-nums text-brand-300">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 pt-1">
+                    <span className="block font-medium text-white">{st.title}</span>
+                    <span className="mt-1 block text-sm leading-relaxed text-slate-400">{st.text}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
       </section>
 
-      <main className="relative isolate mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-4 py-8 sm:px-8 sm:py-10 lg:px-10">
-        {/* Soft gold glow, clipped to the main area so it never adds page height */}
-        <div
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-          aria-hidden
-        >
-          <div className="absolute -left-40 top-0 h-[30rem] w-[30rem] rounded-full bg-brand-200/25 blur-3xl" />
-          <div className="absolute -right-40 bottom-0 h-[26rem] w-[26rem] rounded-full bg-brand-300/20 blur-3xl" />
-        </div>
+      <div className={`${PUBLIC_CONTAINER} space-y-16 py-14 sm:py-16`}>
         {/* Open drives */}
-        <section
-          aria-labelledby="drives-title"
-          id="drives"
-          className="w-full min-w-0 scroll-mt-20"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-4">
-              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200">
-                <BriefcaseBusiness className="h-6 w-6" aria-hidden />
-              </span>
+        <section id="drives" aria-labelledby="drives-title" className="scroll-mt-24">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <div className="flex flex-col gap-4 border-b border-slate-200 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0">
-                <h2
-                  id="drives-title"
-                  className="text-xl font-semibold text-slate-900"
-                >
-                  Open recruitment drives
+                <h2 id="drives-title" className="text-lg font-semibold tracking-tight text-slate-900">
+                  Open drives
                 </h2>
                 <p className="mt-0.5 text-sm text-slate-500">
-                  Search by drive name, code or college.
+                  {q ? `${total} result${total === 1 ? "" : "s"} for “${q}”` : "Pick your college’s drive to register."}
                 </p>
               </div>
+              <div className="w-full sm:w-80">
+                <SearchBar placeholder="Search by drive, code or college" value={q} />
+              </div>
             </div>
-            <span className="shrink-0 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-200">
-              {total} open
-            </span>
-          </div>
 
-          <div className="mt-5 w-full min-w-0 max-w-xl [&_input]:h-11 [&_input]:rounded-full [&_input]:shadow-sm">
-            <SearchBar
-              placeholder="Search drives, e.g. IIT Roorkee"
-              value={q}
-            />
-          </div>
-
-          <div className="relative mt-4 w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_10px_30px_rgba(15,23,42,0.06)]">
             {rows.length === 0 ? (
-              <p className="px-4 py-12 text-center text-sm text-slate-500 sm:px-6">
-                {q
-                  ? `No open drive matches “${q}”.`
-                  : "No drives are open right now. If your college shared a direct link, please use that link."}
-              </p>
+              <div className="px-6 py-14 text-center">
+                <p className="font-medium text-slate-900">{q ? `No open drive matches “${q}”` : "No drives are open right now"}</p>
+                <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+                  {q
+                    ? "Check the spelling, or use the exact link your placement cell shared."
+                    : "If your placement cell shared a direct link, open that link to register."}
+                </p>
+                {q && (
+                  <Link href="/#drives" className="mt-4 inline-flex text-sm font-medium text-slate-900 underline underline-offset-4">
+                    Clear search
+                  </Link>
+                )}
+              </div>
             ) : (
               <>
-                {/* Mobile + tablet: cards */}
+                {/* Phones and tablets */}
                 <ul className="divide-y divide-slate-200 lg:hidden">
                   {rows.map((r) => (
-                    <li key={r.code} className="min-w-0 p-4 sm:p-5">
-                      <p className="break-words font-semibold text-slate-900">
-                        {r.name}
-                      </p>
-                      {r.description && (
-                        <p className="mt-1 break-words text-xs leading-relaxed text-slate-500">
-                          {r.description}
+                    <li key={r.code} className="px-5 py-5">
+                      <Link href={`/drive/${r.code}`} className="group block focus-visible:outline-none">
+                        <p className="font-semibold text-slate-900 group-hover:underline group-focus-visible:underline">{r.name}</p>
+                        <RoleChips roles={r.roles} className="mt-2" />
+                        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-4 w-4 text-slate-400" aria-hidden /> {r.duration}
+                          </span>
+                          <span className={`inline-flex items-center gap-1.5 ${r.urgent ? "font-medium text-amber-700" : ""}`}>
+                            <CalendarDays className="h-4 w-4 text-slate-400" aria-hidden /> {r.closesHint ?? `Closes ${r.closesOn}`}
+                          </span>
                         </p>
-                      )}
-                      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                        <div className="min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                            Duration
-                          </dt>
-                          <dd className="mt-1 flex items-center gap-1.5 break-words text-slate-700">
-                            <Clock
-                              className="h-4 w-4 shrink-0 text-slate-400"
-                              aria-hidden
-                            />{" "}
-                            {r.duration}
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                            Closes on
-                          </dt>
-                          <dd className="mt-1">
-                            <ClosesPill value={r.closes} />
-                          </dd>
-                        </div>
-                        <div className="col-span-2 min-w-0">
-                          <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                            Roles
-                          </dt>
-                          <dd className="mt-1 flex items-start gap-1.5 break-words text-slate-700">
-                            <BriefcaseBusiness
-                              className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
-                              aria-hidden
-                            />{" "}
-                            {r.rolesOrQuestions}
-                          </dd>
-                        </div>
-                      </dl>
-                      <Link
-                        href={`/drive/${r.code}`}
-                        className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-ink px-4 text-sm font-semibold text-white shadow-sm hover:bg-black sm:w-auto"
-                      >
-                        Register <ArrowRight className="h-4 w-4" aria-hidden />
+                        <span className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-ink text-sm font-semibold text-white">
+                          Register
+                        </span>
                       </Link>
                     </li>
                   ))}
                 </ul>
 
-                {/* Desktop: table */}
-                <div className="hidden w-full lg:block">
-                  <Table className="w-full">
-                    <THead>
-                      <tr className="bg-[#faf7f1]">
-                        <TH className="w-[42%] !bg-[#faf7f1] !text-slate-700 !border-b !border-brand-200">
-                          Drive
-                        </TH>
-                        <TH className="!bg-[#faf7f1] !text-slate-700 !border-b !border-brand-200">
-                          Duration
-                        </TH>
-                        <TH className="!bg-[#faf7f1] !text-slate-700 !border-b !border-brand-200">
-                          Roles
-                        </TH>
-                        <TH className="!bg-[#faf7f1] !text-slate-700 !border-b !border-brand-200">
-                          Closes on
-                        </TH>
-                        <TH className="!bg-[#faf7f1] !text-slate-700 !border-b !border-brand-200 text-right">
-                          Action
-                        </TH>
+                {/* Desktop */}
+                <table className="hidden w-full text-left text-sm lg:table">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                      <th scope="col" className="w-[38%] px-6 py-3 font-medium">Drive</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Job roles</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Test time</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Registration closes</th>
+                      <th scope="col" className="px-6 py-3"><span className="sr-only">Action</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((r) => (
+                      <tr key={r.code} className="align-top transition-colors hover:bg-slate-50/60">
+                        <td className="px-6 py-5">
+                          <Link href={`/drive/${r.code}`} className="font-semibold text-slate-900 hover:underline">
+                            {r.name}
+                          </Link>
+                          {r.description && <p className="mt-1 line-clamp-2 max-w-prose text-sm leading-relaxed text-slate-500">{r.description}</p>}
+                        </td>
+                        <td className="px-4 py-5">
+                          <RoleChips roles={r.roles} />
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-5 tabular-nums text-slate-700">{r.duration}</td>
+                        <td className="whitespace-nowrap px-4 py-5">
+                          <span className="block text-slate-700">{r.closesOn ?? "No end date"}</span>
+                          {r.closesHint && r.closesOn && (
+                            <span className={`mt-0.5 block text-xs ${r.urgent ? "font-medium text-amber-700" : "text-slate-500"}`}>{r.closesHint}</span>
+                          )}
+                        </td>
+                        <td className="px-6 py-5 text-right">
+                          <Link
+                            href={`/drive/${r.code}`}
+                            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink px-4 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+                          >
+                            Register
+                            <ArrowRight className="h-4 w-4" aria-hidden />
+                          </Link>
+                        </td>
                       </tr>
-                    </THead>
-
-                    <TBody>
-                      {rows.map((r) => (
-                        <TR key={r.code}>
-                          <TD>
-                            <p className="font-semibold text-slate-900">
-                              {r.name}
-                            </p>
-                            {r.description && (
-                              <p className="mt-0.5 text-sm leading-relaxed text-slate-500">
-                                {r.description}
-                              </p>
-                            )}
-                          </TD>
-
-                          <TD className="whitespace-nowrap">
-                            <span className="inline-flex items-center gap-2 text-slate-700">
-                              <Clock
-                                className="h-4 w-4 text-slate-400"
-                                aria-hidden
-                              />
-                              {r.duration}
-                            </span>
-                          </TD>
-
-                          <TD>
-                            <span className="inline-flex items-start gap-2 text-slate-700">
-                              <BriefcaseBusiness
-                                className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
-                                aria-hidden
-                              />
-                              {r.rolesOrQuestions}
-                            </span>
-                          </TD>
-
-                          <TD className="whitespace-nowrap">
-                            <span className="inline-flex items-start gap-2">
-                              <CalendarDays
-                                className="mt-0.5 h-4 w-4 text-slate-400"
-                                aria-hidden
-                              />
-                              <ClosesPill value={r.closes} />
-                            </span>
-                          </TD>
-
-                          <TD className="text-right">
-                            <Link
-                              href={`/drive/${r.code}`}
-                              className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg bg-ink px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-black hover:shadow-md"
-                            >
-                              Register
-                              <ArrowRight className="h-4 w-4" aria-hidden />
-                            </Link>
-                          </TD>
-                        </TR>
-                      ))}
-                    </TBody>
-                  </Table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </>
             )}
-            <div className="min-w-0 max-w-full">
-              <Pagination
-                page={page}
-                pageSize={PAGE_SIZE}
-                total={total}
-                params={{ q: q || undefined }}
-              />
-            </div>
+            {total > PAGE_SIZE && <Pagination page={page} pageSize={PAGE_SIZE} total={total} params={{ q: q || undefined }} />}
           </div>
         </section>
 
-        {/* Before you begin */}
-        <section aria-labelledby="begin-title" className="mt-12 w-full min-w-0">
-          <div className="flex items-center gap-4">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200">
-              <Lightbulb className="h-6 w-6" aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <h2
-                id="begin-title"
-                className="text-xl font-semibold text-slate-900"
-              >
-                Before you begin
-              </h2>
-              <p className="mt-0.5 text-sm text-slate-500">
-                Make sure you are ready with the following information.
-              </p>
-            </div>
+        {/* Before you start */}
+        <section aria-labelledby="ready-title">
+          <div className="max-w-2xl">
+            <h2 id="ready-title" className="text-2xl font-semibold tracking-tight text-slate-900">
+              Before you start the test
+            </h2>
+            <p className="mt-2 text-slate-600">Four things that make the attempt go smoothly.</p>
           </div>
-
-          {/* Extra top padding: lets the cards lift up on hover without touching the heading. */}
-          <div className="mt-5 grid gap-4 pb-2 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-            {BEFORE_YOU_BEGIN.map((f) => (
-              <div
-                key={f.title}
-                className="group relative min-w-0 cursor-default overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_20px_rgba(15,23,42,0.05)] transition-all duration-300 ease-out hover:z-10 hover:-translate-y-3 hover:scale-[1.05] hover:border-brand-400 hover:shadow-[0_28px_60px_-12px_rgba(15,23,42,0.28)] active:-translate-y-1 active:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100"
-              >
-                {/* Gold bar that slides in across the top on hover */}
-                <span
-                  className="bg-gold-gradient absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-500 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
-                  aria-hidden
-                />
-                {/* Soft gold glow that fades in behind the card content */}
-                <span
-                  className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-brand-300/0 blur-2xl transition-colors duration-500 group-hover:bg-brand-300/40"
-                  aria-hidden
-                />
-                <span className="relative grid h-11 w-11 place-items-center rounded-full bg-brand-100/80 text-brand-700 ring-1 ring-brand-200 transition-all duration-300 group-hover:rotate-[-8deg] group-hover:scale-125 group-hover:bg-ink group-hover:text-brand-300 group-hover:ring-ink motion-reduce:transition-none motion-reduce:group-hover:rotate-0 motion-reduce:group-hover:scale-100">
-                  <f.icon className="h-5 w-5" aria-hidden />
-                </span>
-                <p className="relative mt-4 text-[15px] font-semibold text-slate-900 transition-colors duration-300 group-hover:text-brand-800">
-                  {f.title}
-                </p>
-                <p className="relative mt-1 break-words text-sm leading-relaxed text-slate-500 transition-colors duration-300 group-hover:text-slate-700">
-                  {f.text}
-                </p>
+          {/* 1px gaps on a grey grid draw clean dividers at every breakpoint */}
+          <div className="mt-6 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+            {CHECKLIST.map((c) => (
+              <div key={c.title} className="bg-white p-6">
+                <c.icon className="h-5 w-5 text-slate-900" aria-hidden />
+                <p className="mt-4 font-medium text-slate-900">{c.title}</p>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">{c.text}</p>
               </div>
             ))}
           </div>
-
-          <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-brand-100/70 px-4 py-2 text-sm text-slate-700 ring-1 ring-brand-200">
-            <ShieldCheck
-              className="h-4 w-4 shrink-0 text-brand-700"
-              aria-hidden
-            />
-            <span>
-              Read the{" "}
-              <Link
-                href="/privacy"
-                className="font-medium text-slate-900 underline underline-offset-2"
-              >
-                privacy notice
-              </Link>{" "}
-              before registering.
-            </span>
+          <p className="mt-4 flex items-center gap-2 text-sm text-slate-600">
+            <UserCheck className="h-4 w-4 text-slate-400" aria-hidden />
+            Your answers are evaluated with answer keys and rubrics; final decisions are made by HR.{" "}
+            <Link href="/privacy" className="font-medium text-slate-900 underline underline-offset-4">
+              Privacy notice
+            </Link>
           </p>
         </section>
-      </main>
 
-      {/* Footer */}
-      <footer className="relative w-full overflow-hidden border-t border-white/10 bg-[linear-gradient(180deg,#141416_0%,#050506_100%)] text-slate-300">
-        <svg
-          className="pointer-events-none absolute -right-20 bottom-0 h-40 w-[42rem] text-brand-500/25"
-          viewBox="0 0 600 160"
-          fill="none"
-          aria-hidden
-        >
-          <path
-            d="M0 160 C 180 60, 380 40, 600 0"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          />
-          <path
-            d="M80 160 C 240 90, 420 70, 600 40"
-            stroke="currentColor"
-            strokeWidth="1"
-          />
-        </svg>
-        <div className="relative mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 py-6 text-sm sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-10">
-          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
-            <BrandMark compact />
-            {(settings.supportEmail || settings.supportPhone) && (
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 sm:border-l sm:border-white/15 sm:pl-6">
-                {settings.supportEmail && (
-                  <a
-                    href={`mailto:${settings.supportEmail}`}
-                    className="inline-flex items-center gap-2 hover:text-brand-300"
-                  >
-                    <Mail className="h-4 w-4 text-brand-400" aria-hidden />
-                    <span className="break-all">{settings.supportEmail}</span>
-                  </a>
-                )}
-                {settings.supportPhone && (
-                  <a
-                    href={`tel:${settings.supportPhone.replace(/\s/g, "")}`}
-                    className="inline-flex items-center gap-2 hover:text-brand-300"
-                  >
-                    <Phone className="h-4 w-4 text-brand-400" aria-hidden />
-                    {settings.supportPhone}
-                  </a>
-                )}
+        {/* Help + colleges */}
+        <section aria-label="Contact" className="grid gap-6 lg:grid-cols-2">
+          <HrContactCard title="Questions about a drive?" />
+          {settings.campusRequestsEnabled && (
+            <div className="flex flex-col justify-between gap-6 rounded-xl bg-ink p-6 text-white sm:p-8">
+              <div>
+                <p className="text-sm font-semibold text-white">For placement cells</p>
+                <p className="mt-2 text-2xl font-semibold tracking-tight">Hiring from your campus?</p>
+                <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-400">
+                  Invite {settings.companyName} for an on-campus or online drive. Share your batch details and our recruitment team will call you within two working days.
+                </p>
               </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
-            <span>
-              © {now.getFullYear()} {settings.companyName}
-            </span>
-            <span className="h-3 w-px bg-white/20" aria-hidden />
-            <Link href="/privacy" className="hover:text-brand-300">
-              Privacy
-            </Link>
-            <span className="h-3 w-px bg-white/20" aria-hidden />
-            <Link href="/help" className="hover:text-brand-300">
-              Help
-            </Link>
-            {settings.campusRequestsEnabled && (
-              <>
-                <span className="h-3 w-px bg-white/20" aria-hidden />
-                <Link href="/campus-drive-request" className="font-medium text-brand-300 hover:text-brand-200">
-                  Request a campus drive
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </footer>
-    </div>
+              <Link
+                href="/campus-drive-request"
+                className="bg-gold-gradient inline-flex h-11 w-fit items-center gap-2 rounded-lg px-5 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+              >
+                Request a campus drive
+              </Link>
+            </div>
+          )}
+        </section>
+      </div>
+    </PublicShell>
   );
 }
 
-function ClosesPill({ value }: { value: string }) {
+function RoleChips({ roles, className = "" }: { roles: string[]; className?: string }) {
+  if (!roles.length) return <span className="text-sm text-slate-500">Common test</span>;
+  const shown = roles.slice(0, 3);
   return (
-    <span className="inline-flex flex-col items-start gap-1">
-      <span
-        className={
-          value === "No end date"
-            ? "text-sm text-slate-500"
-            : "whitespace-nowrap text-sm font-medium text-slate-800"
-        }
-      >
-        {value}
-      </span>
-      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">
-        Open now
-      </span>
-    </span>
+    <ul className={`flex max-w-md flex-wrap gap-1.5 ${className}`}>
+      {shown.map((r) => (
+        <li key={r} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+          {r}
+        </li>
+      ))}
+      {roles.length > 3 && (
+        <li className="rounded-md px-1.5 py-0.5 text-xs font-medium text-slate-500" title={roles.slice(3).join(", ")}>
+          +{roles.length - 3} more
+        </li>
+      )}
+    </ul>
   );
 }
