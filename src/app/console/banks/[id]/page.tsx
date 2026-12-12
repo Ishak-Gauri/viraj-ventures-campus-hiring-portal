@@ -29,7 +29,7 @@ const TABS = [
   { value: "all", label: "All", status: null },
 ] as const;
 
-type SP = { q?: string; view?: string; type?: string; difficulty?: string; source?: string; page?: string; tab?: string; notice?: string };
+type SP = { q?: string; view?: string; type?: string; difficulty?: string; source?: string; section?: string; page?: string; tab?: string; notice?: string };
 
 export default async function RoleBankPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   await requireStaff("banks.manage");
@@ -42,9 +42,23 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
   const unassignedTab = sp.tab === "unassigned";
   const view = TABS.find((t) => t.value === sp.view) ?? TABS[0];
   const q = (sp.q ?? "").trim().slice(0, 200);
+  const section = (sp.section ?? "").trim().slice(0, 120);
 
+  // Section filter: "General" also matches questions saved without a section.
+  const sectionWhere: Prisma.QuestionWhereInput | null = section
+    ? section === "General"
+      ? { OR: [{ subject: null }, { subject: "" }, { subject: { equals: "General", mode: "insensitive" } }] }
+      : { subject: { equals: section, mode: "insensitive" } }
+    : null;
   const filters: Prisma.QuestionWhereInput = {
-    ...(q ? { OR: [{ stem: { contains: q, mode: "insensitive" } }, { topic: { contains: q, mode: "insensitive" } }, { subject: { contains: q, mode: "insensitive" } }] } : {}),
+    ...((q || sectionWhere)
+      ? {
+          AND: [
+            ...(q ? [{ OR: [{ stem: { contains: q, mode: "insensitive" as const } }, { topic: { contains: q, mode: "insensitive" as const } }, { subject: { contains: q, mode: "insensitive" as const } }] }] : []),
+            ...(sectionWhere ? [sectionWhere] : []),
+          ],
+        }
+      : {}),
     ...(sp.type && ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SUBJECTIVE"].includes(sp.type) ? { type: sp.type as QuestionType } : {}),
     ...(sp.difficulty && ["EASY", "MEDIUM", "HARD"].includes(sp.difficulty) ? { difficulty: sp.difficulty as Difficulty } : {}),
     ...(sp.source === "AI" || sp.source === "MANUAL" ? { source: sp.source as QuestionSource } : {}),
@@ -53,7 +67,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     ? { jobRoleId: null, status: { not: "ARCHIVED" }, ...filters }
     : { jobRoleId: id, ...(view.status ? { status: view.status as QuestionStatus } : {}), ...filters };
 
-  const [rows, total, byStatus, byDiff, paperCount, unassignedCount, settings] = await Promise.all([
+  const [rows, total, byStatus, byDiff, paperCount, unassignedCount, settings, bySection] = await Promise.all([
     prisma.question.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size }),
     prisma.question.count({ where }),
     prisma.question.groupBy({ by: ["status"], where: { jobRoleId: id, ...filters }, _count: { _all: true } }),
@@ -61,7 +75,18 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     prisma.assessment.count({ where: { jobRoleId: id } }),
     prisma.question.count({ where: { jobRoleId: null, status: { not: "ARCHIVED" } } }),
     getSettings(),
+    // Sections used in this bank (for the filter), with question counts
+    prisma.question.groupBy({ by: ["subject"], where: { jobRoleId: id }, _count: { _all: true }, orderBy: { subject: "asc" }, take: 300 }),
   ]);
+  const sections = (() => {
+    const m = new Map<string, number>();
+    for (const r of bySection) {
+      const name = r.subject?.trim() || "General";
+      const key = [...m.keys()].find((k) => k.toLowerCase() === name.toLowerCase()) ?? name;
+      m.set(key, (m.get(key) ?? 0) + r._count._all);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "en", { sensitivity: "base" }));
+  })();
   const st = Object.fromEntries(byStatus.map((b) => [b.status, b._count._all])) as Record<string, number>;
   const df = Object.fromEntries(byDiff.map((b) => [b.difficulty, b._count._all])) as Record<string, number>;
   const tabCount = (t: (typeof TABS)[number]) => (t.status ? (st[t.status] ?? 0) : Object.values(st).reduce((a, b) => a + b, 0));
@@ -72,6 +97,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
     type: sp.type || undefined,
     difficulty: sp.difficulty || undefined,
     source: sp.source || undefined,
+    section: section || undefined,
     tab: unassignedTab ? "unassigned" : undefined,
   };
   const href = (patch: Record<string, string | undefined>) => {
@@ -191,10 +217,16 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           </nav>
         )}
 
-        <form method="get" className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 md:grid-cols-4 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
+        <form method="get" className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
           {unassignedTab && <input type="hidden" name="tab" value="unassigned" />}
           {view.value !== "active" && !unassignedTab && <input type="hidden" name="view" value={view.value} />}
-          <Input name="q" placeholder="Search question, topic or subject" defaultValue={q} className="col-span-2 md:col-span-4 xl:col-span-1" aria-label="Search questions" />
+          <Input name="q" placeholder="Search question or section" defaultValue={q} className="col-span-2 md:col-span-4 lg:col-span-6 xl:col-span-1" aria-label="Search questions" />
+          <Select name="section" defaultValue={sections.some(([n]) => n.toLowerCase() === section.toLowerCase()) ? sections.find(([n]) => n.toLowerCase() === section.toLowerCase())![0] : ""} aria-label="Section">
+            <option value="">All sections</option>
+            {sections.map(([n, c]) => (
+              <option key={n} value={n}>{n} ({c})</option>
+            ))}
+          </Select>
           <Select name="difficulty" defaultValue={sp.difficulty ?? ""} aria-label="Difficulty">
             <option value="">Any difficulty</option>
             <option value="EASY">Easy</option>
@@ -218,8 +250,8 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
 
         {rows.length === 0 ? (
           <EmptyState
-            title={q || sp.type || sp.difficulty || sp.source ? "No question matches these filters" : unassignedTab ? "No unassigned questions" : `No ${view.label.toLowerCase()} questions`}
-            description={q || sp.type || sp.difficulty || sp.source ? "Change or clear the filters." : "Generate questions with AI above, or write one."}
+            title={q || section || sp.type || sp.difficulty || sp.source ? "No question matches these filters" : unassignedTab ? "No unassigned questions" : `No ${view.label.toLowerCase()} questions`}
+            description={q || section || sp.type || sp.difficulty || sp.source ? "Change or clear the filters." : "Generate questions with AI above, or write one."}
           />
         ) : (
           <form action={unassignedTab ? assignToRole.bind(null, id) : bankBulkAction.bind(null, id)}>
@@ -270,9 +302,15 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
                         {stripMarkdown(qn.stem)}
                       </Link>
                       <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                        {qn.subject && <span>{qn.subject}</span>}
-                        {qn.subject && qn.topic && <span aria-hidden>/</span>}
-                        {qn.topic && <span>{qn.topic}</span>}
+                        <Link href={href({ section: qn.subject?.trim() || "General", page: undefined })} className="font-medium text-slate-600 hover:text-brand-700" title="Show only this section">
+                          {qn.subject?.trim() || "General"}
+                        </Link>
+                        {qn.topic && qn.topic.trim().toLowerCase() !== (qn.subject?.trim() || "General").toLowerCase() && (
+                          <>
+                            <span aria-hidden>/</span>
+                            <span>{qn.topic}</span>
+                          </>
+                        )}
                         {qn.source === "AI" ? <Badge tone="violet">AI</Badge> : qn.source === "IMPORT" ? <Badge tone="slate">Imported</Badge> : <Badge tone="slate">Manual</Badge>}
                         {qn.flags.length > 0 && <Badge tone="amber">{qn.flags.map(titleCase).join(", ")}</Badge>}
                       </p>
