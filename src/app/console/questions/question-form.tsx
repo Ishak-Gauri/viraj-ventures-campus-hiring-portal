@@ -191,24 +191,21 @@ export function QuestionForm({
             <Field label="Question text" htmlFor="stem" required error={f.stem} className="md:col-span-4">
               <RichTextarea id="stem" rows={6} value={v.stem} onChange={(t) => set("stem", t)} invalid={!!f.stem} placeholder="Type the question… use the toolbar for code, bold or lists" />
             </Field>
-            <details className="group rounded-lg border border-slate-200 md:col-span-4" open={!!(f.topic || f.negativeMarks || (v.negativeMarks ?? 0) > 0)}>
-              <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
-                <span>
-                  More options <span className="font-normal text-slate-500">· topic{isChoice ? ", negative marks" : ""} (optional)</span>
-                </span>
-                <span className="text-slate-400 transition group-open:rotate-180" aria-hidden>⌄</span>
-              </summary>
-              <div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2">
-                <Field label="Topic" htmlFor="topic" error={f.topic} hint={`Narrower than the section, e.g. “React hooks”. Empty = ${v.subject.trim() || "the section name"}.`}>
-                  <Input id="topic" value={v.topic} maxLength={120} onChange={(e) => set("topic", e.target.value)} />
-                </Field>
-                {isChoice && (
+            {isChoice && (
+              <details className="group rounded-lg border border-slate-200 md:col-span-4" open={!!(f.negativeMarks || (v.negativeMarks ?? 0) > 0)}>
+                <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
+                  <span>
+                    More options <span className="font-normal text-slate-500">· negative marks (optional)</span>
+                  </span>
+                  <span className="text-slate-400 transition group-open:rotate-180" aria-hidden>⌄</span>
+                </summary>
+                <div className="grid gap-4 border-t border-slate-200 p-4 sm:grid-cols-2">
                   <Field label="Negative marks" htmlFor="neg" error={f.negativeMarks} hint="Cut for a wrong answer, only if the test paper has negative marking on.">
                     <Input id="neg" type="number" min={0} step={0.25} value={v.negativeMarks} onChange={(e) => set("negativeMarks", Number(e.target.value))} />
                   </Field>
-                )}
-              </div>
-            </details>
+                </div>
+              </details>
+            )}
           </CardBody>
         </Card>
 
