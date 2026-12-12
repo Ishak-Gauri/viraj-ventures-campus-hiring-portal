@@ -305,19 +305,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <p className="mt-2 text-stone-600">Four things that make the attempt go smoothly.</p>
           </div>
           {/* 1px gaps on a grey grid draw clean dividers at every breakpoint */}
-          <ul className="mt-6 grid gap-px overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#e6d9bf] sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#e6d9bf] lg:grid-cols-4">
             {CHECKLIST.map((c) => (
-              <li key={c.title} className="group relative bg-[#fffcf6] p-6 transition-colors duration-200 hover:bg-brand-50 sm:p-7">
+              <li key={c.title} className="group relative bg-[#fffcf6] p-4 transition-colors duration-200 hover:bg-brand-50 sm:p-7">
                 {/* Gold rule slides in on hover */}
                 <span
                   aria-hidden
                   className="bg-gold-gradient absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
                 />
-                <span className="grid h-11 w-11 place-items-center rounded-lg border border-brand-300 bg-brand-50 text-brand-700 transition-colors duration-200 group-hover:border-brand-600 group-hover:bg-ink">
-                  <c.icon className="h-5 w-5" aria-hidden />
+                <span className="grid h-9 w-9 place-items-center rounded-lg sm:h-11 sm:w-11 border border-brand-300 bg-brand-50 text-brand-700 transition-colors duration-200 group-hover:border-brand-600 group-hover:bg-ink">
+                  <c.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
                 </span>
-                <p className="mt-5 font-semibold text-ink">{c.title}</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{c.text}</p>
+                <p className="mt-3 text-sm font-semibold leading-snug text-ink sm:mt-5 sm:text-base">{c.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-stone-600 sm:mt-1.5 sm:text-sm">{c.text}</p>
               </li>
             ))}
           </ul>

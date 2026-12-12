@@ -179,16 +179,16 @@ export async function PublicShell({
 
       <footer className="relative bg-[#070708] text-slate-400">
         <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-300/40 to-transparent" aria-hidden />
-        <div className={`${PUBLIC_CONTAINER} grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] lg:gap-12`}>
-          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+        <div className={`${PUBLIC_CONTAINER} grid grid-cols-2 gap-x-6 gap-y-9 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] lg:gap-12`}>
+          <div className="col-span-2 min-w-0 border-b border-white/[0.08] pb-8 lg:col-span-1 lg:border-0 lg:pb-0">
             <BrandMark />
-            <p className="mt-5 max-w-sm text-sm leading-relaxed text-slate-400">
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400 sm:mt-5">
               Online registration and assessment for {s.companyName} campus drives. One attempt per candidate; results are reviewed by our HR team.
             </p>
           </div>
           <nav aria-label="Candidates">
             <p className={footHead}>Candidates</p>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
               <li><Link href="/#drives" className={footLink}>Open drives</Link></li>
               <li><Link href="/help" className={footLink}>Help &amp; support</Link></li>
               <li><Link href="/privacy" className={footLink}>Privacy notice</Link></li>
@@ -196,7 +196,7 @@ export async function PublicShell({
           </nav>
           <nav aria-label="Colleges">
             <p className={footHead}>Colleges</p>
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-3 space-y-2.5 sm:mt-4 sm:space-y-3">
               {s.campusRequestsEnabled ? (
                 <li><Link href="/campus-drive-request" className={footLink}>Request a campus drive</Link></li>
               ) : (
@@ -204,7 +204,7 @@ export async function PublicShell({
               )}
             </ul>
           </nav>
-          <div className="min-w-0 sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 min-w-0 lg:col-span-1">
             <p className={footHead}>Recruitment team</p>
             {s.supportEmail || s.supportPhone ? (
               <ul className="mt-4 divide-y divide-white/[0.08] overflow-hidden rounded-lg border border-white/[0.1] text-sm">
@@ -244,7 +244,7 @@ export async function PublicShell({
           </div>
         </div>
         <div className="border-t border-white/[0.08]">
-          <div className={`${PUBLIC_CONTAINER} flex flex-col gap-3 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between`}>
+          <div className={`${PUBLIC_CONTAINER} flex items-center justify-between gap-4 py-5 text-xs text-slate-500 sm:py-6 sm:text-sm`}>
             <span>© {year} {s.companyName}. All rights reserved.</span>
             <nav aria-label="Legal" className="flex items-center gap-5">
               <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>

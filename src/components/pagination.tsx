@@ -42,26 +42,26 @@ export function Pagination({
   const current = dark ? "border-ink bg-ink font-semibold text-brand-300" : "border-ink bg-ink font-semibold text-brand-300";
 
   return (
-    <nav aria-label="Pagination" className={cn("flex flex-col gap-3 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between", dark ? "border-[#e6d9bf] bg-[#f8f1e3]/60 text-stone-600 [&_b]:text-ink" : "border-slate-100 text-slate-600")}>
+    <nav aria-label="Pagination" className={cn("flex gap-3 border-t px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between", dark ? "flex-row items-center justify-between" : "flex-col", dark ? "border-[#e6d9bf] bg-[#f8f1e3]/60 text-stone-600 [&_b]:text-ink" : "border-slate-100 text-slate-600")}>
       <span>
-        Showing <b className="tabular-nums">{from.toLocaleString("en-IN")}</b>–<b className="tabular-nums">{to.toLocaleString("en-IN")}</b> of{" "}
+        <span className={dark ? "hidden min-[400px]:inline" : undefined}>Showing </span><b className="tabular-nums">{from.toLocaleString("en-IN")}</b>–<b className="tabular-nums">{to.toLocaleString("en-IN")}</b> of{" "}
         <b className="tabular-nums">{total.toLocaleString("en-IN")}</b>
       </span>
       {(pages > 1 || alwaysShowControls) && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className={cn("flex items-center gap-1.5", !dark && "flex-wrap")}>
           <Link href={href(page - 1)} aria-label="Previous page" aria-disabled={page <= 1} tabIndex={page > 1 ? undefined : -1} className={cn(base, page > 1 ? idle : off)}>
             <ChevronLeft className="h-4 w-4" aria-hidden />
             {alwaysShowControls && <span className="pr-0.5">Prev</span>}
           </Link>
           {nums.map((n, i) =>
             n === "…" ? (
-              <span key={`e${i}`} className={cn("px-1", dark ? "text-stone-400" : "text-slate-400")}>…</span>
+              <span key={`e${i}`} className={cn("px-1", dark ? "hidden text-stone-400 sm:inline" : "text-slate-400")}>…</span>
             ) : (
               <Link
                 key={n}
                 href={href(n)}
                 aria-current={n === page ? "page" : undefined}
-                className={cn(base, n === page ? current : idle)}
+                className={cn(base, n === page ? current : idle, dark && n !== page && "hidden sm:inline-flex")}
               >
                 {n.toLocaleString("en-IN")}
               </Link>
