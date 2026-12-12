@@ -1,21 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { ActorType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { auditWhere, hasFilter } from "@/lib/audit-filter";
 
-function whereFrom(fd: FormData): Prisma.AuditLogWhereInput {
-  const action = String(fd.get("f_action") ?? "").trim();
-  const actor = String(fd.get("f_actor") ?? "");
-  const target = String(fd.get("f_target") ?? "").trim();
-  return {
-    ...(action ? { action: { startsWith: action } } : {}),
-    ...(["STAFF", "CANDIDATE", "SYSTEM"].includes(actor) ? { actorType: actor as ActorType } : {}),
-    ...(target ? { targetId: target } : {}),
-  };
-}
+const filterFrom = (fd: FormData) => ({
+  action: String(fd.get("f_action") ?? ""),
+  actor: String(fd.get("f_actor") ?? ""),
+  target: String(fd.get("f_target") ?? ""),
+});
 
 /** Delete the ticked rows. */
 export async function deleteAuditRows(fd: FormData) {
@@ -27,12 +22,20 @@ export async function deleteAuditRows(fd: FormData) {
   revalidatePath("/console/audit");
 }
 
-/** Delete every row matching the current filters (all rows if no filter). */
+/**
+ * Delete every row matching the current filters. With no filter this clears the WHOLE log and leaves it
+ * empty (no "audit.purged" row is written; the clear is printed to the server log instead).
+ */
 export async function deleteAuditMatching(fd: FormData) {
   const user = await requireStaff("audit.manage");
-  const where = whereFrom(fd);
+  const f = filterFrom(fd);
+  const where = await auditWhere(f);
   const { count } = await prisma.auditLog.deleteMany({ where });
-  await audit({ type: "STAFF", id: user.id }, "audit.purged", null, { mode: "filter", filter: JSON.parse(JSON.stringify(where)), count });
+  if (hasFilter(f)) {
+    await audit({ type: "STAFF", id: user.id }, "audit.purged", null, { mode: "filter", filter: f, count });
+  } else {
+    console.info(`[audit] entire log cleared by ${user.email} (${user.id}): ${count} entries`);
+  }
   revalidatePath("/console/audit");
 }
 
