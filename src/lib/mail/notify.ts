@@ -268,6 +268,7 @@ export async function sendCampusRequestMail(requestId: string, who: "team" | "co
     if (team.length) await sendMail(team, campusRequestTeamEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request" });
   } else {
     await sendMail(r.email, campusRequestAckEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request-ack" });
+    await prisma.campusRequest.update({ where: { id: r.id }, data: { ackMailSentAt: new Date() } });
   }
 }
 
@@ -288,6 +289,11 @@ export async function queueCampusDriveLiveMail(driveId: string) {
       await enqueue("mail.campusDriveLive", { requestId: r.id }, { dedupeKey: `mail:campus-live:${r.id}:${Math.floor(runAt.getTime() / 60000)}`, runAt, maxAttempts: 6 });
     }
   });
+}
+
+/** "Send confirmation again" from Campus requests. */
+export async function queueCampusAckResend(requestId: string) {
+  await enqueue("mail.campusRequest", { requestId, who: "coordinator" }, { dedupeKey: `mail:campus:ack:${requestId}:resend:${Date.now()}`, maxAttempts: 6 });
 }
 
 /** "Send drive details again" from Campus requests. */
