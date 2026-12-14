@@ -559,6 +559,8 @@ model CampusRequest {
   // The drive created from this request ("Create drive for this college"). Cleared if that drive is deleted.
   driveId         String?
   drive           Drive?   @relation(fields: [driveId], references: [id], onDelete: SetNull)
+  // When the "request received" confirmation e-mail went to the coordinator.
+  ackMailSentAt   DateTime?
   // When the "drive is live" e-mail (link, dates, roles) went to the coordinator. Sent once, when the drive opens.
   driveMailSentAt DateTime?
   createdAt       DateTime @default(now())

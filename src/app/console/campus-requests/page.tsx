@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   Building2,
   CalendarDays,
+  Check,
   ExternalLink,
   Eye,
   FileSearch,
@@ -23,7 +24,7 @@ import { SearchBar } from "@/components/search-bar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { cn, formatDateTime } from "@/lib/utils";
 import { CAMPUS_STATUSES, modeLabel, statusLabel } from "@/lib/campus-request";
-import { deleteCampusRequest, resendCampusDriveMail, updateCampusRequest } from "./actions";
+import { deleteCampusRequest, resendCampusAckMail, resendCampusDriveMail, updateCampusRequest } from "./actions";
 import { mailConfigured } from "@/lib/mail/mailer";
 
 export const metadata = { title: "Campus requests" };
@@ -256,6 +257,10 @@ export default async function CampusRequestsPage({
                       <Users className="h-4 w-4 text-slate-400" aria-hidden />{" "}
                       {r.studentsCount}
                     </span>
+                    <span className="hidden items-center gap-1 sm:inline-flex" aria-label="E-mails sent to the coordinator">
+                      <MailDot on={!!r.ackMailSentAt} label={r.ackMailSentAt ? "Confirmation e-mail sent" : "Confirmation e-mail not recorded"} n={1} />
+                      <MailDot on={!!r.driveMailSentAt} label={r.driveMailSentAt ? "Drive link e-mail sent" : "Drive link e-mail not sent yet"} n={2} />
+                    </span>
                     <Badge tone={TONE[r.status] ?? "slate"}>
                       {statusLabel(r.status)}
                     </Badge>
@@ -290,6 +295,18 @@ export default async function CampusRequestsPage({
                           </a>
                         )}
                       </div>
+
+                      {/* E-mails to the coordinator */}
+                      <MailTimeline
+                        mailOn={mailOn}
+                        now={now}
+                        email={r.email}
+                        requestId={r.id}
+                        createdAt={r.createdAt}
+                        ackAt={r.ackMailSentAt}
+                        driveAt={r.driveMailSentAt}
+                        drive={drive ? { id: drive.id, name: drive.name, status: drive.status, startsAt: drive.startsAt } : null}
+                      />
                       <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                         {[
                           [GraduationCap, "Courses", r.courses],
@@ -385,30 +402,6 @@ export default async function CampusRequestsPage({
                       </form>
 
                       {drive && (
-                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-                          <p className="flex items-center gap-1.5">
-                            <Mail className={`h-3.5 w-3.5 ${r.driveMailSentAt ? "text-emerald-600" : "text-slate-400"}`} aria-hidden />
-                            {r.driveMailSentAt ? (
-                              <span>
-                                Drive link mailed to the coordinator on <b className="text-slate-800">{formatDateTime(r.driveMailSentAt)}</b>
-                              </span>
-                            ) : drive.status === "OPEN" ? (
-                              <span>Drive link goes to the coordinator when registration opens{drive.startsAt && drive.startsAt > now ? ` (${formatDateTime(drive.startsAt)})` : ""}.</span>
-                            ) : (
-                              <span>Drive link is mailed to the coordinator once you open the drive.</span>
-                            )}
-                          </p>
-                          {drive.status === "OPEN" && (!drive.startsAt || drive.startsAt <= now) && mailOn && (
-                            <form action={resendCampusDriveMail.bind(null, r.id)} className="mt-1.5">
-                              <ConfirmButton message={`Send the drive link and details to ${r.email} again?`} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
-                                <Send className="h-3.5 w-3.5" aria-hidden /> {r.driveMailSentAt ? "Send drive details again" : "Send drive details now"}
-                              </ConfirmButton>
-                            </form>
-                          )}
-                        </div>
-                      )}
-
-                      {drive && (
                         <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
                           Drive: <b className="text-slate-900">{drive.name}</b>{" "}
                           · {drive._count.candidates} registered ·{" "}
@@ -478,5 +471,136 @@ export default async function CampusRequestsPage({
         />
       </Card>
     </>
+  );
+}
+
+/** Small numbered mail marker in the list row: filled = sent. */
+function MailDot({ on, label, n }: { on: boolean; label: string; n: number }) {
+  return (
+    <span
+      title={label}
+      className={cn(
+        "inline-flex h-6 items-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold",
+        on ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" : "bg-slate-100 text-slate-400 ring-1 ring-slate-200",
+      )}
+    >
+      <Mail className="h-3 w-3" aria-hidden />
+      {n}
+    </span>
+  );
+}
+
+/** What the college coordinator has been e-mailed: 1) request received, 2) drive link when the drive opens. */
+function MailTimeline({
+  mailOn,
+  now,
+  email,
+  requestId,
+  createdAt,
+  ackAt,
+  driveAt,
+  drive,
+}: {
+  mailOn: boolean;
+  now: Date;
+  email: string;
+  requestId: string;
+  createdAt: Date;
+  ackAt: Date | null;
+  driveAt: Date | null;
+  drive: { id: string; name: string; status: string; startsAt: Date | null } | null;
+}) {
+  const recent = now.getTime() - createdAt.getTime() < 10 * 60_000;
+  const opensLater = !!drive?.startsAt && drive.startsAt > now;
+  const driveOpen = drive?.status === "OPEN";
+  const steps: { title: string; done: boolean; text: React.ReactNode; action?: React.ReactNode }[] = [
+    {
+      title: "Request received",
+      done: true,
+      text: formatDateTime(createdAt),
+    },
+    {
+      title: "Confirmation e-mail",
+      done: !!ackAt,
+      text: ackAt ? (
+        <>Sent to {email} on {formatDateTime(ackAt)}</>
+      ) : !mailOn ? (
+        "E-mail is not set up on the server, so nothing was sent."
+      ) : recent ? (
+        "Sending…"
+      ) : (
+        "Not recorded (sent before tracking started, or it failed)."
+      ),
+      action: mailOn ? (
+        <form action={resendCampusAckMail.bind(null, requestId)}>
+          <ConfirmButton message={`Send the "request received" e-mail to ${email} again?`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+            <Send className="h-3 w-3" aria-hidden /> {ackAt ? "Send again" : "Send now"}
+          </ConfirmButton>
+        </form>
+      ) : undefined,
+    },
+    {
+      title: "Drive created",
+      done: !!drive,
+      text: drive ? (
+        <Link href={`/console/drives/${drive.id}`} className="text-brand-700 hover:underline">{drive.name}</Link>
+      ) : (
+        "Not yet — use “Create drive for this college”."
+      ),
+    },
+    {
+      title: "Drive link e-mail",
+      done: !!driveAt,
+      text: driveAt ? (
+        <>Sent to {email} on {formatDateTime(driveAt)}</>
+      ) : !drive ? (
+        "Goes out when the drive opens."
+      ) : !mailOn ? (
+        "E-mail is not set up on the server, so it will not be sent."
+      ) : !driveOpen ? (
+        "Goes out when you open the drive."
+      ) : opensLater ? (
+        <>Scheduled for {formatDateTime(drive.startsAt!)}, when registration opens</>
+      ) : (
+        "Sending…"
+      ),
+      action:
+        mailOn && drive && driveOpen && !opensLater ? (
+          <form action={resendCampusDriveMail.bind(null, requestId)}>
+            <ConfirmButton message={`Send the drive link and details to ${email}${driveAt ? " again" : " now"}?`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline">
+              <Send className="h-3 w-3" aria-hidden /> {driveAt ? "Send again" : "Send now"}
+            </ConfirmButton>
+          </form>
+        ) : undefined,
+    },
+  ];
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <Mail className="h-4 w-4 text-slate-400" aria-hidden /> E-mails to the coordinator
+      </h3>
+      <ol className="mt-3 space-y-0">
+        {steps.map((st, i) => (
+          <li key={st.title} className="relative flex gap-3 pb-4 last:pb-0">
+            {i < steps.length - 1 && <span className={cn("absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-px", st.done ? "bg-emerald-300" : "bg-slate-200")} aria-hidden />}
+            <span
+              className={cn(
+                "relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                st.done ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500 ring-1 ring-slate-200",
+              )}
+            >
+              {st.done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-slate-900">{st.title}</p>
+                {st.action}
+              </div>
+              <p className="text-xs text-slate-600">{st.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

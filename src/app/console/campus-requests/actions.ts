@@ -74,3 +74,14 @@ export async function resendCampusDriveMail(id: string) {
   await audit({ type: "STAFF", id: user.id }, "campus_request.drive_mail_resent", { type: "CampusRequest", id });
   revalidatePath("/console/campus-requests");
 }
+
+/** Send the "request received" confirmation to the coordinator again. */
+export async function resendCampusAckMail(id: string) {
+  const user = await requireStaff("drives.manage");
+  const { queueCampusAckResend } = await import("@/lib/mail/notify");
+  const { mailConfigured } = await import("@/lib/mail/mailer");
+  if (!mailConfigured() || !(await prisma.campusRequest.findUnique({ where: { id }, select: { id: true } }))) return;
+  await queueCampusAckResend(id);
+  await audit({ type: "STAFF", id: user.id }, "campus_request.ack_mail_resent", { type: "CampusRequest", id });
+  revalidatePath("/console/campus-requests");
+}
