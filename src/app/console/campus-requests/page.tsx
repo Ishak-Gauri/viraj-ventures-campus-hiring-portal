@@ -9,6 +9,7 @@ import {
   Mail,
   Phone,
   PlusCircle,
+  Send,
   Trash2,
   Users,
 } from "lucide-react";
@@ -22,7 +23,8 @@ import { SearchBar } from "@/components/search-bar";
 import { ConfirmButton } from "@/components/confirm-button";
 import { cn, formatDateTime } from "@/lib/utils";
 import { CAMPUS_STATUSES, modeLabel, statusLabel } from "@/lib/campus-request";
-import { deleteCampusRequest, updateCampusRequest } from "./actions";
+import { deleteCampusRequest, resendCampusDriveMail, updateCampusRequest } from "./actions";
+import { mailConfigured } from "@/lib/mail/mailer";
 
 export const metadata = { title: "Campus requests" };
 export const dynamic = "force-dynamic";
@@ -82,6 +84,7 @@ export default async function CampusRequestsPage({
 }) {
   await requireStaff("drives.manage");
   const now = new Date();
+  const mailOn = mailConfigured();
 
   // A request whose drive has finished registration becomes "Closed" by itself (also when the closing time passes).
   const scheduled = await prisma.campusRequest.findMany({
@@ -380,6 +383,30 @@ export default async function CampusRequestsPage({
                           registration closes it becomes <b>Closed</b>.
                         </p>
                       </form>
+
+                      {drive && (
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                          <p className="flex items-center gap-1.5">
+                            <Mail className={`h-3.5 w-3.5 ${r.driveMailSentAt ? "text-emerald-600" : "text-slate-400"}`} aria-hidden />
+                            {r.driveMailSentAt ? (
+                              <span>
+                                Drive link mailed to the coordinator on <b className="text-slate-800">{formatDateTime(r.driveMailSentAt)}</b>
+                              </span>
+                            ) : drive.status === "OPEN" ? (
+                              <span>Drive link goes to the coordinator when registration opens{drive.startsAt && drive.startsAt > now ? ` (${formatDateTime(drive.startsAt)})` : ""}.</span>
+                            ) : (
+                              <span>Drive link is mailed to the coordinator once you open the drive.</span>
+                            )}
+                          </p>
+                          {drive.status === "OPEN" && (!drive.startsAt || drive.startsAt <= now) && mailOn && (
+                            <form action={resendCampusDriveMail.bind(null, r.id)} className="mt-1.5">
+                              <ConfirmButton message={`Send the drive link and details to ${r.email} again?`} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
+                                <Send className="h-3.5 w-3.5" aria-hidden /> {r.driveMailSentAt ? "Send drive details again" : "Send drive details now"}
+                              </ConfirmButton>
+                            </form>
+                          )}
+                        </div>
+                      )}
 
                       {drive && (
                         <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">

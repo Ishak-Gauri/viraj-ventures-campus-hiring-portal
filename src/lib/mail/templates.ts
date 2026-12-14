@@ -395,3 +395,82 @@ ${note("Our recruitment team will contact you within 2 working days to confirm t
     text: textBlock([`Dear ${first},`, "", `We have received your campus drive request for ${d.collegeName}.`, `Reference: ${d.reference}`, ...rows.map(([k, v]) => `${k}: ${v}`), "", "Our recruitment team will contact you within 2 working days."]),
   };
 }
+
+// ─── Campus drive is live (to the college coordinator) ──────────────────────
+
+export interface CampusDriveLiveData {
+  coordinatorName: string;
+  collegeName: string;
+  reference: string;
+  driveName: string;
+  driveUrl: string;
+  opensAt: Date | null;
+  closesAt: Date | null;
+  roles: { title: string; minutes: number | null }[];
+  courses: string[];
+  years: number[];
+  experience: string | null;
+  about: string | null;
+  resend?: boolean;
+}
+
+/** Ready-to-forward text for the students' WhatsApp group / notice board. */
+export function campusStudentMessage(b: Brand, d: CampusDriveLiveData): string {
+  return [
+    `${b.company} campus drive — ${d.collegeName}`,
+    d.roles.length ? `Roles: ${d.roles.map((r) => r.title).join(", ")}` : null,
+    d.closesAt ? `Register before: ${fmtDate(d.closesAt)}` : null,
+    `Register and take the online test here: ${d.driveUrl}`,
+    "Use a laptop or desktop with a stable internet connection.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function campusDriveLiveEmail(b: Brand, d: CampusDriveLiveData): Mail {
+  const first = d.coordinatorName.replace(/^(dr|prof|mr|mrs|ms)\.?\s+/i, "").split(" ")[0];
+  const rows: [string, string][] = [
+    ["Reference", d.reference],
+    ["Drive", d.driveName],
+    ["Registration opens", d.opensAt ? fmtDate(d.opensAt) : "Now"],
+    ["Registration closes", d.closesAt ? fmtDate(d.closesAt) : "Until we close it"],
+    ["Courses", d.courses.length ? d.courses.join(", ") : "All courses"],
+    ["Passing-out year(s)", d.years.length ? d.years.join(", ") : "Any year"],
+    ...(d.experience ? ([["Experience", d.experience]] as [string, string][]) : []),
+  ];
+  const roleRows: [string, string][] = d.roles.map((r) => [r.title, r.minutes ? `Online test · ${r.minutes} min` : "Online test"]);
+  const msg = campusStudentMessage(b, d);
+  const body = `<p>Dear ${esc(first)},</p>
+<p>${d.resend ? "As requested, here again are the details of" : "Good news — registrations are now open for"} the <b>${esc(b.company)}</b> campus drive at <b>${esc(d.collegeName)}</b>. Please share the link below with your eligible students.</p>
+${button(d.driveUrl, "Open the student registration page")}
+<p style="margin:0 0 4px;font-size:13px;color:${MUTED}">Student link (copy and share)</p>
+<div style="padding:10px 14px;background:#fafafa;border:1px solid #eee;border-radius:10px;font-family:Consolas,Menlo,monospace;font-size:13px;word-break:break-all"><a href="${esc(d.driveUrl)}" style="color:#0f172a">${esc(d.driveUrl)}</a></div>
+${kv(rows)}
+${roleRows.length ? `<p style="margin:16px 0 4px;font-weight:700">Job roles</p>${kv(roleRows)}` : ""}
+${d.about ? `<p style="margin:16px 0 4px;font-weight:700">About this drive</p><div style="padding:12px 14px;background:#fafafa;border:1px solid #eee;border-radius:10px;white-space:pre-line;font-size:13px">${esc(d.about)}</div>` : ""}
+<p style="margin:16px 0 4px;font-weight:700">How students take part</p>
+<ol style="margin:0 0 0 18px;padding:0;font-size:13px">
+<li>Open the link and register with their details${d.roles.length > 1 ? " and pick a job role" : ""}.</li>
+<li>Take the online test on a laptop or desktop with a stable internet connection.</li>
+<li>They get an e-mail after registering and after submitting the test.</li>
+</ol>
+<p style="margin:16px 0 4px;font-weight:700">Message you can forward to students</p>
+<div style="padding:12px 14px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;white-space:pre-line;font-size:13px">${esc(msg)}</div>
+${note("Need a change in dates or roles? Simply reply to this e-mail.", "#065f46", "#ecfdf5", "#6ee7b7")}`;
+  return {
+    subject: `${d.resend ? "Drive details" : "Registrations open"} — ${b.company} campus drive at ${d.collegeName}`,
+    html: layout(b, { preheader: `Share this link with your students: ${d.driveUrl}`, title: d.resend ? "Your campus drive details" : "Your campus drive is live", body }),
+    text: textBlock([
+      `Dear ${first},`,
+      "",
+      `Registrations are open for the ${b.company} campus drive at ${d.collegeName}. Please share this link with your eligible students:`,
+      d.driveUrl,
+      "",
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      roleRows.length ? `\nJob roles:\n${roleRows.map(([k, v]) => `- ${k} (${v})`).join("\n")}` : null,
+      d.about ? `\nAbout this drive:\n${d.about}` : null,
+      "\nMessage you can forward to students:",
+      msg,
+    ]),
+  };
+}
