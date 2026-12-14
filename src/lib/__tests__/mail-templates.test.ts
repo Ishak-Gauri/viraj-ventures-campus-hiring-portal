@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { esc, parseEmails, registrationEmail, submissionEmail, teamDriveReportEmail, teamResultEmail } from "../mail/templates";
+import { campusDriveLiveEmail, esc, parseEmails, registrationEmail, submissionEmail, teamDriveReportEmail, teamResultEmail } from "../mail/templates";
 import { driveAnalytics } from "../drive-analytics";
 
 const b = { company: "Viraaj Ventures", supportName: "Recruitment Team", supportEmail: "hr@example.com", appUrl: "https://x.test" };
@@ -98,4 +98,33 @@ test("campus request mails: team gets contact + message, coordinator gets refere
   assert.match(ack.subject, /ref AB12CD/);
   assert.match(ack.text, /Dear Anita/);
   assert.ok(!ack.text.includes("9876543210"), "coordinator's own phone is not repeated back");
+});
+
+test("campus drive live mail: link, dates, roles, forwardable message, and HTML is escaped", () => {
+  const m = campusDriveLiveEmail(b, {
+    coordinatorName: "Dr. Neha <Rao>",
+    collegeName: "Quantum University",
+    reference: "AB12CD",
+    driveName: "Quantum University Drive 2027",
+    driveUrl: "https://x.test/drive/quantum-2027",
+    opensAt: null,
+    closesAt: new Date("2027-01-15T12:30:00Z"),
+    roles: [{ title: "QA Engineer", minutes: 45 }, { title: "Full-stack Developer", minutes: null }],
+    courses: ["B.Tech", "MCA"],
+    years: [2026, 2027],
+    experience: null,
+    about: "On campus hiring",
+  });
+  assert.match(m.subject, /Registrations open — Viraaj Ventures campus drive at Quantum University/);
+  assert.match(m.html, /https:\/\/x\.test\/drive\/quantum-2027/);
+  assert.match(m.html, /Dear Neha/);
+  assert.doesNotMatch(m.html, /<Rao>/);
+  assert.match(m.html, /QA Engineer/);
+  assert.match(m.html, /Online test · 45 min/);
+  assert.match(m.text, /Register and take the online test here: https:\/\/x\.test\/drive\/quantum-2027/);
+  assert.match(m.text, /Register before: 15 Jan 2027/);
+  assert.match(m.text, /Courses: B\.Tech, MCA/);
+  const again = campusDriveLiveEmail(b, { ...{ coordinatorName: "A", collegeName: "C", reference: "R", driveName: "D", driveUrl: "u", opensAt: null, closesAt: null, roles: [], courses: [], years: [], experience: null, about: null }, resend: true });
+  assert.match(again.subject, /^Drive details/);
+  assert.match(again.text, /Courses: All courses/);
 });

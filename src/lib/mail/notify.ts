@@ -12,7 +12,10 @@ import { proctorRuleForAttempt } from "../proctor-rule";
 import type { SectionScore } from "../types";
 import { mailConfigured, sendMail } from "./mailer";
 import { modeLabel } from "../campus-request";
+import { htmlToText } from "../rich-html";
+import { experienceRuleText } from "../eligibility";
 import {
+  campusDriveLiveEmail,
   campusRequestAckEmail,
   campusRequestTeamEmail,
   parseEmails,
@@ -266,4 +269,91 @@ export async function sendCampusRequestMail(requestId: string, who: "team" | "co
   } else {
     await sendMail(r.email, campusRequestAckEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request-ack" });
   }
+}
+
+// ─── Campus drive is live → coordinator gets the link, dates and roles ─────────
+
+/**
+ * Called whenever a drive made from a campus request is opened (or saved while open).
+ * Queues one mail per linked request that has not had it yet, timed for the moment registration
+ * opens (`startsAt`, or now). Moving the start date queues a new job; the old one sees the new date and skips.
+ */
+export async function queueCampusDriveLiveMail(driveId: string) {
+  await safeEnqueue(async () => {
+    const d = await prisma.drive.findUnique({ where: { id: driveId }, select: { status: true, startsAt: true, endsAt: true } });
+    if (!d || d.status !== "OPEN" || (d.endsAt && d.endsAt <= new Date())) return;
+    const reqs = await prisma.campusRequest.findMany({ where: { driveId, driveMailSentAt: null }, select: { id: true } });
+    const runAt = d.startsAt && d.startsAt > new Date() ? d.startsAt : new Date();
+    for (const r of reqs) {
+      await enqueue("mail.campusDriveLive", { requestId: r.id }, { dedupeKey: `mail:campus-live:${r.id}:${Math.floor(runAt.getTime() / 60000)}`, runAt, maxAttempts: 6 });
+    }
+  });
+}
+
+/** "Send drive details again" from Campus requests. */
+export async function queueCampusDriveLiveResend(requestId: string) {
+  await enqueue("mail.campusDriveLive", { requestId, resend: true }, { dedupeKey: `mail:campus-live:${requestId}:resend:${Date.now()}`, maxAttempts: 6 });
+}
+
+export async function sendCampusDriveLiveMail(requestId: string, resend = false) {
+  if (!mailConfigured()) return;
+  const r = await prisma.campusRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      id: true,
+      email: true,
+      coordinatorName: true,
+      collegeName: true,
+      driveMailSentAt: true,
+      drive: {
+        select: {
+          name: true,
+          code: true,
+          status: true,
+          startsAt: true,
+          endsAt: true,
+          description: true,
+          eligibleCourses: true,
+          graduationYears: true,
+          minExperienceYears: true,
+          maxExperienceYears: true,
+          assessment: { select: { durationMinutes: true } },
+          roles: { orderBy: { order: "asc" }, select: { title: true, assessment: { select: { durationMinutes: true } } } },
+        },
+      },
+    },
+  });
+  const d = r?.drive;
+  if (!r || !d || d.status !== "OPEN") return; // drive removed or closed before the mail went out
+  if (!resend) {
+    if (r.driveMailSentAt) return; // already sent
+    if (d.startsAt && d.startsAt.getTime() > Date.now() + 60_000) return; // start moved later: a newer job will send it
+  }
+  const s = await getSettings();
+  const about = d.description ? htmlToText(d.description).trim().slice(0, 600) : "";
+  const exp = experienceRuleText(d.minExperienceYears, d.maxExperienceYears);
+  await sendMail(
+    r.email,
+    campusDriveLiveEmail(brand(s), {
+      coordinatorName: r.coordinatorName,
+      collegeName: r.collegeName,
+      reference: r.id.slice(-6).toUpperCase(),
+      driveName: d.name,
+      driveUrl: `${appUrl()}/drive/${d.code}`,
+      opensAt: d.startsAt,
+      closesAt: d.endsAt,
+      roles: d.roles.length
+        ? d.roles.map((x) => ({ title: x.title, minutes: x.assessment?.durationMinutes ?? null }))
+        : d.assessment
+          ? [{ title: "Online assessment", minutes: d.assessment.durationMinutes }]
+          : [],
+      courses: d.eligibleCourses,
+      years: d.graduationYears,
+      experience: exp && !/^any/i.test(exp) ? exp : null,
+      about: about || null,
+      resend,
+    }),
+    { tag: "campus-drive-live" },
+  );
+  await prisma.campusRequest.update({ where: { id: r.id }, data: { driveMailSentAt: new Date() } });
 }

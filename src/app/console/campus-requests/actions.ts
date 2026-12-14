@@ -61,3 +61,16 @@ export async function deleteCampusRequest(id: string) {
   );
   revalidatePath("/console/campus-requests");
 }
+
+/** Send the coordinator the drive link, dates and roles again (works only while the drive is open). */
+export async function resendCampusDriveMail(id: string) {
+  const user = await requireStaff("drives.manage");
+  const r = await prisma.campusRequest.findUnique({ where: { id }, select: { drive: { select: { status: true } } } });
+  if (!r?.drive || r.drive.status !== "OPEN") return;
+  const { queueCampusDriveLiveResend } = await import("@/lib/mail/notify");
+  const { mailConfigured } = await import("@/lib/mail/mailer");
+  if (!mailConfigured()) return;
+  await queueCampusDriveLiveResend(id);
+  await audit({ type: "STAFF", id: user.id }, "campus_request.drive_mail_resent", { type: "CampusRequest", id });
+  revalidatePath("/console/campus-requests");
+}

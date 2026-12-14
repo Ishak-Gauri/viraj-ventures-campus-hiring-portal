@@ -9,6 +9,7 @@ import { audit } from "@/lib/audit";
 import { driveInputSchema, fieldErrors } from "@/lib/validators";
 import { parseList } from "@/lib/utils";
 import { htmlToText, sanitizeHtml } from "@/lib/rich-html";
+import { queueCampusDriveLiveMail } from "@/lib/mail/notify";
 import type { ActionState } from "@/lib/action-state";
 import type { RoleTestOptions } from "@/lib/role-setup";
 import {
@@ -305,12 +306,15 @@ export async function saveDrive(
     if (d.status === "OPEN" && !live && !d.assessmentId)
       await prisma.drive.update({ where: { id }, data: { status: "DRAFT" } });
     if (r.errors.length) {
+      await queueCampusDriveLiveMail(id);
       revalidatePath("/console/drives");
       redirect(
         `/console/drives/${id}?notice=${encodeURIComponent(`Drive saved. Some roles could not be added: ${r.errors.join(" ")}`)}`,
       );
     }
   }
+  // Drive made for a college and now open → the coordinator gets the link, dates and roles (once).
+  if (id) await queueCampusDriveLiveMail(id);
   revalidatePath("/console/drives");
   revalidatePath("/");
   redirect("/console/drives");
@@ -336,11 +340,13 @@ async function syncCampusRequest(driveId: string, driveStatus: string) {
       where: { driveId, NOT: { status: "CLOSED" } },
       data: { status: "CLOSED" },
     });
-  else if (driveStatus === "OPEN")
+  else if (driveStatus === "OPEN") {
     await prisma.campusRequest.updateMany({
       where: { driveId, status: "CLOSED" },
       data: { status: "SCHEDULED" },
     });
+    await queueCampusDriveLiveMail(driveId);
+  }
   revalidatePath("/console/campus-requests");
 }
 
