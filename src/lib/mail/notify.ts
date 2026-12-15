@@ -26,8 +26,14 @@ import {
   type Brand,
 } from "./templates";
 
-const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
-const brand = (s: AppSettings): Brand => ({ company: s.companyName, supportName: s.supportName, supportEmail: s.supportEmail, appUrl: appUrl() });
+const appUrl = () =>
+  (process.env.APP_URL || "http://localhost:3000").replace(/\/+$/, "");
+const brand = (s: AppSettings): Brand => ({
+  company: s.companyName,
+  supportName: s.supportName,
+  supportEmail: s.supportEmail,
+  appUrl: appUrl(),
+});
 
 // ─── Queueing (called from web requests / scoring) — never throws ──────────────
 
@@ -41,20 +47,53 @@ async function safeEnqueue(fn: () => Promise<unknown>) {
 }
 
 export const queueRegistrationMail = (candidateId: string) =>
-  safeEnqueue(() => enqueue("mail.registered", { candidateId }, { dedupeKey: `mail:reg:${candidateId}`, maxAttempts: 6 }));
+  safeEnqueue(() =>
+    enqueue(
+      "mail.registered",
+      { candidateId },
+      { dedupeKey: `mail:reg:${candidateId}`, maxAttempts: 6 },
+    ),
+  );
 export const queueSubmissionMail = (attemptId: string) =>
-  safeEnqueue(() => enqueue("mail.submitted", { attemptId }, { dedupeKey: `mail:sub:${attemptId}`, maxAttempts: 6 }));
+  safeEnqueue(() =>
+    enqueue(
+      "mail.submitted",
+      { attemptId },
+      { dedupeKey: `mail:sub:${attemptId}`, maxAttempts: 6 },
+    ),
+  );
 export const queueResultMail = (attemptId: string) =>
-  safeEnqueue(() => enqueue("mail.result", { attemptId }, { dedupeKey: `mail:res:${attemptId}`, maxAttempts: 6 }));
+  safeEnqueue(() =>
+    enqueue(
+      "mail.result",
+      { attemptId },
+      { dedupeKey: `mail:res:${attemptId}`, maxAttempts: 6 },
+    ),
+  );
 /** Two separate jobs, so a retry of one never sends the other twice. */
 export const queueCampusRequestMail = (requestId: string) =>
   safeEnqueue(async () => {
-    await enqueue("mail.campusRequest", { requestId, who: "team" }, { dedupeKey: `mail:campus:team:${requestId}`, maxAttempts: 6 });
-    await enqueue("mail.campusRequest", { requestId, who: "coordinator" }, { dedupeKey: `mail:campus:ack:${requestId}`, maxAttempts: 6 });
+    await enqueue(
+      "mail.campusRequest",
+      { requestId, who: "team" },
+      { dedupeKey: `mail:campus:team:${requestId}`, maxAttempts: 6 },
+    );
+    await enqueue(
+      "mail.campusRequest",
+      { requestId, who: "coordinator" },
+      { dedupeKey: `mail:campus:ack:${requestId}`, maxAttempts: 6 },
+    );
   });
 /** Drive report to the team. One per drive per minute (double clicks do not send twice). */
 export async function queueDriveReportMail(driveId: string, to: string[]) {
-  await enqueue("mail.driveReport", { driveId, to }, { dedupeKey: `mail:drive:${driveId}:${Math.floor(Date.now() / 60_000)}`, maxAttempts: 4 });
+  await enqueue(
+    "mail.driveReport",
+    { driveId, to },
+    {
+      dedupeKey: `mail:drive:${driveId}:${Math.floor(Date.now() / 60_000)}`,
+      maxAttempts: 4,
+    },
+  );
 }
 
 // ─── Worker handlers ───────────────────────────────────────────────────────────
@@ -71,7 +110,12 @@ export async function sendRegistrationMail(candidateId: string) {
       candidateCode: true,
       drive: { select: { name: true, code: true } },
       role: { select: { title: true } },
-      attempt: { select: { id: true, assessment: { select: { title: true, durationMinutes: true } } } },
+      attempt: {
+        select: {
+          id: true,
+          assessment: { select: { title: true, durationMinutes: true } },
+        },
+      },
     },
   });
   if (!c || !c.attempt) return;
@@ -101,12 +145,22 @@ export async function sendSubmissionMail(attemptId: string) {
       timeTakenSec: true,
       submitReason: true,
       assessment: { select: { title: true } },
-      candidate: { select: { fullName: true, email: true, candidateCode: true, drive: { select: { name: true } }, role: { select: { title: true } } } },
+      candidate: {
+        select: {
+          fullName: true,
+          email: true,
+          candidateCode: true,
+          drive: { select: { name: true } },
+          role: { select: { title: true } },
+        },
+      },
       _count: { select: { questions: true } },
     },
   });
   if (!a || a.state === "REGISTERED" || a.state === "IN_PROGRESS") return;
-  const answered = await prisma.attemptQuestion.count({ where: { attemptId, status: "ANSWERED" } });
+  const answered = await prisma.attemptQuestion.count({
+    where: { attemptId, status: "ANSWERED" },
+  });
   const mail = submissionEmail(brand(s), {
     name: a.candidate.fullName,
     candidateCode: a.candidate.candidateCode,
@@ -161,12 +215,18 @@ export async function sendResultMail(attemptId: string) {
   const c = a.candidate;
   // Rank among everyone evaluated in the same drive so far
   const others = await prisma.attempt.findMany({
-    where: { state: "EVALUATED", percentage: { not: null }, candidate: { driveId: c.driveId } },
+    where: {
+      state: "EVALUATED",
+      percentage: { not: null },
+      candidate: { driveId: c.driveId },
+    },
     select: { id: true, percentage: true },
   });
   const ranked = denseRank(others, (x) => x.percentage);
   const me = ranked.find((x) => x.id === attemptId);
-  const pendingReview = await prisma.attemptQuestion.count({ where: { attemptId, evalStatus: { in: ["NEEDS_REVIEW", "AI_FAILED"] } } });
+  const pendingReview = await prisma.attemptQuestion.count({
+    where: { attemptId, evalStatus: { in: ["NEEDS_REVIEW", "AI_FAILED"] } },
+  });
   const mail = teamResultEmail(brand(s), {
     name: c.fullName,
     candidateCode: c.candidateCode,
@@ -197,7 +257,10 @@ export async function sendResultMail(attemptId: string) {
 export async function sendDriveReportMail(driveId: string, to: string[]) {
   const s = await getSettings();
   if (!to.length || !mailConfigured()) return;
-  const drive = await prisma.drive.findUnique({ where: { id: driveId }, select: { id: true, name: true } });
+  const drive = await prisma.drive.findUnique({
+    where: { id: driveId },
+    select: { id: true, name: true },
+  });
   if (!drive) return;
   const rows = await prisma.candidate.findMany({
     where: { driveId },
@@ -206,7 +269,16 @@ export async function sendDriveReportMail(driveId: string, to: string[]) {
       college: true,
       role: { select: { title: true } },
       attempt: {
-        select: { id: true, state: true, percentage: true, timeTakenSec: true, recommendation: true, hrDecision: true, tabSwitchCount: true, sectionScores: true },
+        select: {
+          id: true,
+          state: true,
+          percentage: true,
+          timeTakenSec: true,
+          recommendation: true,
+          hrDecision: true,
+          tabSwitchCount: true,
+          sectionScores: true,
+        },
       },
     },
     take: 50000,
@@ -221,12 +293,22 @@ export async function sendDriveReportMail(driveId: string, to: string[]) {
       recommendation: c.attempt?.recommendation ?? null,
       hrDecision: c.attempt?.hrDecision ?? null,
       tabSwitchCount: c.attempt?.tabSwitchCount ?? 0,
-      sectionScores: (c.attempt?.sectionScores as SectionScore[] | null) ?? null,
+      sectionScores:
+        (c.attempt?.sectionScores as SectionScore[] | null) ?? null,
     })),
   );
-  const top = denseRank(rows, (c) => (c.attempt?.state === "EVALUATED" ? c.attempt.percentage : null))
+  const top = denseRank(rows, (c) =>
+    c.attempt?.state === "EVALUATED" ? c.attempt.percentage : null,
+  )
     .slice(0, 10)
-    .map((c) => ({ rank: c.rank, tied: c.tied, name: c.fullName, college: c.college, role: c.role?.title ?? null, percentage: c.attempt?.percentage ?? null }));
+    .map((c) => ({
+      rank: c.rank,
+      tied: c.tied,
+      name: c.fullName,
+      college: c.college,
+      role: c.role?.title ?? null,
+      percentage: c.attempt?.percentage ?? null,
+    }));
   const mail = teamDriveReportEmail(brand(s), {
     drive: drive.name,
     analytics,
@@ -238,8 +320,25 @@ export async function sendDriveReportMail(driveId: string, to: string[]) {
   await sendMail(to, mail, { tag: "drive-report" });
 }
 
+/**
+ * Who gets the "New campus drive request" mail (the recruitment team / HR):
+ *  1. CAMPUS_REQUEST_NOTIFY_TO in .env — one or more addresses, comma separated (use this to send it to a particular HR mailbox);
+ *  2. otherwise the recruitment team e-mails from Admin → Settings (RECRUITMENT_TEAM_EMAILS in .env is their default);
+ *  3. otherwise the support e-mail, so a request is never silently left without a mail.
+ */
+export function campusRequestRecipients(s: AppSettings): string[] {
+  const fromEnv = parseEmails(process.env.CAMPUS_REQUEST_NOTIFY_TO);
+  if (fromEnv.length) return fromEnv;
+  const team = parseEmails(s.teamEmails);
+  if (team.length) return team;
+  return parseEmails(s.supportEmail);
+}
+
 /** New campus drive request: details to the recruitment team, confirmation to the coordinator. */
-export async function sendCampusRequestMail(requestId: string, who: "team" | "coordinator") {
+export async function sendCampusRequestMail(
+  requestId: string,
+  who: "team" | "coordinator",
+) {
   if (!mailConfigured()) return;
   const s = await getSettings();
   const r = await prisma.campusRequest.findUnique({ where: { id: requestId } });
@@ -264,11 +363,30 @@ export async function sendCampusRequestMail(requestId: string, who: "team" | "co
     consoleUrl: `${appUrl()}/console/campus-requests?open=${r.id}`,
   };
   if (who === "team") {
-    const team = parseEmails(s.teamEmails);
-    if (team.length) await sendMail(team, campusRequestTeamEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request" });
+    const to = campusRequestRecipients(s);
+    if (!to.length) {
+      // Nothing to retry: no HR address is configured anywhere. Say so clearly in the server log.
+      console.warn(
+        `[mail] campus request ${data.reference} (${r.collegeName}): no HR e-mail is set. Add CAMPUS_REQUEST_NOTIFY_TO in .env, or "Recruitment team e-mails" in Admin → Settings.`,
+      );
+      return;
+    }
+    // Reply-To = the coordinator, so HR can answer the college straight from this mail.
+    await sendMail(
+      to,
+      campusRequestTeamEmail(brand(s), data, modeLabel(r.mode)),
+      { tag: "campus-request", replyTo: r.email },
+    );
   } else {
-    await sendMail(r.email, campusRequestAckEmail(brand(s), data, modeLabel(r.mode)), { tag: "campus-request-ack" });
-    await prisma.campusRequest.update({ where: { id: r.id }, data: { ackMailSentAt: new Date() } });
+    await sendMail(
+      r.email,
+      campusRequestAckEmail(brand(s), data, modeLabel(r.mode)),
+      { tag: "campus-request-ack" },
+    );
+    await prisma.campusRequest.update({
+      where: { id: r.id },
+      data: { ackMailSentAt: new Date() },
+    });
   }
 }
 
@@ -281,27 +399,60 @@ export async function sendCampusRequestMail(requestId: string, who: "team" | "co
  */
 export async function queueCampusDriveLiveMail(driveId: string) {
   await safeEnqueue(async () => {
-    const d = await prisma.drive.findUnique({ where: { id: driveId }, select: { status: true, startsAt: true, endsAt: true } });
-    if (!d || d.status !== "OPEN" || (d.endsAt && d.endsAt <= new Date())) return;
-    const reqs = await prisma.campusRequest.findMany({ where: { driveId, driveMailSentAt: null }, select: { id: true } });
-    const runAt = d.startsAt && d.startsAt > new Date() ? d.startsAt : new Date();
+    const d = await prisma.drive.findUnique({
+      where: { id: driveId },
+      select: { status: true, startsAt: true, endsAt: true },
+    });
+    if (!d || d.status !== "OPEN" || (d.endsAt && d.endsAt <= new Date()))
+      return;
+    const reqs = await prisma.campusRequest.findMany({
+      where: { driveId, driveMailSentAt: null },
+      select: { id: true },
+    });
+    const runAt =
+      d.startsAt && d.startsAt > new Date() ? d.startsAt : new Date();
     for (const r of reqs) {
-      await enqueue("mail.campusDriveLive", { requestId: r.id }, { dedupeKey: `mail:campus-live:${r.id}:${Math.floor(runAt.getTime() / 60000)}`, runAt, maxAttempts: 6 });
+      await enqueue(
+        "mail.campusDriveLive",
+        { requestId: r.id },
+        {
+          dedupeKey: `mail:campus-live:${r.id}:${Math.floor(runAt.getTime() / 60000)}`,
+          runAt,
+          maxAttempts: 6,
+        },
+      );
     }
   });
 }
 
 /** "Send confirmation again" from Campus requests. */
 export async function queueCampusAckResend(requestId: string) {
-  await enqueue("mail.campusRequest", { requestId, who: "coordinator" }, { dedupeKey: `mail:campus:ack:${requestId}:resend:${Date.now()}`, maxAttempts: 6 });
+  await enqueue(
+    "mail.campusRequest",
+    { requestId, who: "coordinator" },
+    {
+      dedupeKey: `mail:campus:ack:${requestId}:resend:${Date.now()}`,
+      maxAttempts: 6,
+    },
+  );
 }
 
 /** "Send drive details again" from Campus requests. */
 export async function queueCampusDriveLiveResend(requestId: string) {
-  await enqueue("mail.campusDriveLive", { requestId, resend: true }, { dedupeKey: `mail:campus-live:${requestId}:resend:${Date.now()}`, maxAttempts: 6 });
+  await enqueue(
+    "mail.campusDriveLive",
+    { requestId, resend: true },
+    {
+      dedupeKey: `mail:campus-live:${requestId}:resend:${Date.now()}`,
+      maxAttempts: 6,
+    },
+  );
 }
 
-export async function sendCampusDriveLiveMail(requestId: string, resend = false) {
+export async function sendCampusDriveLiveMail(
+  requestId: string,
+  resend = false,
+) {
   if (!mailConfigured()) return;
   const r = await prisma.campusRequest.findUnique({
     where: { id: requestId },
@@ -324,7 +475,13 @@ export async function sendCampusDriveLiveMail(requestId: string, resend = false)
           minExperienceYears: true,
           maxExperienceYears: true,
           assessment: { select: { durationMinutes: true } },
-          roles: { orderBy: { order: "asc" }, select: { title: true, assessment: { select: { durationMinutes: true } } } },
+          roles: {
+            orderBy: { order: "asc" },
+            select: {
+              title: true,
+              assessment: { select: { durationMinutes: true } },
+            },
+          },
         },
       },
     },
@@ -336,7 +493,9 @@ export async function sendCampusDriveLiveMail(requestId: string, resend = false)
     if (d.startsAt && d.startsAt.getTime() > Date.now() + 60_000) return; // start moved later: a newer job will send it
   }
   const s = await getSettings();
-  const about = d.description ? htmlToText(d.description).trim().slice(0, 600) : "";
+  const about = d.description
+    ? htmlToText(d.description).trim().slice(0, 600)
+    : "";
   const exp = experienceRuleText(d.minExperienceYears, d.maxExperienceYears);
   await sendMail(
     r.email,
@@ -349,9 +508,17 @@ export async function sendCampusDriveLiveMail(requestId: string, resend = false)
       opensAt: d.startsAt,
       closesAt: d.endsAt,
       roles: d.roles.length
-        ? d.roles.map((x) => ({ title: x.title, minutes: x.assessment?.durationMinutes ?? null }))
+        ? d.roles.map((x) => ({
+            title: x.title,
+            minutes: x.assessment?.durationMinutes ?? null,
+          }))
         : d.assessment
-          ? [{ title: "Online assessment", minutes: d.assessment.durationMinutes }]
+          ? [
+              {
+                title: "Online assessment",
+                minutes: d.assessment.durationMinutes,
+              },
+            ]
           : [],
       courses: d.eligibleCourses,
       years: d.graduationYears,
@@ -361,5 +528,8 @@ export async function sendCampusDriveLiveMail(requestId: string, resend = false)
     }),
     { tag: "campus-drive-live" },
   );
-  await prisma.campusRequest.update({ where: { id: r.id }, data: { driveMailSentAt: new Date() } });
+  await prisma.campusRequest.update({
+    where: { id: r.id },
+    data: { driveMailSentAt: new Date() },
+  });
 }

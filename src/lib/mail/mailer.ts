@@ -16,7 +16,9 @@ export function mailConfig() {
     host,
     port,
     // 465 = TLS from the start; 587 / 25 / 2587 = STARTTLS (required below)
-    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === "true" : port === 465,
+    secure: process.env.SMTP_SECURE
+      ? process.env.SMTP_SECURE === "true"
+      : port === 465,
     user: process.env.SMTP_USER?.trim() ?? "",
     pass: process.env.SMTP_PASS ?? "",
     from: process.env.MAIL_FROM?.trim() ?? "",
@@ -51,19 +53,28 @@ function getTransport(): Transporter {
   return transport;
 }
 
-/** Send one message. Throws on SMTP errors so the job queue retries with back-off. */
-export async function sendMail(to: string | string[], mail: Mail, opts: { tag?: string } = {}) {
+/**
+ * Send one message. Throws on SMTP errors so the job queue retries with back-off.
+ * `replyTo` overrides MAIL_REPLY_TO for this one mail (e.g. a mail to HR is answered straight to the college coordinator).
+ */
+export async function sendMail(
+  to: string | string[],
+  mail: Mail,
+  opts: { tag?: string; replyTo?: string } = {},
+) {
   const c = mailConfig();
   const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
   if (!list.length) return { skipped: "no recipients" as const };
   const info = await getTransport().sendMail({
     from: c.from,
     to: list,
-    replyTo: c.replyTo,
+    replyTo: opts.replyTo ?? c.replyTo,
     subject: mail.subject,
     html: mail.html,
     text: mail.text,
-    headers: opts.tag ? { "X-SES-MESSAGE-TAGS": `type=${opts.tag}` } : undefined,
+    headers: opts.tag
+      ? { "X-SES-MESSAGE-TAGS": `type=${opts.tag}` }
+      : undefined,
   });
   return { messageId: info.messageId };
 }
