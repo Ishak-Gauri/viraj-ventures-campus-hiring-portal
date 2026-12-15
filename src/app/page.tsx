@@ -584,28 +584,28 @@ export default async function HomePage({
           </p>
         </section>
 
-        {/* For placement cells: one full-width black & gold band */}
+        {/* For placement cells: one compact black & gold band (same text sizes as the hero) */}
         {settings.campusRequestsEnabled && (
           <section
             aria-labelledby="campus-title"
-            className="relative overflow-hidden rounded-2xl bg-ink bg-[radial-gradient(60%_120%_at_100%_0%,rgba(227,205,166,0.20),transparent_70%)] px-6 py-8 text-white shadow-[0_24px_48px_-28px_rgba(11,11,12,0.55)] sm:px-10 sm:py-10"
+            className="relative overflow-hidden rounded-2xl border border-brand-300/20 bg-ink bg-[radial-gradient(60%_140%_at_100%_0%,rgba(227,205,166,0.16),transparent_70%)] px-5 py-7 text-white shadow-[0_24px_48px_-28px_rgba(11,11,12,0.55)] sm:px-8 sm:py-8"
           >
             <span
-              className="bg-gold-gradient absolute inset-x-0 top-0 h-1"
+              className="bg-gold-gradient absolute inset-x-0 top-0 h-[3px]"
               aria-hidden
             />
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
-              <div className="max-w-2xl">
-                <p className="text-sm font-medium text-brand-300">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+              <div className="min-w-0 max-w-2xl">
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-400">
                   For placement cells
                 </p>
                 <h2
                   id="campus-title"
-                  className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl"
+                  className="mt-2 text-xl font-bold tracking-tight sm:text-2xl"
                 >
                   Hiring from your campus?
                 </h2>
-                <p className="mt-3 text-base leading-relaxed text-slate-400">
+                <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">
                   Invite {settings.companyName} for an on-campus or online
                   drive. Share your batch details and our recruitment team will
                   call you within two working days.
@@ -613,7 +613,7 @@ export default async function HomePage({
               </div>
               <Link
                 href="/campus-drive-request"
-                className="bg-gold-gradient group inline-flex h-12 w-fit shrink-0 items-center gap-2 rounded-lg px-6 text-sm font-semibold text-ink transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+                className="bg-gold-gradient group inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold text-ink shadow-sm transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ink sm:w-fit"
               >
                 Request a campus drive
                 <ArrowRight
