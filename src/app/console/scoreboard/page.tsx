@@ -11,6 +11,7 @@ import { DrivePicker } from "@/components/drive-picker";
 import { cn, formatDuration, pct } from "@/lib/utils";
 import { denseRank, groupStats, sectionMarks, sectionTitles, type GroupStat } from "@/lib/leaderboard";
 import type { SectionScore } from "@/lib/types";
+import { AutoSubmit } from "@/components/auto-submit";
 
 export const metadata = { title: "Scoreboard" };
 export const dynamic = "force-dynamic";
@@ -188,7 +189,8 @@ export default async function ScoreboardPage({ searchParams }: { searchParams: P
               </nav>
 
               {/* Filters (plain GET form — works without JavaScript) */}
-              <form method="get" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+              <form method="get" className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center" key={JSON.stringify(sp)}>
+          <AutoSubmit />
                 <input type="hidden" name="drive" value={drive.id} />
                 {view !== "rank" && <input type="hidden" name="view" value={view} />}
                 <input

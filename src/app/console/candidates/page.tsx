@@ -15,6 +15,7 @@ import { DecisionSelect } from "./decision-select";
 import { BulkBar } from "./bulk-bar";
 import { bulkDecision, bulkDeleteCandidates } from "./actions";
 import { SelectAll } from "@/components/select-all";
+import { AutoSubmit } from "@/components/auto-submit";
 
 export const metadata = { title: "Candidates" };
 const PAGE_SIZE = 30;
@@ -121,7 +122,8 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
       </div>
 
       <Card className="mb-4 p-4">
-        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" key={JSON.stringify(sp)}>
+          <AutoSubmit />
           {sp.decision && <input type="hidden" name="decision" value={sp.decision} />}
           <Input name="q" placeholder="Search name, Candidate ID, roll no., email or mobile" defaultValue={sp.q} className="lg:col-span-2" aria-label="Search" />
           <Select name="drive" defaultValue={sp.drive ?? ""} aria-label="Drive">

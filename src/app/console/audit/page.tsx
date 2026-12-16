@@ -11,6 +11,7 @@ import { SelectAll } from "@/components/select-all";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ACTOR_OPTIONS, auditWhere, hasFilter } from "@/lib/audit-filter";
 import { deleteAuditMatching, deleteAuditRows, purgeAuditOlderThan } from "./actions";
+import { AutoSubmit } from "@/components/auto-submit";
 
 export const metadata = { title: "Audit log" };
 const PAGE_SIZE = 10;
@@ -56,7 +57,8 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
       <Card className="overflow-visible">
         {/* Filters */}
-        <form method="get" className="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto_auto]">
+        <form method="get" className="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto_auto]" key={JSON.stringify(sp)}>
+          <AutoSubmit />
           <Input name="action" placeholder="Action, e.g. candidate. or score." defaultValue={sp.action} aria-label="Action" className={control} />
           <Select name="actor" defaultValue={sp.actor ?? ""} aria-label="Done by" className={control}>
             <option value="">Anyone</option>

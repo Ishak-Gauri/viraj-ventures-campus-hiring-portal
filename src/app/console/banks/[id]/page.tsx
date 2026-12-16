@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Difficulty, Prisma, QuestionSource, QuestionStatus, QuestionType } from "@prisma/client";
-import { PenLine, Plus, Power, Sparkles, Trash2 } from "lucide-react";
+import { PenLine, Plus, Power, Sparkles, Trash2, X } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/card";
@@ -18,6 +18,7 @@ import { getSettings } from "@/lib/settings";
 import { AiQuestionPanel } from "../../assessments/[id]/section-ai-fill";
 import { RoleSettingsButton } from "../role-forms";
 import { assignToRole, bankBulkAction, bankRowAction, deleteRole, updateRole } from "../actions";
+import { AutoSubmit } from "@/components/auto-submit";
 
 export const metadata = { title: "Role bank" };
 const PAGE_SIZE = 10;
@@ -217,7 +218,8 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           </nav>
         )}
 
-        <form method="get" className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
+        <form method="get" className="grid grid-cols-2 gap-3 border-b border-slate-200 p-4 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]" key={JSON.stringify(sp)}>
+          <AutoSubmit />
           {unassignedTab && <input type="hidden" name="tab" value="unassigned" />}
           {view.value !== "active" && !unassignedTab && <input type="hidden" name="view" value={view.value} />}
           <Input name="q" placeholder="Search question or section" defaultValue={q} className="col-span-2 md:col-span-4 lg:col-span-6 xl:col-span-1" aria-label="Search questions" />
@@ -247,6 +249,29 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           </Select>
           <Button type="submit" variant="secondary" className="col-span-2 md:col-span-1">Apply</Button>
         </form>
+        {(q || section || sp.difficulty || sp.type || sp.source) && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-[#fbf6ea] px-4 py-2 text-xs">
+            <span className="text-slate-600">Showing only:</span>
+            {(
+              [
+                ["q", q ? `“${q}”` : ""],
+                ["section", section ? `Section: ${section}` : ""],
+                ["difficulty", sp.difficulty ? `Difficulty: ${sp.difficulty.charAt(0)}${sp.difficulty.slice(1).toLowerCase()}` : ""],
+                ["type", sp.type ? `Type: ${sp.type.replace(/_/g, " ").toLowerCase()}` : ""],
+                ["source", sp.source ? (sp.source === "AI" ? "AI generated" : "Written by staff") : ""],
+              ] as const
+            )
+              .filter(([, label]) => label)
+              .map(([k, label]) => (
+                <Link key={k} href={href({ [k]: undefined, page: undefined })} className="inline-flex items-center gap-1 rounded-full border border-[#e6d9bf] bg-white px-2.5 py-0.5 font-medium capitalize text-slate-700 hover:border-slate-400">
+                  {label} <X className="h-3 w-3" aria-hidden />
+                </Link>
+              ))}
+            <Link href={href({ q: undefined, section: undefined, difficulty: undefined, type: undefined, source: undefined, page: undefined })} className="font-medium text-slate-600 hover:text-slate-900">
+              Clear all
+            </Link>
+          </div>
+        )}
 
         {rows.length === 0 ? (
           <EmptyState
