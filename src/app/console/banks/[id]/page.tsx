@@ -174,7 +174,7 @@ export default async function RoleBankPage({ params, searchParams }: { params: P
           <span className="hidden shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 group-open:inline">Close</span>
         </summary>
         <div className="border-t border-slate-200 bg-slate-50/50 p-4 sm:p-5">
-          <AiQuestionPanel title="Generation settings" roleName={role.name} jobRoleId={id} subjectDefault={role.name} defaultTemperature={settings.aiGenTemperature} />
+          <AiQuestionPanel title="Generation settings" roleName={role.name} jobRoleId={id} subjectDefault="" defaultTemperature={settings.aiGenTemperature} />
         </div>
       </details>
 

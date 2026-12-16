@@ -138,9 +138,13 @@ function buildUserPrompt(c: GenerateConfig, avoid: string[]) {
     c.sourceText
       ? `Generate the questions ONLY from ${c.sourceIsExcerpt ? "these excerpts of the document" : "this document"}${c.sourceName ? ` ("${c.sourceName}")` : ""}:\n<source_material>\n${c.sourceText.replace(/<\/?source_material>/gi, "")}\n</source_material>`
       : "",
-    c.jobRole ? `Target job role: ${c.jobRole} (${experienceYears(c.audience) === 0 ? "fresher / campus hire" : `${experienceLabel(c.audience)} experience`}). Make every question relevant to the day-to-day work of this role.` : "",
-    `Subject/section: ${c.subject}`,
-    `Topic: ${c.topic}`,
+    // The section decides WHAT is asked; the job role is only background. Otherwise an "Aptitude" section of a
+    // developer bank turns into coding questions.
+    `Section: ${c.subject}. Every question MUST test "${c.subject}" and nothing else.`,
+    c.topic && c.topic.trim().toLowerCase() !== c.subject.trim().toLowerCase() ? `Focus within the section: ${c.topic}` : "",
+    c.jobRole
+      ? `Background: the test is for the job role "${c.jobRole}" (${experienceYears(c.audience) === 0 ? "fresher / campus hire" : `${experienceLabel(c.audience)} experience`}). Use the role only for level and context. If the section is a general one (aptitude, quantitative, logical or verbal reasoning, English, communication, general knowledge), write general questions of that kind — do NOT ask about the role's technical skills.`
+      : "",
     `Question type: ${TYPE_GUIDE[c.type]}`,
     `Marks per question: ${c.marks}`,
     `Language: ${c.language}`,

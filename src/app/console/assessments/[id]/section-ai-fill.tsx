@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { SectionPicker } from "@/app/console/questions/section-picker";
 import { CheckCircle2, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { Field, FormAlert, Input, Select, Textarea } from "@/components/ui/form";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ export function AiQuestionPanel({
   jobRoleId,
   sectionId,
   subjectDefault,
+  sectionLocked = false,
   need,
   defaultMarks = 1,
   defaultTemperature = 0.7,
@@ -32,7 +34,10 @@ export function AiQuestionPanel({
   roleName?: string | null;
   jobRoleId?: string;
   sectionId?: string;
+  /** The section the questions go into (pre-filled) */
   subjectDefault: string;
+  /** Filling one test-paper section: the section can't be changed */
+  sectionLocked?: boolean;
   need?: Need;
   defaultMarks?: number;
   defaultTemperature?: number;
@@ -47,6 +52,8 @@ export function AiQuestionPanel({
   const [done, setDone] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uid = sectionId ?? jobRoleId ?? "x";
+  // One field: the section (e.g. Aptitude). It is also the topic the AI writes about.
+  const [section, setSection] = useState(subjectDefault);
 
   const needMix = need && need.EASY + need.MEDIUM + need.HARD > 0;
   const shortfall = need ? (needMix ? need.EASY + need.MEDIUM + need.HARD : need.any) : null;
@@ -56,7 +63,13 @@ export function AiQuestionPanel({
     const fd = new FormData(e.currentTarget);
     if (sectionId) fd.set("sectionId", sectionId);
     if (jobRoleId) fd.set("jobRoleId", jobRoleId);
-    fd.set("subject", String(fd.get("subject") || subjectDefault));
+    const sec = section.trim();
+    if (!sec) {
+      setError("Enter the section, e.g. Aptitude, Technical or Logical reasoning.");
+      return;
+    }
+    fd.set("subject", sec);
+    fd.set("topic", sec);
     setBusy(true);
     setError(null);
     setDone(null);
@@ -165,11 +178,18 @@ export function AiQuestionPanel({
           )}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Topic" htmlFor={`tp-${uid}`} required={mode === "topic"}>
-              <Input id={`tp-${uid}`} name="topic" required={mode === "topic"} placeholder={mode === "file" ? "Auto from file name" : "e.g. React hooks, REST APIs"} />
-            </Field>
-            <Field label="Subject / section" htmlFor={`sb-${uid}`}>
-              <Input id={`sb-${uid}`} name="subject" placeholder={subjectDefault} />
+            <Field
+              label="Section"
+              htmlFor={sectionLocked ? `sb-${uid}` : "subject"}
+              required
+              className="sm:col-span-2"
+              hint={sectionLocked ? "Questions are written for this section only." : "Questions are written for this section only, e.g. Aptitude, Logical reasoning, Technical."}
+            >
+              {sectionLocked || !jobRoleId ? (
+                <Input id={`sb-${uid}`} value={section} onChange={(e) => setSection(e.target.value)} readOnly={sectionLocked} required maxLength={120} placeholder="e.g. Aptitude" className={sectionLocked ? "bg-slate-50" : undefined} />
+              ) : (
+                <SectionPicker roleId={jobRoleId} value={section} onChange={setSection} />
+              )}
             </Field>
             <Field label="Question type" htmlFor={`ty-${uid}`}>
               <Select id={`ty-${uid}`} name="type" value={type} onChange={(e) => setType(e.target.value)}>
@@ -263,6 +283,7 @@ export function SectionAiFill({
       roleName={roleName}
       sectionId={sectionId}
       subjectDefault={sectionTitle}
+      sectionLocked
       need={need}
       defaultMarks={defaultMarks}
       defaultTemperature={defaultTemperature}
