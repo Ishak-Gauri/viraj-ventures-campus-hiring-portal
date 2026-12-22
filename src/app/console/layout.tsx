@@ -39,8 +39,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         </span>
       </Link>
       <form action={logoutAction}>
-        <button type="submit" className="mt-2 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-slate-400 hover:bg-white/5 hover:text-white">
-          <LogOut className="h-4 w-4" aria-hidden /> Sign out
+        <button type="submit" className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg border border-brand-500/30 px-3 py-2 text-sm font-medium text-brand-300 hover:bg-brand-500/10 hover:text-white">
+          <LogOut className="h-4 w-4" aria-hidden /> Log out
         </button>
       </form>
     </div>
@@ -48,8 +48,33 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
 
   return (
     <div className="min-h-dvh bg-[#f6f4ef] print:bg-white">
-      <div className="print:hidden"><Sidebar items={items} footer={footer} /></div>
+      <div className="print:hidden"><Sidebar
+          items={items}
+          footer={footer}
+          mobileActions={
+            <form action={logoutAction}>
+              <button type="submit" className="rounded-md p-2 text-brand-300 hover:bg-white/10" aria-label="Log out" title="Log out">
+                <LogOut className="h-5 w-5" aria-hidden />
+              </button>
+            </form>
+          }
+        /></div>
       <main className="lg:pl-64 print:pl-0">
+        {/* Desktop top bar: who is signed in + Log out, on every console page. */}
+        <div className="hidden border-b border-[#e6d9bf] bg-white/70 print:hidden lg:block">
+          <div className="mx-auto flex h-12 max-w-7xl items-center justify-end gap-3 px-8">
+            <Link href="/console/account" className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-slate-600 hover:bg-[#fbf6ea] hover:text-ink">
+              <span className="bg-gold-gradient grid h-7 w-7 place-items-center rounded-full text-xs font-bold text-ink">{user.name.charAt(0).toUpperCase()}</span>
+              <span className="font-medium">{user.name}</span>
+              <span className="text-xs text-slate-400">{ROLE_LABELS[user.role]}</span>
+            </Link>
+            <form action={logoutAction}>
+              <button type="submit" className="flex items-center gap-1.5 rounded-lg bg-ink px-3 py-1.5 text-sm font-medium text-brand-300 hover:bg-black">
+                <LogOut className="h-4 w-4" aria-hidden /> Log out
+              </button>
+            </form>
+          </div>
+        </div>
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</div>
       </main>
     </div>

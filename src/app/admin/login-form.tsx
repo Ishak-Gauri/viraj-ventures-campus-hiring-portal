@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Field, FormAlert, Input } from "@/components/ui/form";
+import { PasswordInput } from "@/components/ui/password-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { loginAction, type LoginState } from "./actions";
 
@@ -15,7 +16,7 @@ export function LoginForm({ next }: { next?: string }) {
         <Input id="email" name="email" type="email" autoComplete="username" required autoFocus />
       </Field>
       <Field label="Password" htmlFor="password">
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required />
       </Field>
       <SubmitButton className="w-full" pendingText="Signing in…">
         Sign in
