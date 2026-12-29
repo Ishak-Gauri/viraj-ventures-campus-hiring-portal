@@ -44,6 +44,10 @@ export interface ProctorConfig {
   rule: string | null;
   /** Also count clicking outside the browser window (not only tab switch / minimise). */
   strictFocus?: boolean;
+  /** Warnings allowed before the test is submitted (0 for strict). */
+  warnings?: number;
+  /** Leaves the server has already counted for this attempt. */
+  count?: number;
 }
 
 type Q = CandidateQuestionView;
@@ -121,6 +125,14 @@ export function ExamClient({
   const [warning, setWarning] = useState<string | null>(null);
   const [tabWarning, setTabWarning] = useState<string | null>(initialWarning);
   const lastViolation = useRef(0);
+  // Leaving the test while offline locks the screen here at once; the server submits on reconnect.
+  const [locked, setLockedState] = useState(false);
+  const lockedRef = useRef(false);
+  const setLocked = useCallback((v: boolean) => {
+    lockedRef.current = v;
+    setLockedState(v);
+    if (v && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, []);
 
   const pending = useRef(new Map<string, PendingItem>());
   const seqs = useRef(new Map(initial.questions.map((q) => [q.id, q.saveSeq])));
@@ -277,7 +289,7 @@ export function ExamClient({
 
   const queue = useCallback(
     (id: string, patch: Omit<PendingItem, "id" | "seq">, delay: number) => {
-      if (done.current) return;
+      if (done.current || lockedRef.current) return; // no answers after the test was stopped
       const seq = (seqs.current.get(id) ?? 0) + 1;
       seqs.current.set(id, seq);
       pending.current.set(id, {
@@ -398,11 +410,56 @@ export function ExamClient({
     // Each "leave" gets an id that is stored on the device first. Mobile browsers often freeze the
     // page the moment it is hidden, so the report goes out with sendBeacon (survives backgrounding)
     // and is sent again when the candidate returns (or reloads). The server counts each id once.
-    const VKEY = `cr:viol:${initial.attemptId}`;
+    // Every "leave" is queued on the device first (id + time + kind), so nothing is lost while the
+    // candidate is offline or the browser freezes the page. Mobile browsers often freeze a hidden
+    // page, so the first report goes out with sendBeacon; the queue is re-sent on return / reconnect
+    // and the server counts each id only once.
+    const OLD_KEY = `cr:viol:${initial.attemptId}`;
+    const QKEY = `cr:vq:${initial.attemptId}`;
+    type Leave = { vid: string; at: number; kind: "switch" | "back" };
     const newId = () =>
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const readQ = (): Leave[] => {
+      try {
+        const q = JSON.parse(localStorage.getItem(QKEY) || "[]");
+        const list: Leave[] = Array.isArray(q) ? q.filter((x) => x && typeof x.vid === "string") : [];
+        const old = localStorage.getItem(OLD_KEY); // a leave stored by the previous version
+        if (old) {
+          if (!list.some((x) => x.vid === old)) list.unshift({ vid: old, at: Date.now(), kind: old.startsWith("back-") ? "back" : "switch" });
+          localStorage.removeItem(OLD_KEY);
+          localStorage.setItem(QKEY, JSON.stringify(list));
+        }
+        return list;
+      } catch {
+        return [];
+      }
+    };
+    const writeQ = (q: Leave[]) => {
+      try {
+        if (q.length) localStorage.setItem(QKEY, JSON.stringify(q));
+        else localStorage.removeItem(QKEY);
+      } catch {}
+    };
+
+    // What the device knows: leaves the server already counted + leaves not yet sent.
+    const allowed = proctor.policy === "WARN" ? Math.max(0, proctor.warnings ?? 0) : 0;
+    const serverCount = { n: proctor.count ?? 0 };
+    const enforceLocally = () => {
+      const total = serverCount.n + readQ().length;
+      if (total > allowed) {
+        setLocked(true); // stop answering now; the server submits as soon as the queue reaches it
+        setTabWarning(null);
+      } else if (total > 0 && readQ().length) {
+        const remaining = allowed - total;
+        setTabWarning(
+          remaining > 0
+            ? `You left the test window (warning ${total}). ${remaining} warning(s) left — next time after that, your test will be submitted automatically.`
+            : `You left the test window (warning ${total}). This was your last warning — leaving again will submit your test.`,
+        );
+      }
+    };
 
     const handle = (
       data: { action?: string; count?: number; remaining?: number },
@@ -411,15 +468,17 @@ export function ExamClient({
       if (data.action === "SESSION_ELSEWHERE") {
         done.current = true;
         window.location.replace(paths.home);
-        return;
+        return true;
       }
       if (data.action === "SUBMITTED") {
         done.current = true;
+        writeQ([]);
         clearLocal();
         window.location.replace(`${paths.submitted}?reason=tab`);
-        return;
+        return true;
       }
       if (data.action === "WARN") {
+        if (typeof data.count === "number") serverCount.n = data.count;
         for (const it of items)
           if (pending.current.get(it.id)?.seq === it.seq)
             pending.current.delete(it.id);
@@ -430,31 +489,54 @@ export function ExamClient({
             : `You left the test window (warning ${data.count}). This was your last warning — leaving again will submit your test.`,
         );
       }
+      return false;
     };
 
-    /** Send (or re-send) the stored leave and act on the answer. */
-    const reconcile = async () => {
-      let vid: string | null = null;
+    /** Is the test still open on the server? (A test submitted elsewhere stops this page.) */
+    const checkServer = async () => {
+      if (done.current) return;
       try {
-        vid = localStorage.getItem(VKEY);
-      } catch {}
-      if (!vid || done.current) return;
-      const items = [...pending.current.values()];
-      try {
-        const res = await fetch("/api/attempt/violation", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items, vid }),
-          keepalive: true,
-        });
-        if (!res.ok) return; // keep it stored; try again on the next return
+        const res = await fetch("/api/attempt/ping", { method: "POST", keepalive: true });
+        if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
-        try {
-          localStorage.removeItem(VKEY);
-        } catch {}
-        handle(data, items);
-      } catch {
-        /* offline: stays stored and is sent when back online / on next return */
+        if (data && data.ok === false) {
+          done.current = true;
+          writeQ([]);
+          clearLocal();
+          window.location.replace(paths.submitted);
+        }
+      } catch {}
+    };
+
+    /** Send every stored leave, oldest first, and act on each answer. */
+    let sending = false;
+    const reconcile = async () => {
+      if (sending || done.current) return;
+      sending = true;
+      try {
+        for (;;) {
+          const q = readQ();
+          if (!q.length || done.current) break;
+          const leave = q[0];
+          const items = [...pending.current.values()];
+          let res: Response;
+          try {
+            res = await fetch("/api/attempt/violation", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ items, vid: leave.vid, at: leave.at }),
+              keepalive: true,
+            });
+          } catch {
+            break; // offline: stays queued and is sent when back online / on next return
+          }
+          if (!res.ok) break; // keep it queued; try again shortly
+          const data = await res.json().catch(() => ({}));
+          writeQ(readQ().filter((x) => x.vid !== leave.vid));
+          if (handle(data, items)) return;
+        }
+      } finally {
+        sending = false;
       }
     };
 
@@ -463,10 +545,10 @@ export function ExamClient({
       if (Date.now() - mountedAt.current < 3000) return; // page just loaded
       if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
       lastViolation.current = Date.now();
-      const vid = (kind === "back" ? "back-" : "") + newId();
-      try {
-        localStorage.setItem(VKEY, vid);
-      } catch {}
+      const leave: Leave = { vid: (kind === "back" ? "back-" : "") + newId(), at: Date.now(), kind };
+      writeQ([...readQ(), leave]);
+      // Act on the device straight away — the server may be unreachable right now.
+      enforceLocally();
       if (
         hidden &&
         typeof navigator !== "undefined" &&
@@ -475,7 +557,7 @@ export function ExamClient({
         const items = [...pending.current.values()];
         const sent = navigator.sendBeacon(
           "/api/attempt/violation",
-          new Blob([JSON.stringify({ items, vid })], {
+          new Blob([JSON.stringify({ items, vid: leave.vid, at: leave.at })], {
             type: "application/json",
           }),
         );
@@ -493,15 +575,20 @@ export function ExamClient({
         setTimeout(() => void reconcile(), 1200); // give an in-flight beacon time to arrive first
       }
     };
-    // Window blur (clicking outside the browser) only counts in strict mode, after 3 s,
-    // and only while the page is still visible (pop-ups / side panels / notifications are ignored otherwise).
+    // Window blur = the candidate clicked into another app while the test stays visible (for
+    // example a floating ChatGPT window over the browser). Strict tests always count it; warning
+    // tests count it when Settings → "Also count clicking outside the browser" is on.
+    // Counted after 1.5 s outside, so a stray click or a browser pop-up that closes at once is ignored.
+    const countBlur = proctor.policy === "SUBMIT" || !!proctor.strictFocus;
     const onBlur = () => {
-      if (!proctor.strictFocus) return;
+      if (!countBlur) return;
       if (blurTimer) clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
+        // Focus inside an embedded frame on this page (e.g. a video in a question) is not leaving.
+        if (document.activeElement instanceof HTMLIFrameElement) return;
         if (!document.hasFocus() && document.visibilityState === "visible")
           trigger(false);
-      }, 3000);
+      }, 1500);
     };
     const onFocus = () => {
       leaving.current = false;
@@ -510,12 +597,23 @@ export function ExamClient({
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
-    window.addEventListener("online", reconcile);
+    const onOnline = () => {
+      void reconcile();
+      void checkServer();
+    };
+    window.addEventListener("online", onOnline);
+    // Leaves still queued (server unreachable) are retried every few seconds.
+    const retry = setInterval(() => {
+      if (readQ().length && navigator.onLine) void reconcile();
+    }, 5000);
     // Browser Back during the test (see the history guard below) counts as leaving the test.
     const onBack = () => trigger(false, "back");
     window.addEventListener("exam:back", onBack);
     // A leave stored before a reload / the browser discarding the tab (common on phones).
-    const startup = setTimeout(() => void reconcile(), 1500);
+    const startup = setTimeout(() => {
+      enforceLocally(); // queued leaves from before a reload lock the page again at once
+      void reconcile();
+    }, 1500);
     // Heartbeat while the page is open and visible: lets the server notice a closed test page.
     const ping = () => {
       if (done.current || document.visibilityState !== "visible") return;
@@ -531,9 +629,10 @@ export function ExamClient({
     document.addEventListener("visibilitychange", onVisiblePing);
     return () => {
       clearTimeout(startup);
+      clearInterval(retry);
       clearInterval(beat);
       document.removeEventListener("visibilitychange", onVisiblePing);
-      window.removeEventListener("online", reconcile);
+      window.removeEventListener("online", onOnline);
       window.removeEventListener("exam:back", onBack);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("blur", onBlur);
@@ -543,6 +642,9 @@ export function ExamClient({
   }, [
     proctor.policy,
     proctor.strictFocus,
+    proctor.warnings,
+    proctor.count,
+    setLocked,
     clearLocal,
     persist,
     initial.attemptId,
@@ -1169,6 +1271,31 @@ export function ExamClient({
           <span>{tabWarning}</span>
         </p>
       </Modal>
+
+      {/* Left the test while offline (or the server has not answered yet): no more answering. */}
+      {locked && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center bg-ink/95 p-6 text-white backdrop-blur"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="exam-locked-title"
+        >
+          <div className="max-w-md text-center">
+            <AlertTriangle className="mx-auto h-10 w-10 text-red-400" aria-hidden />
+            <h2 id="exam-locked-title" className="mt-4 text-xl font-semibold">
+              Your test has been stopped
+            </h2>
+            <p className="mt-2 text-sm text-slate-300">
+              You left the test window. Under this test&apos;s rules your test is submitted and you
+              cannot answer any more questions.
+            </p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm text-brand-300">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              {online ? "Submitting your test…" : "Waiting for the internet — your test will be submitted as soon as you are back online."}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Time-up overlay */}
       {submitting && remainingMs <= 0 && (

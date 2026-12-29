@@ -125,7 +125,7 @@ export default async function CandidatesPage({ searchParams }: { searchParams: P
         <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" key={JSON.stringify(sp)}>
           <AutoSubmit />
           {sp.decision && <input type="hidden" name="decision" value={sp.decision} />}
-          <Input name="q" placeholder="Search name, Candidate ID, roll no., email or mobile" defaultValue={sp.q} className="lg:col-span-2" aria-label="Search" />
+          <Input name="q" placeholder="Search name, Candidate ID, exact roll no., email or mobile" defaultValue={sp.q} className="lg:col-span-2" aria-label="Search" />
           <Select name="drive" defaultValue={sp.drive ?? ""} aria-label="Drive">
             <option value="">All drives</option>
             {drives.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
