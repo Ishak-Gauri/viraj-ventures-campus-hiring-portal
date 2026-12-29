@@ -29,7 +29,7 @@ type Who = { aid: string; nonce: string; sub: string };
  * One "leave" of the test window (tab switch, app switch, or the test page closed and opened
  * again). Counts it once per `vid` and warns or submits according to the drive's rule.
  */
-export async function applyLeave(c: Who, rule: ProctorRule, vid: string | null, kind: "switch" | "closed" | "back" = "switch"): Promise<LeaveResult> {
+export async function applyLeave(c: Who, rule: ProctorRule, vid: string | null, kind: "switch" | "closed" | "back" = "switch", at: Date | null = null): Promise<LeaveResult> {
   if (rule.policy === "OFF") return { action: "IGNORE" };
   const allowed = rule.policy === "WARN" ? rule.warnings : 0;
 
@@ -52,7 +52,7 @@ export async function applyLeave(c: Who, rule: ProctorRule, vid: string | null, 
     if (a?.state === "IN_PROGRESS") return { action: "IGNORE" };
     return { action: "SUBMITTED" }; // already submitted / not active
   }
-  await audit({ type: "CANDIDATE", id: c.sub }, "proctor.tab_switch", { type: "Attempt", id: c.aid }, { count, kind, ...(vid ? { vid } : {}) });
+  await audit({ type: "CANDIDATE", id: c.sub }, "proctor.tab_switch", { type: "Attempt", id: c.aid }, { count, kind, ...(vid ? { vid } : {}), ...(at ? { leftAt: at.toISOString() } : {}) });
 
   if (count > allowed) {
     await submitAttempt(c.aid, c.nonce, "TAB_SWITCH");

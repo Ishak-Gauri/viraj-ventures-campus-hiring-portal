@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Field, FormAlert, Input } from "@/components/ui/form";
+import { PasswordInput } from "@/components/ui/password-input";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { updateOwnProfile } from "./actions";
 
@@ -18,7 +19,7 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
         <Input id="p-email" name="email" type="email" defaultValue={email} required />
       </Field>
       <Field label="Current password" htmlFor="p-current" required hint="Needed to confirm it is you.">
-        <Input id="p-current" name="current" type="password" autoComplete="current-password" required />
+        <PasswordInput id="p-current" name="current" autoComplete="current-password" required />
       </Field>
       <SubmitButton pendingText="Saving…">Save details</SubmitButton>
     </form>

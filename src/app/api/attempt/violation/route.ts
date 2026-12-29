@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const c = await candidateOrResponse();
   if (c instanceof Response) return c;
   try {
-    const body = await readJson<{ items?: SaveItem[]; vid?: string }>(req, 512 * 1024).catch(() => ({}) as { items?: SaveItem[]; vid?: string });
+    const body = await readJson<{ items?: SaveItem[]; vid?: string; at?: number }>(req, 512 * 1024).catch(() => ({}) as { items?: SaveItem[]; vid?: string; at?: number });
     // One id per "leave". Mobile browsers may deliver the same leave twice (beacon + resend when the
     // candidate comes back) — a repeat id never counts again, it only reports the current state.
     const vid = typeof body.vid === "string" && /^[A-Za-z0-9-]{8,64}$/.test(body.vid) ? body.vid : null;
@@ -25,7 +25,9 @@ export async function POST(req: Request) {
       await saveResponses(c.aid, c.nonce, body.items.slice(0, 50)).catch(() => undefined);
     }
 
-    return jsonOk(await applyLeave(c, rule, vid, vid?.startsWith("back-") ? "back" : "switch"));
+    // When the leave happened on the device (it may arrive late, after the candidate was offline).
+    const at = typeof body.at === "number" && body.at > Date.now() - 86_400_000 && body.at < Date.now() + 300_000 ? new Date(body.at) : null;
+    return jsonOk(await applyLeave(c, rule, vid, vid?.startsWith("back-") ? "back" : "switch", at));
   } catch (err) {
     return handleApiError(err);
   }

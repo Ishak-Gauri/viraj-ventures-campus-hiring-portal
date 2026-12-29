@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { prisma } from "@/lib/db";
 import { getCandidateSession } from "@/lib/candidate-session";
 import { getAttemptView } from "@/lib/attempt-service";
 import { ExamClient } from "./exam-client";
@@ -31,13 +32,22 @@ export async function TakeView({ paths }: { paths: CandidatePaths }) {
       : null;
 
   const { nonce: _n, ...initial } = view;
-  const rule = await proctorRuleForAttempt(session.aid);
+  const [rule, counted] = await Promise.all([
+    proctorRuleForAttempt(session.aid),
+    prisma.attempt.findUnique({ where: { id: session.aid }, select: { tabSwitchCount: true } }),
+  ]);
   return (
     <ExamClient
       initial={initial}
       paths={paths}
       initialWarning={returnWarning}
-      proctor={{ policy: rule.policy, rule: tabRuleText(rule), strictFocus: rule.strictFocus }}
+      proctor={{
+        policy: rule.policy,
+        rule: tabRuleText(rule),
+        strictFocus: rule.strictFocus,
+        warnings: rule.warnings,
+        count: counted?.tabSwitchCount ?? 0,
+      }}
     />
   );
 }

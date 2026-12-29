@@ -79,16 +79,19 @@ function NavList({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => v
   );
 }
 
-export function Sidebar({ items, footer }: { items: NavItem[]; footer: React.ReactNode }) {
+export function Sidebar({ items, footer, mobileActions }: { items: NavItem[]; footer: React.ReactNode; mobileActions?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       {/* Mobile top bar */}
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-brand-500/20 bg-ink px-4 text-white lg:hidden">
         <BrandMark />
-        <button onClick={() => setOpen(true)} className="rounded-md p-2 text-brand-300 hover:bg-white/10" aria-label="Open menu">
-          <Menu className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          {mobileActions}
+          <button onClick={() => setOpen(true)} className="rounded-md p-2 text-brand-300 hover:bg-white/10" aria-label="Open menu">
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </div>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true">
@@ -100,8 +103,10 @@ export function Sidebar({ items, footer }: { items: NavItem[]; footer: React.Rea
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <NavList items={items} onNavigate={() => setOpen(false)} />
-            <div className="mt-auto">{footer}</div>
+            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+              <NavList items={items} onNavigate={() => setOpen(false)} />
+            </div>
+            <div className="shrink-0 pt-3">{footer}</div>
           </div>
         </div>
       )}
@@ -112,8 +117,11 @@ export function Sidebar({ items, footer }: { items: NavItem[]; footer: React.Rea
           <BrandMark compact />
           <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-400">Recruitment Console</p>
         </div>
-        <NavList items={items} />
-        <div className="mt-auto">{footer}</div>
+        {/* The menu scrolls on short screens so the account box and Sign out always stay visible. */}
+        <div className="relative -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <NavList items={items} />
+        </div>
+        <div className="relative shrink-0 pt-3">{footer}</div>
       </aside>
     </>
   );
