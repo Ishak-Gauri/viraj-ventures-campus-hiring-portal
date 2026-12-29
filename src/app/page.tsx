@@ -1,4 +1,5 @@
 import Link from "next/link";
+
 import {
   ArrowRight,
   CalendarDays,
@@ -8,15 +9,25 @@ import {
   UserCheck,
   Wifi,
 } from "lucide-react";
+
 import type { Prisma } from "@prisma/client";
+
 import { prisma } from "@/lib/db";
+
 import { getSettings } from "@/lib/settings";
+
 import { PUBLIC_CONTAINER, PublicShell } from "@/components/public-shell";
+
 import { formatDateTime } from "@/lib/utils";
+
 import { htmlToText } from "@/lib/rich-html";
+
 import { Pagination, pageOf } from "@/components/pagination";
+
 import { SearchBar } from "@/components/search-bar";
+
 import { DriveFilters } from "./drive-filters";
+
 import { DEFAULT_SIZE, SIZES, SORTS } from "./drive-list-options";
 
 export const dynamic = "force-dynamic";
@@ -26,14 +37,19 @@ const LIVE = ["PUBLISHED", "ACTIVE"] as ("PUBLISHED" | "ACTIVE")[];
 const STEPS = [
   {
     title: "Register for your drive",
+
     text: "Fill in your college details. You get a Candidate ID by e-mail.",
   },
+
   {
     title: "Take the online test",
+
     text: "One attempt, timed by the server. Answers save as you go.",
   },
+
   {
     title: "HR reviews the results",
+
     text: "Shortlisted candidates are contacted by the recruitment team.",
   },
 ];
@@ -41,41 +57,62 @@ const STEPS = [
 const CHECKLIST = [
   {
     icon: Laptop,
+
     title: "Use a laptop or desktop",
+
     text: "A current Chrome, Edge, Firefox or Safari works best.",
   },
+
   {
     icon: Wifi,
+
     title: "Keep a stable connection",
+
     text: "Answers are saved automatically if the network drops.",
   },
+
   {
     icon: Clock,
+
     title: "Set aside the full time",
+
     text: "The timer starts when you begin and never pauses.",
   },
+
   {
     icon: ShieldCheck,
+
     title: "Stay on the test page",
+
     text: "Leaving the window is recorded and can submit the test.",
   },
 ];
 
 /** "Closes today", "Closes in 3 days" … for the drives table. */
+
 function closesIn(end: Date | null, now: Date) {
   if (!end) return "Open until further notice";
+
   const days = Math.ceil((end.getTime() - now.getTime()) / 86_400_000);
+
   if (days <= 1) return "Closes today";
+
   if (days <= 31) return `Closes in ${days} days`;
+
   return null;
 }
 
 type SP = {
   q?: string;
+
   page?: string;
+
   role?: string;
+
   sort?: string;
+
   size?: string;
+
   soon?: string;
 };
 
@@ -85,41 +122,59 @@ export default async function HomePage({
   searchParams: Promise<SP>;
 }) {
   const now = new Date();
+
   const settings = await getSettings();
+
   const sp = await searchParams;
+
   const q = (sp.q ?? "").trim().slice(0, 100);
+
   const page = pageOf(sp.page);
+
   const size = (SIZES as readonly number[]).includes(Number(sp.size))
     ? Number(sp.size)
     : DEFAULT_SIZE;
+
   const sort = SORTS.some((x) => x.value === sp.sort)
     ? (sp.sort as string)
     : "closing";
+
   const role = (sp.role ?? "").trim().slice(0, 120);
+
   const soon = sp.soon === "1";
+
   const weekAhead = new Date(now.getTime() + 7 * 86_400_000);
 
   const openConditions: Prisma.DriveWhereInput[] = [
     { status: "OPEN" },
+
     { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+
     {
       OR: [
         { assessment: { status: { in: LIVE } } },
+
         { roles: { some: { assessment: { status: { in: LIVE } } } } },
       ],
     },
   ];
+
   const where: Prisma.DriveWhereInput = {
     AND: [
       ...openConditions,
+
       ...(q
         ? [
             {
               OR: [
                 { name: { contains: q, mode: "insensitive" as const } },
+
                 { code: { contains: q.toLowerCase() } },
+
                 { description: { contains: q, mode: "insensitive" as const } },
+
                 { colleges: { has: q } },
+
                 {
                   roles: {
                     some: {
@@ -131,76 +186,106 @@ export default async function HomePage({
             },
           ]
         : []),
+
       ...(role
         ? [
             {
               roles: {
                 some: {
                   title: { equals: role, mode: "insensitive" as const },
+
                   assessment: { status: { in: LIVE } },
                 },
               },
             },
           ]
         : []),
+
       ...(soon ? [{ endsAt: { not: null, lte: weekAhead } }] : []),
     ],
   };
+
   const orderBy: Prisma.DriveOrderByWithRelationInput[] =
     sort === "newest"
       ? [{ createdAt: "desc" }]
       : sort === "name"
         ? [{ name: "asc" }]
         : [{ endsAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }];
+
   const filtered = !!(q || role || soon);
 
   const [drives, total, openTotal, roleGroups] = await Promise.all([
     prisma.drive.findMany({
       where,
+
       orderBy,
+
       skip: (page - 1) * size,
+
       take: size,
+
       select: {
         code: true,
+
         name: true,
+
         description: true,
+
         endsAt: true,
+
         assessment: { select: { durationMinutes: true } },
+
         roles: {
           where: { assessment: { status: { in: LIVE } } },
+
           orderBy: { order: "asc" },
+
           select: {
             title: true,
+
             assessment: { select: { durationMinutes: true } },
           },
         },
       },
     }),
+
     prisma.drive.count({ where }),
+
     filtered
       ? prisma.drive.count({ where: { AND: openConditions } })
       : Promise.resolve(null),
+
     // Role filter options: the 40 job roles with the most open drives
+
     prisma.driveRole.groupBy({
       by: ["title"],
+
       where: {
         assessment: { status: { in: LIVE } },
+
         drive: { AND: openConditions },
       },
+
       _count: { _all: true },
+
       orderBy: { _count: { title: "desc" } },
+
       take: 40,
     }),
   ]);
+
   const roleOptions = roleGroups.map((g) => ({
     title: g.title,
+
     count: g._count._all,
   }));
+
   if (
     role &&
     !roleOptions.some((r) => r.title.toLowerCase() === role.toLowerCase())
   )
     roleOptions.unshift({ title: role, count: total });
+
   const liveCount = openTotal ?? total;
 
   const rows = drives.map((d) => {
@@ -209,16 +294,26 @@ export default async function HomePage({
       : d.assessment
         ? [d.assessment.durationMinutes]
         : [];
+
     const lo = mins.length ? Math.min(...mins) : null;
+
     const hi = mins.length ? Math.max(...mins) : null;
+
     return {
       code: d.code,
+
       name: d.name,
+
       description: htmlToText(d.description),
+
       roles: d.roles.map((r) => r.title),
+
       duration: lo == null ? "—" : lo === hi ? `${lo} min` : `${lo}–${hi} min`,
+
       closesOn: d.endsAt ? formatDateTime(d.endsAt) : null,
+
       closesHint: closesIn(d.endsAt, now),
+
       urgent: !!d.endsAt && d.endsAt.getTime() - now.getTime() < 3 * 86_400_000,
     };
   });
@@ -236,6 +331,7 @@ export default async function HomePage({
                 className={`h-2 w-2 rounded-full ${liveCount > 0 ? "bg-emerald-400" : "bg-slate-500"}`}
                 aria-hidden
               />
+
               {liveCount === 0
                 ? "No drives open right now"
                 : liveCount === 1
@@ -271,6 +367,7 @@ export default async function HomePage({
                 className="absolute bottom-4 left-[15px] top-4 w-px bg-white/10"
                 aria-hidden
               />
+
               {STEPS.map((st, i) => (
                 <li key={st.title} className="relative flex gap-4">
                   <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full border border-brand-300/50 bg-ink text-sm font-semibold tabular-nums text-brand-300">
@@ -312,6 +409,7 @@ export default async function HomePage({
                   : `${total.toLocaleString("en-IN")} drive${total === 1 ? "" : "s"} accepting registrations. Find your college’s drive to register.`}
               </p>
             </div>
+
             {filtered && (
               <Link
                 href="/#drives"
@@ -353,6 +451,7 @@ export default async function HomePage({
                     ? "Check the spelling, remove a filter, or use the exact link your placement cell shared."
                     : "If your placement cell shared a direct link, open that link to register."}
                 </p>
+
                 {filtered && (
                   <Link
                     href="/#drives"
@@ -380,6 +479,7 @@ export default async function HomePage({
                           <p className="min-w-0 font-semibold leading-snug text-ink">
                             {r.name}
                           </p>
+
                           {r.urgent && (
                             <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                               Closing soon
@@ -414,6 +514,7 @@ export default async function HomePage({
                               {r.closesHint
                                 ? r.closesHint.replace(
                                     /^Closes (\w)/,
+
                                     (_, c: string) => c.toUpperCase(),
                                   )
                                 : (r.closesOn ?? "No end date")}
@@ -466,6 +567,7 @@ export default async function HomePage({
                           >
                             {r.name}
                           </Link>
+
                           {r.description && (
                             <p className="mt-1 line-clamp-2 max-w-prose text-sm leading-relaxed text-stone-600">
                               {r.description}
@@ -482,6 +584,7 @@ export default async function HomePage({
                           <span className="block text-stone-800">
                             {r.closesOn ?? "No end date"}
                           </span>
+
                           {r.closesHint && r.closesOn && (
                             <span
                               className={`mt-0.5 block text-xs ${r.urgent ? "font-medium text-amber-700" : "text-stone-500"}`}
@@ -508,6 +611,7 @@ export default async function HomePage({
                 </table>
               </>
             )}
+
             {total > 0 && (
               <Pagination
                 dark
@@ -517,9 +621,13 @@ export default async function HomePage({
                 total={total}
                 params={{
                   q: q || undefined,
+
                   role: role || undefined,
+
                   sort: sort === "closing" ? undefined : sort,
+
                   size: size === DEFAULT_SIZE ? undefined : String(size),
+
                   soon: soon ? "1" : undefined,
                 }}
               />
@@ -540,29 +648,37 @@ export default async function HomePage({
               Four things that make the attempt go smoothly.
             </p>
           </div>
+
           {/* 1px gaps on a gold-tinted grid draw clean dividers at every breakpoint.
-              Cards rise in one after another as the section scrolls into view (CSS only). */}
-          <ul className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#e6d9bf] lg:grid-cols-4">
+
+              The cells stay still; only their content rises in, so borders never shift.
+
+              overflow-clip (not hidden) so the scroll animation tracks the page. */}
+          <ul className="mt-6 grid grid-cols-2 gap-px overflow-clip rounded-2xl border border-[#e6d9bf] bg-[#e6d9bf] lg:grid-cols-4">
             {CHECKLIST.map((c, i) => (
               <li
                 key={c.title}
-                style={{ "--reveal-i": i } as React.CSSProperties}
-                className="reveal-up group relative bg-[#fffcf6] p-4 transition-colors duration-200 hover:bg-brand-50 active:bg-brand-50 sm:p-7"
+                className="group relative bg-[#fffcf6] p-4 transition-colors duration-200 hover:bg-brand-50 sm:p-7"
               >
                 {/* Gold rule slides in on hover */}
                 <span
                   aria-hidden
                   className="bg-gold-gradient absolute inset-x-0 top-0 h-0.5 origin-left scale-x-0 transition-transform duration-300 ease-out group-hover:scale-x-100 group-active:scale-x-100 motion-reduce:transition-none"
                 />
-                <span className="icon-glint relative grid h-9 w-9 place-items-center overflow-hidden rounded-lg border border-brand-300 bg-brand-50 text-brand-700 transition-[color,background-color,border-color,transform] duration-300 group-hover:-translate-y-0.5 group-hover:border-ink group-hover:bg-ink group-hover:text-brand-300 group-active:border-ink group-active:bg-ink group-active:text-brand-300 motion-reduce:transform-none sm:h-11 sm:w-11">
-                  <c.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
-                </span>
-                <p className="mt-3 text-sm font-semibold leading-snug text-ink sm:mt-5 sm:text-base">
-                  {c.title}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-stone-600 sm:mt-1.5 sm:text-sm">
-                  {c.text}
-                </p>
+                <div
+                  style={{ "--reveal-i": i } as React.CSSProperties}
+                  className="reveal-up"
+                >
+                  <span className="icon-glint relative grid h-9 w-9 place-items-center overflow-hidden rounded-lg border border-brand-300 bg-brand-50 text-brand-700 transition-[color,background-color,border-color,transform] duration-300 group-hover:-translate-y-0.5 group-hover:border-ink group-hover:bg-ink group-hover:text-brand-300 group-active:border-ink group-active:bg-ink group-active:text-brand-300 motion-reduce:transform-none sm:h-11 sm:w-11">
+                    <c.icon className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />
+                  </span>
+                  <p className="mt-3 text-sm font-semibold leading-snug text-ink sm:mt-5 sm:text-base">
+                    {c.title}
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-stone-600 sm:mt-1.5 sm:text-sm">
+                    {c.text}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
@@ -585,6 +701,7 @@ export default async function HomePage({
         </section>
 
         {/* For placement cells: one compact black & gold band (same text sizes as the hero) */}
+
         {settings.campusRequestsEnabled && (
           <section
             aria-labelledby="campus-title"
@@ -631,14 +748,18 @@ export default async function HomePage({
 
 function RoleChips({
   roles,
+
   className = "",
 }: {
   roles: string[];
+
   className?: string;
 }) {
   if (!roles.length)
     return <span className="text-sm text-stone-600">Common test</span>;
+
   const shown = roles.slice(0, 3);
+
   return (
     <ul className={`flex max-w-md flex-wrap gap-1.5 ${className}`}>
       {shown.map((r) => (
@@ -649,6 +770,7 @@ function RoleChips({
           {r}
         </li>
       ))}
+
       {roles.length > 3 && (
         <li
           className="rounded-md px-1.5 py-0.5 text-xs font-medium text-stone-500"
