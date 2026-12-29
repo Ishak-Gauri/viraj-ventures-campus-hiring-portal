@@ -8,30 +8,64 @@ import { audit } from "@/lib/audit";
 import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
 import { validateField } from "@/lib/registration-rules";
-import { effectiveExperience, experienceProblem, hasOwnExperience } from "@/lib/eligibility";
+import {
+  effectiveExperience,
+  experienceProblem,
+  hasOwnExperience,
+} from "@/lib/eligibility";
 import { queueRegistrationMail } from "@/lib/mail/notify";
 
 export const dynamic = "force-dynamic";
 
 const norm = (s: string) => s.trim().toLowerCase();
 
+const normalizeRollNumber = (value: string) => {
+  const normalized = value.trim().toUpperCase();
+
+  if (/^\d+$/.test(normalized)) {
+    return normalized.replace(/^0+/, "") || "0";
+  }
+
+  return normalized;
+};
+
 export async function POST(req: Request) {
   try {
     const body = await readJson(req, 32 * 1024);
     const parsed = registrationSchema.safeParse(body);
-    if (!parsed.success) return jsonError(400, "Please correct the highlighted fields.", "VALIDATION", { fields: fieldErrors(parsed.error) });
+    if (!parsed.success)
+      return jsonError(
+        400,
+        "Please correct the highlighted fields.",
+        "VALIDATION",
+        { fields: fieldErrors(parsed.error) },
+      );
     const d = parsed.data;
-
+    const canonicalRollNumber = normalizeRollNumber(d.rollNumber);
     const drive = await prisma.drive.findUnique({
       where: { code: d.driveCode.toLowerCase() },
       include: {
         assessment: { select: { id: true, status: true, version: true } },
-        roles: { include: { assessment: { select: { id: true, status: true, version: true } } } },
+        roles: {
+          include: {
+            assessment: { select: { id: true, status: true, version: true } },
+          },
+        },
       },
     });
-    if (!drive || drive.status !== "OPEN") return jsonError(404, "This recruitment drive is not open for registration.", "DRIVE_CLOSED");
+    if (!drive || drive.status !== "OPEN")
+      return jsonError(
+        404,
+        "This recruitment drive is not open for registration.",
+        "DRIVE_CLOSED",
+      );
     const now = new Date();
-    if (drive.endsAt && now >= drive.endsAt) return jsonError(409, "Registration for this drive has closed.", "DRIVE_CLOSED");
+    if (drive.endsAt && now >= drive.endsAt)
+      return jsonError(
+        409,
+        "Registration for this drive has closed.",
+        "DRIVE_CLOSED",
+      );
 
     // Role-wise tests: the chosen role decides which assessment the candidate takes.
     let assessment = drive.assessment;
@@ -40,12 +74,22 @@ export async function POST(req: Request) {
     if (drive.roles.length) {
       const role = drive.roles.find((r) => r.id === d.roleId);
       chosenRole = role ?? null;
-      if (!role) return jsonError(422, "Please select the job role you are applying for.", "VALIDATION", { fields: { roleId: "Select a role" } });
+      if (!role)
+        return jsonError(
+          422,
+          "Please select the job role you are applying for.",
+          "VALIDATION",
+          { fields: { roleId: "Select a role" } },
+        );
       assessment = role.assessment;
       roleId = role.id;
     }
     if (!assessment || !["PUBLISHED", "ACTIVE"].includes(assessment.status))
-      return jsonError(409, "The assessment for this role is not available yet.", "ASSESSMENT_UNAVAILABLE");
+      return jsonError(
+        409,
+        "The assessment for this role is not available yet.",
+        "ASSESSMENT_UNAVAILABLE",
+      );
     const test = assessment;
 
     // Eligibility (SRD §5.1.1)
@@ -59,40 +103,83 @@ export async function POST(req: Request) {
       const m = validateField("course", d.course);
       if (m) fields.course = m;
     }
-    if (drive.colleges.length && !drive.colleges.some((c) => norm(c) === norm(d.college)))
+    if (
+      drive.colleges.length &&
+      !drive.colleges.some((c) => norm(c) === norm(d.college))
+    )
       fields.college = "Your college is not eligible for this drive.";
-    if (drive.eligibleCourses.length && !drive.eligibleCourses.some((c) => norm(c) === norm(d.course)))
+    if (
+      drive.eligibleCourses.length &&
+      !drive.eligibleCourses.some((c) => norm(c) === norm(d.course))
+    )
       fields.course = "Your course is not eligible for this drive.";
-    if (drive.graduationYears.length && !drive.graduationYears.includes(d.graduationYear))
-      fields.graduationYear = "Your graduation year is not eligible for this drive.";
+    if (
+      drive.graduationYears.length &&
+      !drive.graduationYears.includes(d.graduationYear)
+    )
+      fields.graduationYear =
+        "Your graduation year is not eligible for this drive.";
     // Work experience: the chosen role's own rule when it has one, otherwise the drive's.
     const exp = effectiveExperience(drive, chosenRole);
     const expProblem = experienceProblem(
       d.experienceYears,
       exp.min,
       exp.max,
-      hasOwnExperience(chosenRole) && chosenRole ? `the ${chosenRole.title} role` : "this drive",
+      hasOwnExperience(chosenRole) && chosenRole
+        ? `the ${chosenRole.title} role`
+        : "this drive",
     );
     if (expProblem) fields.experienceYears = expProblem;
-    const custom = (drive.customFields as unknown as DriveCustomField[] | null) ?? [];
+    const custom =
+      (drive.customFields as unknown as DriveCustomField[] | null) ?? [];
     const extra: Record<string, string> = {};
     for (const f of custom) {
       const v = (d.extra[f.key] ?? "").trim();
-      if (f.required && !v) fields[`extra.${f.key}`] = `${f.label} is required.`;
+      if (f.required && !v)
+        fields[`extra.${f.key}`] = `${f.label} is required.`;
       if (v) extra[f.key] = v.slice(0, 500);
     }
-    if (Object.keys(fields).length) return jsonError(422, "You are not eligible or some details are missing.", "INELIGIBLE", { fields });
+    if (Object.keys(fields).length)
+      return jsonError(
+        422,
+        "You are not eligible or some details are missing.",
+        "INELIGIBLE",
+        { fields },
+      );
 
-    // Uniqueness per drive: email, roll number and mobile can each be used only once.
-    const dup = await prisma.candidate.findFirst({
-      where: { driveId: drive.id, OR: [{ email: d.email }, { rollNumber: d.rollNumber }, { mobile: d.mobile }] },
-      select: { email: true, rollNumber: true, mobile: true },
+    const existingCandidates = await prisma.candidate.findMany({
+      where: { driveId: drive.id },
+      select: {
+        email: true,
+        rollNumber: true,
+        mobile: true,
+      },
     });
+
+    const dup = existingCandidates.find(
+      (candidate) =>
+        candidate.email === d.email ||
+        normalizeRollNumber(candidate.rollNumber) === canonicalRollNumber ||
+        candidate.mobile === d.mobile,
+    );
+
     if (dup) {
       const dupFields: Record<string, string> = {};
-      if (dup.email === d.email) dupFields.email = "This email is already registered for this drive.";
-      if (dup.rollNumber === d.rollNumber) dupFields.rollNumber = "This roll number is already registered for this drive.";
-      if (dup.mobile === d.mobile) dupFields.mobile = "This mobile number is already registered for this drive.";
+
+      if (dup.email === d.email) {
+        dupFields.email = "This email is already registered for this drive.";
+      }
+
+      if (normalizeRollNumber(dup.rollNumber) === canonicalRollNumber) {
+        dupFields.rollNumber =
+          "This roll number is already registered for this drive.";
+      }
+
+      if (dup.mobile === d.mobile) {
+        dupFields.mobile =
+          "This mobile number is already registered for this drive.";
+      }
+
       return jsonError(
         409,
         "You are already registered for this drive (one attempt per candidate). Contact the recruitment team if you need help.",
@@ -102,61 +189,94 @@ export async function POST(req: Request) {
     }
 
     const nonce = newNonce();
-    let created: { candidateId: string; attemptId: string; code: string } | null = null;
+    let created: {
+      candidateId: string;
+      attemptId: string;
+      code: string;
+    } | null = null;
     for (let tries = 0; tries < 3 && !created; tries++) {
-    const code = newCandidateCode();
-    try {
-      created = await prisma.$transaction(async (tx) => {
-        const c = await tx.candidate.create({
-          data: {
-            candidateCode: code,
-            driveId: drive.id,
-            roleId,
-            rollNumber: d.rollNumber,
-            fullName: d.fullName,
-            email: d.email,
-            mobile: d.mobile,
-            college: d.college,
-            course: d.course,
-            specialization: d.specialization || null,
-            graduationYear: d.graduationYear,
-            experienceYears: d.experienceYears,
-            extra: extra as Prisma.InputJsonValue,
-            consentAt: now,
-          },
+      const code = newCandidateCode();
+      try {
+        created = await prisma.$transaction(async (tx) => {
+          const c = await tx.candidate.create({
+            data: {
+              candidateCode: code,
+              driveId: drive.id,
+              roleId,
+              rollNumber: canonicalRollNumber,
+              fullName: d.fullName,
+              email: d.email,
+              mobile: d.mobile,
+              college: d.college,
+              course: d.course,
+              specialization: d.specialization || null,
+              graduationYear: d.graduationYear,
+              experienceYears: d.experienceYears,
+              extra: extra as Prisma.InputJsonValue,
+              consentAt: now,
+            },
+          });
+          const a = await tx.attempt.create({
+            data: {
+              candidateId: c.id,
+              assessmentId: test.id,
+              assessmentVersion: test.version,
+              sessionNonce: nonce,
+              ip:
+                req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+                null,
+              userAgent: req.headers.get("user-agent")?.slice(0, 300) ?? null,
+            },
+          });
+          return { candidateId: c.id, attemptId: a.id, code };
         });
-        const a = await tx.attempt.create({
-          data: {
-            candidateId: c.id,
-            assessmentId: test.id,
-            assessmentVersion: test.version,
-            sessionNonce: nonce,
-            ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-            userAgent: req.headers.get("user-agent")?.slice(0, 300) ?? null,
-          },
-        });
-        return { candidateId: c.id, attemptId: a.id, code };
-      });
-    } catch (err) {
-      const target = String((err as { meta?: { target?: unknown } })?.meta?.target ?? "");
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002" && target.includes("candidateCode")) continue;
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-        return jsonError(
-          409,
-          "You are already registered for this drive (one attempt per candidate). Contact the recruitment team if you need help.",
-          "DUPLICATE",
+      } catch (err) {
+        const target = String(
+          (err as { meta?: { target?: unknown } })?.meta?.target ?? "",
         );
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002" &&
+          target.includes("candidateCode")
+        )
+          continue;
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002"
+        ) {
+          return jsonError(
+            409,
+            "You are already registered for this drive (one attempt per candidate). Contact the recruitment team if you need help.",
+            "DUPLICATE",
+          );
+        }
+        throw err;
       }
-      throw err;
     }
-    }
-    if (!created) return jsonError(500, "Could not create your registration. Please try again.", "INTERNAL");
+    if (!created)
+      return jsonError(
+        500,
+        "Could not create your registration. Please try again.",
+        "INTERNAL",
+      );
 
-    await setCandidateSession({ sub: created.candidateId, aid: created.attemptId, nonce });
-    await audit({ type: "CANDIDATE", id: created.candidateId }, "candidate.registered", { type: "Drive", id: drive.id });
+    await setCandidateSession({
+      sub: created.candidateId,
+      aid: created.attemptId,
+      nonce,
+    });
+    await audit(
+      { type: "CANDIDATE", id: created.candidateId },
+      "candidate.registered",
+      { type: "Drive", id: drive.id },
+    );
     await queueRegistrationMail(created.candidateId); // sent by the worker; never blocks registration
 
-    return jsonOk({ ok: true, candidateId: created.code, redirect: "/assessment" });
+    return jsonOk({
+      ok: true,
+      candidateId: created.code,
+      redirect: "/assessment",
+    });
   } catch (err) {
     return handleApiError(err);
   }

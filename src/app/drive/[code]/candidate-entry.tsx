@@ -73,8 +73,20 @@ export function CandidateEntry({
   const expMin = chosen ? (chosen.expMin ?? null) : minExperienceYears;
   const expMax = chosen ? (chosen.expMax ?? null) : maxExperienceYears;
   const expRule = experienceRuleText(expMin, expMax);
-  const rolesDiffer = roles.length > 1 && new Set(roles.map((r) => `${r.expMin}-${r.expMax}`)).size > 1;
+  const rolesDiffer =
+    roles.length > 1 &&
+    new Set(roles.map((r) => `${r.expMin}-${r.expMax}`)).size > 1;
 
+  // Normalize roll numbers by removing leading zeros.
+  function normalizeRollNumber(value: string) {
+    const normalized = value.trim().toUpperCase();
+
+    if (/^\d+$/.test(normalized)) {
+      return normalized.replace(/^0+/, "") || "0";
+    }
+
+    return normalized;
+  }
   // Clear the error when the user edits the corresponding field.
   function clearFieldError(key: string) {
     setErrors((prev) => {
@@ -121,7 +133,8 @@ export function CandidateEntry({
     const names = Array.from(formRef.current?.elements ?? [])
       .map((el) => (el as HTMLInputElement).name)
       .filter(Boolean);
-    const firstError = names.find((n) => errorFields[n]) ?? Object.keys(errorFields)[0];
+    const firstError =
+      names.find((n) => errorFields[n]) ?? Object.keys(errorFields)[0];
 
     if (!firstError) return;
 
@@ -169,11 +182,14 @@ export function CandidateEntry({
       validationErrors.fullName = "Name cannot exceed 120 characters.";
     }
 
-    // Roll number: same shared rule as the server (letters, digits, hyphen; any length up to 50).
+    // Roll number: ignore leading zeros for numeric roll numbers.
+    const canonicalRollNumber = normalizeRollNumber(rollNumber);
+
     const rollMsg = validateField(
       "rollNumber",
-      normalize("rollNumber", rollNumber),
+      normalize("rollNumber", canonicalRollNumber),
     );
+
     if (rollMsg) validationErrors.rollNumber = rollMsg;
 
     // Graduation year
@@ -289,9 +305,7 @@ export function CandidateEntry({
         body: JSON.stringify({
           driveCode,
           roleId: fd.get("roleId") ?? "",
-          rollNumber: String(fd.get("rollNumber") ?? "")
-            .trim()
-            .toUpperCase(),
+          rollNumber: normalizeRollNumber(String(fd.get("rollNumber") ?? "")),
           fullName: String(fd.get("fullName") ?? "").trim(),
           email: String(fd.get("email") ?? "").trim(),
           mobile: String(fd.get("mobile") ?? "").trim(),
@@ -352,10 +366,17 @@ export function CandidateEntry({
   return (
     <div className="overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_28px_56px_-32px_rgba(95,77,49,0.45)]">
       <div className="relative bg-ink bg-[radial-gradient(80%_120%_at_100%_0%,rgba(227,205,166,0.18),transparent_70%)] px-6 py-6 text-white">
-        <div className="bg-gold-gradient absolute inset-x-0 top-0 h-1" aria-hidden />
-        <h2 className="text-xl font-semibold tracking-tight">Register for this drive</h2>
+        <div
+          className="bg-gold-gradient absolute inset-x-0 top-0 h-1"
+          aria-hidden
+        />
+        <h2 className="text-xl font-semibold tracking-tight">
+          Register for this drive
+        </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-          Takes about two minutes. Fields marked <span className="text-brand-300">*</span> are required; one attempt per candidate.
+          Takes about two minutes. Fields marked{" "}
+          <span className="text-brand-300">*</span> are required; one attempt
+          per candidate.
         </p>
       </div>
 
@@ -368,59 +389,61 @@ export function CandidateEntry({
 
         {roles.length > 0 && (
           <FormSection step={step++} title="Job role">
-                <Field
-                  label="Applying for (job role)"
-                  htmlFor="roleId"
-                  required
-                  error={err("roleId")}
-                >
-                  <Select
-                    id="roleId"
-                    name="roleId"
-                    required
-                    value={roleId}
-                    onChange={(e) => {
-                      setRoleId(e.target.value);
-                      clearFieldError("roleId");
-                      clearFieldError("experienceYears");
-                    }}
-                    {...inv("roleId")}
-                  >
-                    <option value="" disabled>
-                      Select the role
-                    </option>
+            <Field
+              label="Applying for (job role)"
+              htmlFor="roleId"
+              required
+              error={err("roleId")}
+            >
+              <Select
+                id="roleId"
+                name="roleId"
+                required
+                value={roleId}
+                onChange={(e) => {
+                  setRoleId(e.target.value);
+                  clearFieldError("roleId");
+                  clearFieldError("experienceYears");
+                }}
+                {...inv("roleId")}
+              >
+                <option value="" disabled>
+                  Select the role
+                </option>
 
-                    {roles.map((r) => {
-                      const rule = rolesDiffer ? experienceRuleText(r.expMin, r.expMax) : null;
-                      return (
-                        <option key={r.id} value={r.id}>
-                          {r.title}
-                          {rule ? ` — ${rule}` : ""}
-                        </option>
-                      );
-                    })}
-                  </Select>
-                </Field>
+                {roles.map((r) => {
+                  const rule = rolesDiffer
+                    ? experienceRuleText(r.expMin, r.expMax)
+                    : null;
+                  return (
+                    <option key={r.id} value={r.id}>
+                      {r.title}
+                      {rule ? ` — ${rule}` : ""}
+                    </option>
+                  );
+                })}
+              </Select>
+            </Field>
           </FormSection>
         )}
 
         <FormSection step={step++} title="Personal details">
-            <Field
-              label="Full name"
-              htmlFor="fullName"
+          <Field
+            label="Full name"
+            htmlFor="fullName"
+            required
+            error={err("fullName")}
+          >
+            <Input
+              id="fullName"
+              name="fullName"
+              autoComplete="name"
               required
-              error={err("fullName")}
-            >
-              <Input
-                id="fullName"
-                name="fullName"
-                autoComplete="name"
-                required
-                maxLength={120}
-                onChange={() => clearFieldError("fullName")}
-                {...inv("fullName")}
-              />
-            </Field>
+              maxLength={120}
+              onChange={() => clearFieldError("fullName")}
+              {...inv("fullName")}
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Email" htmlFor="email" required error={err("email")}>
               <Input
@@ -456,44 +479,49 @@ export function CandidateEntry({
         </FormSection>
 
         <FormSection step={step++} title="Education">
-            <Field
-              label="College / University"
-              htmlFor="college"
-              required
-              error={err("college")}
-            >
-              {colleges.length ? (
-                <Select
-                  id="college"
-                  name="college"
-                  required
-                  defaultValue=""
-                  onChange={() => clearFieldError("college")}
-                  {...inv("college")}
-                >
-                  <option value="" disabled>
-                    Select your college
-                  </option>
+          <Field
+            label="College / University"
+            htmlFor="college"
+            required
+            error={err("college")}
+          >
+            {colleges.length ? (
+              <Select
+                id="college"
+                name="college"
+                required
+                defaultValue=""
+                onChange={() => clearFieldError("college")}
+                {...inv("college")}
+              >
+                <option value="" disabled>
+                  Select your college
+                </option>
 
-                  {colleges.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </Select>
-              ) : (
-                <Input
-                  id="college"
-                  name="college"
-                  required
-                  maxLength={200}
-                  onChange={() => clearFieldError("college")}
-                  {...inv("college")}
-                />
-              )}
-            </Field>
+                {colleges.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input
+                id="college"
+                name="college"
+                required
+                maxLength={200}
+                onChange={() => clearFieldError("college")}
+                {...inv("college")}
+              />
+            )}
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Course" htmlFor="course" required error={err("course")}>
+            <Field
+              label="Course"
+              htmlFor="course"
+              required
+              error={err("course")}
+            >
               {courses.length ? (
                 <Select
                   id="course"
@@ -587,56 +615,61 @@ export function CandidateEntry({
           </div>
         </FormSection>
 
-        <FormSection step={step++} title={customFields.length ? "Experience and other details" : "Experience"}>
-            <Field
-              label="Work experience"
-              htmlFor="experienceYears"
-              required
-              hint={
+        <FormSection
+          step={step++}
+          title={
+            customFields.length ? "Experience and other details" : "Experience"
+          }
+        >
+          <Field
+            label="Work experience"
+            htmlFor="experienceYears"
+            required
+            hint={
               rolesDiffer && !chosen
                 ? "Select your job role first — each role has its own experience rule."
                 : expRule
                   ? `${chosen && rolesDiffer ? `${chosen.title} needs` : "This drive needs"}: ${expRule}`
                   : "Choose Fresher if you have not worked full-time yet."
             }
-              error={err("experienceYears")}
+            error={err("experienceYears")}
+          >
+            <Select
+              id="experienceYears"
+              name="experienceYears"
+              required
+              defaultValue=""
+              onChange={() => clearFieldError("experienceYears")}
+              {...inv("experienceYears")}
             >
-              <Select
-                id="experienceYears"
-                name="experienceYears"
-                required
-                defaultValue=""
-                onChange={() => clearFieldError("experienceYears")}
-                {...inv("experienceYears")}
-              >
-                <option value="" disabled>
-                  Select experience
+              <option value="" disabled>
+                Select experience
+              </option>
+              {EXPERIENCE_LEVELS.map((l) => (
+                <option key={l} value={experienceYears(l)}>
+                  {experienceLabel(l)}
                 </option>
-                {EXPERIENCE_LEVELS.map((l) => (
-                  <option key={l} value={experienceYears(l)}>
-                    {experienceLabel(l)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {customFields.map((f) => (
-              <Field
-                key={f.key}
-                label={f.label}
-                htmlFor={`extra.${f.key}`}
+              ))}
+            </Select>
+          </Field>
+          {customFields.map((f) => (
+            <Field
+              key={f.key}
+              label={f.label}
+              htmlFor={`extra.${f.key}`}
+              required={f.required}
+              error={err(`extra.${f.key}`)}
+            >
+              <Input
+                id={`extra.${f.key}`}
+                name={`extra.${f.key}`}
                 required={f.required}
-                error={err(`extra.${f.key}`)}
-              >
-                <Input
-                  id={`extra.${f.key}`}
-                  name={`extra.${f.key}`}
-                  required={f.required}
-                  maxLength={500}
-                  onChange={() => clearFieldError(`extra.${f.key}`)}
-                  {...inv(`extra.${f.key}`)}
-                />
-              </Field>
-            ))}
+                maxLength={500}
+                onChange={() => clearFieldError(`extra.${f.key}`)}
+                {...inv(`extra.${f.key}`)}
+              />
+            </Field>
+          ))}
         </FormSection>
 
         <div className="space-y-4 px-6 py-6">
@@ -676,11 +709,22 @@ export function CandidateEntry({
 }
 
 /** One titled block of the registration form, separated from the next by a line. */
-function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
+function FormSection({
+  step,
+  title,
+  children,
+}: {
+  step: number;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <fieldset className="border-b border-[#e6d9bf] px-6 pb-6 pt-5">
       <legend className="sr-only">{title}</legend>
-      <p aria-hidden className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-ink">
+      <p
+        aria-hidden
+        className="mb-4 flex items-center gap-3 text-[15px] font-semibold text-ink"
+      >
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold tabular-nums text-brand-300">
           {step}
         </span>

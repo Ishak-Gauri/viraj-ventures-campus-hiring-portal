@@ -93,12 +93,24 @@ export function SettingsForm({
             />
           </Field>
 
-          <Field label="Contact phone" htmlFor="supportPhone">
+          <Field
+            label="Contact number"
+            htmlFor="supportPhone"
+            hint="Enter exactly 10 digits. Number must start with 6, 7, 8 or 9."
+          >
             <Input
               id="supportPhone"
               name="supportPhone"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
+              title="Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9."
               defaultValue={values.supportPhone}
-              placeholder="+91 98765 43210"
+              placeholder="9876543210"
+              onChange={(e) => {
+                e.target.value = e.target.value.replace(/\D/g, "").slice(0, 10);
+              }}
             />
           </Field>
 
@@ -280,7 +292,8 @@ export function SettingsForm({
                   AI question generation
                 </span>
                 <span className="block text-xs leading-relaxed text-slate-500">
-                  "Generate with AI" in role banks (topic or PDF/Word) and "AI fill" in test sections.
+                  "Generate with AI" in role banks (topic or PDF/Word) and "AI
+                  fill" in test sections.
                 </span>
               </span>
             </label>

@@ -131,7 +131,8 @@ export function ExamClient({
   const setLocked = useCallback((v: boolean) => {
     lockedRef.current = v;
     setLockedState(v);
-    if (v && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (v && document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
   }, []);
 
   const pending = useRef(new Map<string, PendingItem>());
@@ -424,10 +425,17 @@ export function ExamClient({
     const readQ = (): Leave[] => {
       try {
         const q = JSON.parse(localStorage.getItem(QKEY) || "[]");
-        const list: Leave[] = Array.isArray(q) ? q.filter((x) => x && typeof x.vid === "string") : [];
+        const list: Leave[] = Array.isArray(q)
+          ? q.filter((x) => x && typeof x.vid === "string")
+          : [];
         const old = localStorage.getItem(OLD_KEY); // a leave stored by the previous version
         if (old) {
-          if (!list.some((x) => x.vid === old)) list.unshift({ vid: old, at: Date.now(), kind: old.startsWith("back-") ? "back" : "switch" });
+          if (!list.some((x) => x.vid === old))
+            list.unshift({
+              vid: old,
+              at: Date.now(),
+              kind: old.startsWith("back-") ? "back" : "switch",
+            });
           localStorage.removeItem(OLD_KEY);
           localStorage.setItem(QKEY, JSON.stringify(list));
         }
@@ -444,7 +452,8 @@ export function ExamClient({
     };
 
     // What the device knows: leaves the server already counted + leaves not yet sent.
-    const allowed = proctor.policy === "WARN" ? Math.max(0, proctor.warnings ?? 0) : 0;
+    const allowed =
+      proctor.policy === "WARN" ? Math.max(0, proctor.warnings ?? 0) : 0;
     const serverCount = { n: proctor.count ?? 0 };
     const enforceLocally = () => {
       const total = serverCount.n + readQ().length;
@@ -496,7 +505,10 @@ export function ExamClient({
     const checkServer = async () => {
       if (done.current) return;
       try {
-        const res = await fetch("/api/attempt/ping", { method: "POST", keepalive: true });
+        const res = await fetch("/api/attempt/ping", {
+          method: "POST",
+          keepalive: true,
+        });
         if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
         if (data && data.ok === false) {
@@ -545,7 +557,11 @@ export function ExamClient({
       if (Date.now() - mountedAt.current < 3000) return; // page just loaded
       if (Date.now() - lastViolation.current < 4000) return; // one event per leave (blur + hidden fire together)
       lastViolation.current = Date.now();
-      const leave: Leave = { vid: (kind === "back" ? "back-" : "") + newId(), at: Date.now(), kind };
+      const leave: Leave = {
+        vid: (kind === "back" ? "back-" : "") + newId(),
+        at: Date.now(),
+        kind,
+      };
       writeQ([...readQ(), leave]);
       // Act on the device straight away — the server may be unreachable right now.
       enforceLocally();
@@ -880,7 +896,9 @@ export function ExamClient({
         >
           <div
             className="bg-gold-gradient h-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
-            style={{ width: `${counts.total ? (counts.answered / counts.total) * 100 : 0}%` }}
+            style={{
+              width: `${counts.total ? (counts.answered / counts.total) * 100 : 0}%`,
+            }}
           />
         </div>
         {(!online || saveState === "offline") && (
@@ -893,17 +911,100 @@ export function ExamClient({
       </header>
 
       {proctor.rule && (
-        <div role="note" className="attention-once border-b border-red-200 bg-red-50">
-          <div className={`${CONTAINER} flex items-start gap-3 py-2 text-xs font-medium text-red-900 sm:items-center`}>
-            <span className="flex shrink-0 items-center gap-2 rounded-full bg-red-600 px-2.5 py-0.5 font-semibold text-white">
+        <div
+          role="note"
+          className="attention-once overflow-hidden border-b border-red-200 bg-red-50"
+        >
+          <div className={`${CONTAINER} flex items-center gap-3 py-2`}>
+            {/* Fixed Live Monitoring Badge */}
+            <span className="flex shrink-0 items-center gap-2 rounded-full bg-red-600 px-2.5 py-1 text-xs font-semibold text-white">
               <span className="relative flex h-2 w-2" aria-hidden>
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75 motion-reduce:animate-none" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
               </span>
               Live monitoring
             </span>
-            <span className="leading-relaxed">{proctor.rule}</span>
+
+            {/* Warning Message */}
+            <div className="min-w-0 flex-1 overflow-hidden">
+              {/* Desktop: Static Text */}
+              <p className="proctor-static text-xs leading-relaxed text-red-900">
+                {proctor.rule}
+              </p>
+
+              {/* Mobile + Tablet + iPad: Scrolling Text */}
+              <div className="proctor-marquee-container w-full overflow-hidden">
+                <div className="proctor-marquee-track">
+                  <span>{proctor.rule}</span>
+                  <span aria-hidden="true">{proctor.rule}</span>
+                </div>
+              </div>
+            </div>
           </div>
+
+          <style jsx>{`
+            .proctor-static {
+              display: none;
+            }
+
+            .proctor-marquee-container {
+              display: block;
+            }
+
+            .proctor-marquee-track {
+              display: flex;
+              width: max-content;
+              animation: proctor-marquee 45s linear infinite;
+              will-change: transform;
+            }
+
+            .proctor-marquee-track span {
+              flex-shrink: 0;
+              padding-right: 48px;
+              white-space: nowrap;
+              font-size: 12px;
+              line-height: 1.6;
+              font-weight: 500;
+              color: #7f1d1d;
+            }
+
+            @keyframes proctor-marquee {
+              from {
+                transform: translateX(0);
+              }
+              to {
+                transform: translateX(-50%);
+              }
+            }
+
+            /* Only large desktop screens show static text */
+            @media (min-width: 1440px) {
+              .proctor-static {
+                display: block;
+              }
+
+              .proctor-marquee-container {
+                display: none;
+              }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              .proctor-marquee-track {
+                animation: none;
+                display: block;
+                width: 100%;
+              }
+
+              .proctor-marquee-track span {
+                white-space: normal;
+                display: block;
+              }
+
+              .proctor-marquee-track span[aria-hidden="true"] {
+                display: none;
+              }
+            }
+          `}</style>
         </div>
       )}
 
@@ -949,7 +1050,9 @@ export function ExamClient({
                 <span id="q-title" className="block font-semibold text-ink">
                   Question {idx + 1} of {questions.length}
                 </span>
-                <span className="block text-xs text-stone-500">{current.sectionTitle}</span>
+                <span className="block text-xs text-stone-500">
+                  {current.sectionTitle}
+                </span>
               </span>
             </div>
             <div className="flex items-center gap-2 text-xs">
@@ -1083,9 +1186,12 @@ export function ExamClient({
           <div className="space-y-4 lg:sticky lg:top-24">
             <div className="overflow-hidden rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] shadow-[0_1px_2px_rgba(95,77,49,0.06),0_16px_40px_-28px_rgba(95,77,49,0.35)]">
               <div className="flex items-baseline justify-between gap-3 border-b border-[#e6d9bf] px-5 py-4">
-                <p className="text-base font-semibold tracking-tight text-ink">Question palette</p>
+                <p className="text-base font-semibold tracking-tight text-ink">
+                  Question palette
+                </p>
                 <p className="text-xs tabular-nums text-stone-500">
-                  <b className="font-semibold text-ink">{counts.answered}</b> of {counts.total} answered
+                  <b className="font-semibold text-ink">{counts.answered}</b> of{" "}
+                  {counts.total} answered
                 </p>
               </div>
               <div className="p-5">{palette}</div>
@@ -1281,17 +1387,22 @@ export function ExamClient({
           aria-labelledby="exam-locked-title"
         >
           <div className="max-w-md text-center">
-            <AlertTriangle className="mx-auto h-10 w-10 text-red-400" aria-hidden />
+            <AlertTriangle
+              className="mx-auto h-10 w-10 text-red-400"
+              aria-hidden
+            />
             <h2 id="exam-locked-title" className="mt-4 text-xl font-semibold">
               Your test has been stopped
             </h2>
             <p className="mt-2 text-sm text-slate-300">
-              You left the test window. Under this test&apos;s rules your test is submitted and you
-              cannot answer any more questions.
+              You left the test window. Under this test&apos;s rules your test
+              is submitted and you cannot answer any more questions.
             </p>
             <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm text-brand-300">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-              {online ? "Submitting your test…" : "Waiting for the internet — your test will be submitted as soon as you are back online."}
+              {online
+                ? "Submitting your test…"
+                : "Waiting for the internet — your test will be submitted as soon as you are back online."}
             </p>
           </div>
         </div>
@@ -1502,7 +1613,8 @@ function Palette({
                         : q.status === "NOT_ANSWERED"
                           ? "border-red-300 bg-red-50 text-red-700"
                           : "border-[#dccdaf] bg-[#fffdf9] text-stone-600 hover:border-brand-600 hover:bg-brand-50",
-                    i === currentIdx && "ring-2 ring-ink ring-offset-2 ring-offset-[#fffcf6]",
+                    i === currentIdx &&
+                      "ring-2 ring-ink ring-offset-2 ring-offset-[#fffcf6]",
                   )}
                 >
                   {i + 1}
