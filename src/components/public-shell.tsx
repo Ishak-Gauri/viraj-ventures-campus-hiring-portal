@@ -296,9 +296,13 @@ export async function PublicShell({
               xl:pb-0
             "
           >
-            <div className="w-fit max-w-full min-w-0 overflow-hidden">
+            <Link
+              href="/"
+              aria-label={`${s.companyName} campus recruitment home`}
+              className="inline-block w-fit max-w-full min-w-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+            >
               <BrandMark />
-            </div>
+            </Link>
 
             <p className="mt-4 w-full max-w-sm break-words text-sm leading-relaxed text-slate-400 sm:mt-5">
               Online registration and assessment for {s.companyName} campus
