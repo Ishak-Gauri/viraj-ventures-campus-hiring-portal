@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { assessmentIdFromParam } from "@/lib/assessment-slug";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
@@ -11,7 +12,7 @@ export const metadata = { title: "Edit test settings" };
 /** Test settings on their own page: role, title, time, pass marks, instructions, shuffling. */
 export default async function EditAssessmentPage({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff("assessments.manage");
-  const { id } = await params;
+  const id = await assessmentIdFromParam((await params).id, "/edit");
   const a = await prisma.assessment.findUnique({ where: { id }, include: { jobRole: { select: { id: true, name: true } } } });
   if (!a) notFound();
   const editable = a.status === "DRAFT" || a.status === "REVIEW";
@@ -19,7 +20,7 @@ export default async function EditAssessmentPage({ params }: { params: Promise<{
     <>
       <PageHeader
         title="Test settings"
-        breadcrumb={<Link href={`/console/assessments/${a.id}`}>{a.title}</Link>}
+        breadcrumb={<Link href={`/console/assessments/${a.slug ?? a.id}`}>{a.title}</Link>}
         description={
           editable
             ? "Change the job role, title, time, pass marks and instructions. Sections and questions are on the test page."

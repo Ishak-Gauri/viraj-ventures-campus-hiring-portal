@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { assessmentIdFromParam } from "@/lib/assessment-slug";
 import { notFound } from "next/navigation";
 import type { Difficulty, Prisma, QuestionType } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -24,11 +25,12 @@ export default async function PoolPage({
   searchParams: Promise<{ q?: string; subject?: string; type?: string; difficulty?: string; page?: string }>;
 }) {
   await requireStaff("assessments.manage");
-  const { id, sectionId } = await params;
+  const { sectionId } = await params;
+  const id = await assessmentIdFromParam((await params).id, `/pool/${sectionId}`);
   const sp = await searchParams;
   const section = await prisma.section.findFirst({
     where: { id: sectionId, assessmentId: id },
-    include: { assessment: { select: { title: true, jobRoleId: true, jobRole: { select: { name: true } } } }, pool: { select: { questionId: true } } },
+    include: { assessment: { select: { title: true, slug: true, jobRoleId: true, jobRole: { select: { name: true } } } }, pool: { select: { questionId: true } } },
   });
   if (!section) notFound();
 
@@ -52,7 +54,7 @@ export default async function PoolPage({
     <>
       <PageHeader
         title={`Add questions to “${section.title}”`}
-        breadcrumb={<Link href={`/console/assessments/${id}#section-${sectionId}`}>{section.assessment.title}</Link>}
+        breadcrumb={<Link href={`/console/assessments/${section.assessment.slug ?? id}#section-${sectionId}`}>{section.assessment.title}</Link>}
         description={section.assessment.jobRole ? `Showing approved questions from the “${section.assessment.jobRole.name}” bank only.` : "Assign a job role to this assessment first — questions are added only from that role\u2019s bank."}
       />
       <Card className="mb-4 p-4">

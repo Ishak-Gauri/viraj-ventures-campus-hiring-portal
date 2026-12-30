@@ -145,7 +145,7 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                   <TR key={a.id}>
                     <TD className="text-center tabular-nums text-slate-500">{(page - 1) * PAGE_SIZE + i + 1}</TD>
                     <TD>
-                      <Link href={`/console/assessments/${a.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{a.title}</Link>
+                      <Link href={`/console/assessments/${a.slug ?? a.id}`} className="font-semibold text-slate-900 hover:text-brand-700">{a.title}</Link>
                       <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                         <span>Version {a.version}</span>
                         <span aria-hidden>·</span>
@@ -185,6 +185,7 @@ export default async function AssessmentsPage({ searchParams }: { searchParams: 
                         <AddToDriveButton action={addPaperToDrive.bind(null, a.id)} assessmentId={a.id} paperTitle={a.title} canAdd={live} />
                         <PaperIcons
                           id={a.id}
+                          slug={a.slug ?? a.id}
                           title={a.title}
                           status={a.status}
                           editable={editable}
@@ -209,12 +210,15 @@ const ICON = "grid h-8 w-8 place-items-center rounded-md text-slate-500 transiti
 /** Row actions as icon buttons with tooltips (no dropdown, so nothing gets clipped inside the scrolling table). */
 function PaperIcons({
   id,
+  slug,
   title,
   status,
   editable,
   deletable,
 }: {
   id: string;
+  /** Readable address part (falls back to the id). */
+  slug: string;
   title: string;
   status: AssessmentStatus;
   editable: boolean;
@@ -224,7 +228,7 @@ function PaperIcons({
   return (
     <>
       {editable ? (
-        <Link href={`/console/assessments/${id}`} className={`${ICON} hover:bg-emerald-50 hover:text-emerald-700`} title="Draft — open to check and publish" aria-label={`Publish ${title}`}>
+        <Link href={`/console/assessments/${slug}`} className={`${ICON} hover:bg-emerald-50 hover:text-emerald-700`} title="Draft — open to check and publish" aria-label={`Publish ${title}`}>
           <Power className="h-4 w-4" />
         </Link>
       ) : live ? (
@@ -244,10 +248,10 @@ function PaperIcons({
           </button>
         </form>
       )}
-      <Link href={`/console/assessments/${id}${editable ? "" : "/edit"}`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title={editable ? "Edit sections and questions" : "Edit details"} aria-label={`Edit ${title}`}>
+      <Link href={`/console/assessments/${slug}${editable ? "" : "/edit"}`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title={editable ? "Edit sections and questions" : "Edit details"} aria-label={`Edit ${title}`}>
         <PenLine className="h-4 w-4" />
       </Link>
-      <Link href={`/console/assessments/${id}/preview`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title="Preview as a student" aria-label={`Preview ${title}`}>
+      <Link href={`/console/assessments/${slug}/preview`} className={`${ICON} hover:bg-slate-100 hover:text-slate-900`} title="Preview as a student" aria-label={`Preview ${title}`}>
         <Eye className="h-4 w-4" />
       </Link>
       <form action={newVersion.bind(null, id)}>
