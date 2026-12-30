@@ -1,6 +1,6 @@
 // Campus drive request from a college placement coordinator.
 // Pure validation (no database) so the public form, the server action and tests share one set of rules.
-import { cleanExtra, normalize, validateField } from "./registration-rules";
+import { cleanExtra, normalize, tidyName, validateField } from "./registration-rules";
 
 export const CAMPUS_MODES = [
   { value: "ON_CAMPUS", label: "On campus (we visit the college)" },
@@ -13,6 +13,8 @@ export const CAMPUS_STATUSES = [
   { value: "CONTACTED", label: "Contacted", tone: "violet" },
   { value: "SCHEDULED", label: "Drive scheduled", tone: "green" },
   { value: "CLOSED", label: "Closed", tone: "slate" },
+  // Choosing this e-mails the coordinator that the request was not accepted.
+  { value: "DECLINED", label: "Not accepted", tone: "red" },
 ] as const;
 export type CampusStatus = (typeof CAMPUS_STATUSES)[number]["value"];
 
@@ -71,7 +73,7 @@ export function validateCampusRequest(
   const e: Partial<Record<CampusField, string>> = {};
   const get = (k: CampusField, max = 120) => text(raw[k], max);
 
-  const collegeName = get("collegeName", 160);
+  const collegeName = tidyName(get("collegeName", 160)); // "QUANTUM" / "qUantum" → "Quantum"
   const collegeErr = validateField(
     "college",
     normalize("college", collegeName),

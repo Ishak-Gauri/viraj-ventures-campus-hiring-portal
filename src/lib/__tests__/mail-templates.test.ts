@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { campusDriveLiveEmail, esc, parseEmails, registrationEmail, submissionEmail, teamDriveReportEmail, teamResultEmail } from "../mail/templates";
+import { campusDeclinedEmail, campusDriveLiveEmail, esc, parseEmails, registrationEmail, submissionEmail, teamDriveReportEmail, teamResultEmail } from "../mail/templates";
 import { driveAnalytics } from "../drive-analytics";
 
 const b = { company: "Viraaj Ventures", supportName: "Recruitment Team", supportEmail: "hr@example.com", appUrl: "https://x.test" };
@@ -127,4 +127,18 @@ test("campus drive live mail: link, dates, roles, forwardable message, and HTML 
   const again = campusDriveLiveEmail(b, { ...{ coordinatorName: "A", collegeName: "C", reference: "R", driveName: "D", driveUrl: "u", opensAt: null, closesAt: null, roles: [], courses: [], years: [], experience: null, about: null }, resend: true });
   assert.match(again.subject, /^Drive details/);
   assert.match(again.text, /Courses: All courses/);
+});
+
+test("campus request not accepted / drive cancelled e-mails", () => {
+  const base = { coordinatorName: "Dr. Neha Sharma", collegeName: "Quantum <University>", reference: "AB12CD" };
+  const no = campusDeclinedEmail(b, { ...base, kind: "request" });
+  assert.match(no.subject, /not accepted/i);
+  assert.match(no.subject, /AB12CD/);
+  assert.match(no.html, /Dear Neha/);
+  assert.match(no.html, /Quantum &lt;University&gt;/); // escaped
+  assert.match(no.text, /has not been accepted/);
+  const cancelled = campusDeclinedEmail(b, { ...base, kind: "drive", driveName: "Quantum Campus Drive 2027" });
+  assert.match(cancelled.subject, /cancelled/i);
+  assert.match(cancelled.html, /Quantum Campus Drive 2027/);
+  assert.match(cancelled.text, /registration link no longer works/);
 });

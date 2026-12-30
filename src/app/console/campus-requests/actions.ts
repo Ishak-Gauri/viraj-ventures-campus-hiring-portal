@@ -36,6 +36,8 @@ export async function updateCampusRequest(id: string, fd: FormData) {
     where: { id },
     data: { status: next, adminNote: note || null },
   });
+  // "Not accepted" → the coordinator is told by e-mail (once; the private note is never sent).
+  if (next === "DECLINED" && before.status !== "DECLINED") await mailDeclined(id, "request");
   await audit(
     { type: "STAFF", id: user.id },
     "campus_request.updated",
@@ -45,13 +47,34 @@ export async function updateCampusRequest(id: string, fd: FormData) {
   revalidatePath("/console/campus-requests");
 }
 
+/** E-mail the coordinator that the request was not accepted / the drive was cancelled. */
+async function mailDeclined(id: string, kind: "request" | "drive", driveName?: string | null) {
+  const r = await prisma.campusRequest.findUnique({
+    where: { id },
+    select: { id: true, email: true, coordinatorName: true, collegeName: true },
+  });
+  if (!r) return;
+  const { queueCampusDeclinedMail } = await import("@/lib/mail/notify");
+  await queueCampusDeclinedMail({
+    to: r.email,
+    coordinatorName: r.coordinatorName,
+    collegeName: r.collegeName,
+    reference: r.id.slice(-6).toUpperCase(),
+    kind,
+    driveName: driveName ?? null,
+  });
+}
+
 export async function deleteCampusRequest(id: string) {
   const user = await requireStaff("drives.manage");
   const r = await prisma.campusRequest.findUnique({
     where: { id },
-    select: { collegeName: true },
+    select: { collegeName: true, status: true, driveId: true },
   });
   if (!r) return;
+  // Deleting a request that never got a drive = it was not accepted: tell the college before the row goes.
+  // (Already "Not accepted" → mail went out then. Closed / scheduled → nothing to decline.)
+  if (!r.driveId && (r.status === "NEW" || r.status === "CONTACTED")) await mailDeclined(id, "request");
   await prisma.campusRequest.delete({ where: { id } });
   await audit(
     { type: "STAFF", id: user.id },

@@ -175,3 +175,33 @@ export function cleanExtra(v: string): string {
     String(v ?? "").replace(/[\u0000-\u001f\u007f<>]/g, ""),
   ).slice(0, 500);
 }
+
+const SMALL_WORDS = new Set(["of", "and", "for", "the", "in", "at", "on", "to", "de"]);
+
+/**
+ * One spelling for a college / institute name, however it was typed:
+ * "QUANTUM UNIVERSITY", "quantum university", "qUantum University" → "Quantum University".
+ * Short all-capital words stay as typed (IIT, NIT, SRM, KIIT), so do names like "McGill";
+ * "of / and / for / the …" stay small inside the name ("University of Delhi").
+ */
+export function tidyName(raw: string): string {
+  const words = collapse(String(raw ?? "")).split(" ").filter(Boolean);
+  return words
+    .map((w, i) => {
+      const letters = w.replace(/[^\p{L}]/gu, "");
+      if (!letters) return w; // numbers, "&", "-"
+      if (i > 0 && SMALL_WORDS.has(w.toLowerCase())) return w.toLowerCase();
+      const shortForm = /^\p{L}+\.$/u.test(w); // "ST." / "DR." → "St." / "Dr."
+      if (!shortForm && letters.length >= 2 && letters.length <= 4 && letters === letters.toUpperCase()) return w; // IIT, NIT, SRM, G.L.
+      if (/^\p{Lu}/u.test(w) && /\p{Ll}/u.test(w) && /\p{Ll}\p{Lu}/u.test(w)) return w; // McGill, DePaul
+      return w
+        .split(/([-'’.])/)
+        .map((part) => (part.length > 1 || /\p{L}/u.test(part) ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : part))
+        .join("")
+        .replace(/(['’])S\b/g, "$1s"); // Xavier's, not Xavier'S
+    })
+    .join(" ");
+}
+
+/** Same name for comparing: case, extra spaces and full stops do not matter. */
+export const nameKey = (s: string) => collapse(String(s ?? "")).toLowerCase().replace(/[.]/g, "");

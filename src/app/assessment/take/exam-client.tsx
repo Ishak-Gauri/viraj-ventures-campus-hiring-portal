@@ -417,7 +417,7 @@ export function ExamClient({
     // and the server counts each id only once.
     const OLD_KEY = `cr:viol:${initial.attemptId}`;
     const QKEY = `cr:vq:${initial.attemptId}`;
-    type Leave = { vid: string; at: number; kind: "switch" | "back" };
+    type Leave = { vid: string; at: number; kind: "switch" | "back" | "reopen" };
     const newId = () =>
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -626,10 +626,28 @@ export function ExamClient({
     const onBack = () => trigger(false, "back");
     window.addEventListener("exam:back", onBack);
     // A leave stored before a reload / the browser discarding the tab (common on phones).
+    // Opened in a NEW tab or window (the test was closed and opened again from a copied link)?
+    // This tab remembers the test in sessionStorage — a refresh keeps it, a new tab / window does not.
+    // The Start button marks the tab that starts the test, so the first open is never counted.
+    const TAB_KEY = `cr:tab:${initial.attemptId}`;
+    let reopened = false;
+    try {
+      if (!sessionStorage.getItem(TAB_KEY)) {
+        const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
+        if (sessionStorage.getItem("cr:tab:fresh")) sessionStorage.removeItem("cr:tab:fresh");
+        else if (nav?.type !== "reload") reopened = true;
+        sessionStorage.setItem(TAB_KEY, "1");
+      }
+    } catch {}
+    if (reopened && !done.current) {
+      lastViolation.current = Date.now();
+      writeQ([...readQ(), { vid: `reopen-${newId()}`, at: Date.now(), kind: "reopen" }]);
+    }
+
     const startup = setTimeout(() => {
       enforceLocally(); // queued leaves from before a reload lock the page again at once
       void reconcile();
-    }, 1500);
+    }, reopened ? 0 : 1500);
     // Heartbeat while the page is open and visible: lets the server notice a closed test page.
     const ping = () => {
       if (done.current || document.visibilityState !== "visible") return;

@@ -2,7 +2,7 @@
 export const site = {
   company: process.env.COMPANY_NAME || "Viraaj Ventures",
   product: "Campus Recruitment",
-  logo: "/images/logo-viraj-ventures.webp",
+  logo: "/images/logo-viraj-ventures.svg", // vector: stays sharp on every screen
   favicon: "/images/favicon.jpeg",
   supportName: process.env.SUPPORT_NAME || "Recruitment Team",
   supportEmail: process.env.SUPPORT_EMAIL || "",

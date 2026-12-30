@@ -14,6 +14,15 @@ export type JobPayloads = {
   "mail.driveReport": { driveId: string; to: string[] };
   "mail.campusRequest": { requestId: string; who: "team" | "coordinator" };
   "mail.campusDriveLive": { requestId: string; resend?: boolean };
+  /** Self-contained: the request or drive may already be deleted when the worker sends it. */
+  "mail.campusDeclined": {
+    to: string;
+    coordinatorName: string;
+    collegeName: string;
+    reference: string;
+    kind: "request" | "drive";
+    driveName?: string | null;
+  };
 };
 export type JobType = keyof JobPayloads;
 

@@ -15,6 +15,7 @@ import { modeLabel } from "../campus-request";
 import { htmlToText } from "../rich-html";
 import { experienceRuleText } from "../eligibility";
 import {
+  campusDeclinedEmail,
   campusDriveLiveEmail,
   campusRequestAckEmail,
   campusRequestTeamEmail,
@@ -422,6 +423,40 @@ export async function queueCampusDriveLiveMail(driveId: string) {
         },
       );
     }
+  });
+}
+
+// ─── Campus request not accepted / campus drive cancelled ──────────────────────
+
+type CampusDeclinedJob = {
+  to: string;
+  coordinatorName: string;
+  collegeName: string;
+  reference: string;
+  kind: "request" | "drive";
+  driveName?: string | null;
+};
+
+/**
+ * Tell the college coordinator that their request was not accepted (status "Not accepted", or the
+ * request was deleted before any drive) or that the drive made for them was deleted.
+ * The job carries everything it needs, because the request / drive may already be gone.
+ */
+export async function queueCampusDeclinedMail(p: CampusDeclinedJob) {
+  if (!p.to) return;
+  await safeEnqueue(() =>
+    enqueue("mail.campusDeclined", p, {
+      dedupeKey: `mail:campus-declined:${p.kind}:${p.reference}:${p.to.toLowerCase()}`,
+      maxAttempts: 6,
+    }),
+  );
+}
+
+export async function sendCampusDeclinedMail(p: CampusDeclinedJob) {
+  if (!mailConfigured()) return;
+  const s = await getSettings();
+  await sendMail(p.to, campusDeclinedEmail(brand(s), p), {
+    tag: p.kind === "drive" ? "campus-drive-cancelled" : "campus-request-declined",
   });
 }
 
