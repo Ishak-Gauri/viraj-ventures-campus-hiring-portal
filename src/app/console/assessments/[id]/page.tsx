@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { assessmentIdFromParam } from "@/lib/assessment-slug";
 import { notFound } from "next/navigation";
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronRight, CopyPlus, Eye, Lock, Plus, Rocket, Send, Settings2, Trash2, Undo2, XCircle } from "lucide-react";
 import { prisma } from "@/lib/db";
@@ -32,7 +33,7 @@ export const metadata = { title: "Test paper" };
 
 export default async function AssessmentPage({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff("assessments.manage");
-  const { id } = await params;
+  const id = await assessmentIdFromParam((await params).id); // readable slug, or the old id → redirect
   const a = await prisma.assessment.findUnique({
     where: { id },
     include: {
@@ -83,10 +84,10 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
         }
         actions={
           <>
-            <LinkButton href={`/console/assessments/${a.id}/edit`} variant="outline">
+            <LinkButton href={`/console/assessments/${a.slug ?? a.id}/edit`} variant="outline">
               <Settings2 className="h-4 w-4" /> {editable ? "Edit test settings" : "View settings"}
             </LinkButton>
-            <LinkButton href={`/console/assessments/${a.id}/preview`} variant="outline">
+            <LinkButton href={`/console/assessments/${a.slug ?? a.id}/preview`} variant="outline">
               <Eye className="h-4 w-4" /> Preview
             </LinkButton>
             {a.status === "DRAFT" && (
@@ -334,7 +335,7 @@ export default async function AssessmentPage({ params }: { params: Promise<{ id:
                           <LinkButton href={`/console/questions/new?section=${s.id}`} size="sm" variant="outline">
                             <Plus className="h-4 w-4" /> Write a question
                           </LinkButton>
-                          <LinkButton href={`/console/assessments/${a.id}/pool/${s.id}`} size="sm" variant="outline">
+                          <LinkButton href={`/console/assessments/${a.slug ?? a.id}/pool/${s.id}`} size="sm" variant="outline">
                             <Plus className="h-4 w-4" /> Add from bank
                           </LinkButton>
                         </div>

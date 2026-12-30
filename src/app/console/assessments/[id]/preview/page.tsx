@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { assessmentIdFromParam } from "@/lib/assessment-slug";
 import { notFound } from "next/navigation";
 import { Shuffle } from "lucide-react";
 import { requireStaff } from "@/lib/auth";
@@ -20,9 +21,9 @@ type PQ = Omit<Question, "options"> & { options: QuestionOption[] };
 
 export default async function PreviewPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   await requireStaff("assessments.manage");
-  const { id } = await params;
   const variant = Math.max(1, Number((await searchParams).v) || 1);
-  const a = await prisma.assessment.findUnique({ where: { id }, select: { title: true } });
+  const id = await assessmentIdFromParam((await params).id, `/preview${variant > 1 ? `?v=${variant}` : ""}`);
+  const a = await prisma.assessment.findUnique({ where: { id }, select: { title: true, slug: true } });
   if (!a) notFound();
 
   const bp = await loadBlueprint(id, { fresh: true });
@@ -43,7 +44,7 @@ export default async function PreviewPage({ params, searchParams }: { params: Pr
     <>
       <PageHeader
         title={`Preview — sample candidate #${variant}`}
-        breadcrumb={<Link href={`/console/assessments/${id}`}>{a.title}</Link>}
+        breadcrumb={<Link href={`/console/assessments/${a.slug ?? id}`}>{a.title}</Link>}
         description={`Shows exactly what a candidate would receive (with answer keys for you). ${set.length} questions · ${total} marks · ${bp.durationMinutes} min. No candidate data is created.`}
         actions={
           <LinkButton href={`?v=${variant + 1}`} variant="outline">

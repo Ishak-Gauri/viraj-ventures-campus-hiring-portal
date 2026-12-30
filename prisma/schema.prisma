@@ -216,6 +216,8 @@ model DriveRole {
 model Assessment {
   id                    String           @id @default(cuid())
   title                 String
+  // Readable address in the console: /console/assessments/{slug} (title + "-v2" for later versions)
+  slug                  String?          @unique
   jobRoleId             String?
   jobRole               JobRole?         @relation(fields: [jobRoleId], references: [id])
   description           String?

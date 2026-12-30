@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { uniqueAssessmentSlug } from "@/lib/assessment-slug";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -98,14 +99,20 @@ export async function updateAssessment(id: string, _: ActionState, fd: FormData)
   if (!parsed.success) return { error: "Please fix the highlighted fields.", fields: fieldErrors(parsed.error) };
   parsed.data.title = cleanName(parsed.data.title);
   // Renamed? The new name must not belong to another test. (Keeping the name is always fine: versions share it.)
-  const current = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { title: true } });
+  const current = await prisma.assessment.findUniqueOrThrow({ where: { id }, select: { title: true, version: true } });
   if (current.title.toLowerCase() !== parsed.data.title.toLowerCase() && (await titleTaken(parsed.data.title, [id])))
     return { error: TITLE_TAKEN, fields: { title: "Name already used" } };
   // The form no longer has the staff note / extra instructions fields: keep whatever is saved.
   const { description, instructions, ...rest } = parsed.data;
   await prisma.assessment.update({
     where: { id },
-    data: { ...rest, ...(fd.has("description") ? { description } : {}), ...(fd.has("instructions") ? { instructions } : {}) },
+    data: {
+      ...rest,
+      ...(fd.has("description") ? { description } : {}),
+      ...(fd.has("instructions") ? { instructions } : {}),
+      // Renamed → the readable address follows the new name.
+      ...(current.title !== parsed.data.title ? { slug: await uniqueAssessmentSlug(parsed.data.title, current.version, id) } : {}),
+    },
   });
   await audit({ type: "STAFF", id: user.id }, "assessment.updated", { type: "Assessment", id });
   revalidatePath(`/console/assessments/${id}`);
