@@ -32,8 +32,16 @@ export async function POST(req: Request) {
     // copied link). It counts like closing the test — once: if the server already counted this
     // absence when the page loaded (closed for 45 s+), it is not counted twice.
     if (vid?.startsWith("reopen-")) {
+      // Only the server's own "page was closed" count from this page load is the same absence.
+      // A tab switch / warning just before (e.g. the warning box still open) is a different leave and
+      // must not hide this one.
       const recent = await prisma.auditLog.findFirst({
-        where: { action: "proctor.tab_switch", targetId: c.aid, createdAt: { gte: new Date(Date.now() - 90_000) } },
+        where: {
+          action: "proctor.tab_switch",
+          targetId: c.aid,
+          createdAt: { gte: new Date(Date.now() - 90_000) },
+          metadata: { path: ["vid"], string_starts_with: "closed-" },
+        },
         select: { id: true },
       });
       if (recent) {
