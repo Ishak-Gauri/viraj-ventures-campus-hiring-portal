@@ -268,7 +268,7 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
         {/* Right column: the start panel */}
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
-          <StartPanel paths={paths} editHref={editHref} />
+          <StartPanel paths={paths} />
 
         </aside>
       </div>
