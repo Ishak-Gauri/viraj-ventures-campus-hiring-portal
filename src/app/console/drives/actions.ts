@@ -623,6 +623,25 @@ export async function setDriveStatus(
   revalidatePath("/console/links");
 }
 
+/** Coordinators who were told about this drive (or whose request shows it scheduled) get a "drive cancelled" e-mail. */
+async function mailDriveCancelled(driveId: string, driveName: string) {
+  const reqs = await prisma.campusRequest.findMany({
+    where: { driveId, OR: [{ driveMailSentAt: { not: null } }, { status: "SCHEDULED" }] },
+    select: { id: true, email: true, coordinatorName: true, collegeName: true },
+  });
+  if (!reqs.length) return;
+  const { queueCampusDeclinedMail } = await import("@/lib/mail/notify");
+  for (const r of reqs)
+    await queueCampusDeclinedMail({
+      to: r.email,
+      coordinatorName: r.coordinatorName,
+      collegeName: r.collegeName,
+      reference: r.id.slice(-6).toUpperCase(),
+      kind: "drive",
+      driveName,
+    });
+}
+
 export async function deleteDrive(id: string) {
   const user = await requireStaff("drives.manage");
   const d = await prisma.drive.findUniqueOrThrow({
@@ -633,6 +652,7 @@ export async function deleteDrive(id: string) {
     throw new Error(
       "Candidates have registered for this drive. Archive it instead.",
     );
+  await mailDriveCancelled(id, d.name);
   await prisma.campusRequest.updateMany({
     where: { driveId: id },
     data: { driveId: null, status: "CONTACTED" },
@@ -690,6 +710,7 @@ export async function deleteDriveWithCandidates(id: string) {
     where: { id },
     select: { name: true, _count: { select: { candidates: true } } },
   });
+  await mailDriveCancelled(id, d.name);
   await prisma.campusRequest.updateMany({
     where: { driveId: id },
     data: { driveId: null, status: "CONTACTED" },

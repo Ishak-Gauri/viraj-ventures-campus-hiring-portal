@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, PencilLine, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, FormAlert } from "@/components/ui/form";
 import type { CandidatePaths } from "@/lib/candidate-urls";
 
-export function StartPanel({ paths }: { paths: CandidatePaths }) {
+export function StartPanel({ paths, editHref }: { paths: CandidatePaths; editHref?: string }) {
   const router = useRouter();
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,13 @@ export function StartPanel({ paths }: { paths: CandidatePaths }) {
         body: JSON.stringify({ acknowledged: true }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) return router.replace(paths.take);
+      if (res.ok) {
+        // This tab starts the test: opening it later in another tab / window counts as leaving.
+        try {
+          sessionStorage.setItem("cr:tab:fresh", "1");
+        } catch {}
+        return router.replace(paths.take);
+      }
       if (data.code === "ALREADY_SUBMITTED")
         return router.replace(paths.submitted);
       setError(data.error ?? "Could not start the assessment.");
@@ -64,6 +71,17 @@ export function StartPanel({ paths }: { paths: CandidatePaths }) {
         <p className="mt-3 text-center text-xs text-stone-500">
           {ack ? "One attempt only. Do not refresh or leave the test page." : "Tick the box above to enable Start."}
         </p>
+        {editHref && (
+          <div className="mt-5 border-t border-[#efe5d1] pt-4 text-center">
+            <p className="text-xs text-stone-500">Spotted a mistake in your name, e-mail or roll number?</p>
+            <Link
+              href={editHref}
+              className="mt-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50"
+            >
+              <PencilLine className="h-4 w-4" aria-hidden /> Back — edit my details
+            </Link>
+          </div>
+        )}
       </div>
     </div>
   );

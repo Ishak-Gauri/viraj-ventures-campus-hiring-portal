@@ -33,10 +33,13 @@ export async function generateMetadata({
 
 export default async function DrivePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  searchParams: Promise<{ edit?: string }>;
 }) {
   const { code } = await params;
+  const wantsEdit = (await searchParams).edit === "1";
   const drive = await prisma.drive.findUnique({
     where: { code: code.toLowerCase() },
     include: {
@@ -109,7 +112,22 @@ export default async function DrivePage({
         },
         select: {
           state: true,
-          candidate: { select: { fullName: true, candidateCode: true } },
+          candidate: {
+            select: {
+              fullName: true,
+              candidateCode: true,
+              roleId: true,
+              email: true,
+              mobile: true,
+              college: true,
+              course: true,
+              specialization: true,
+              rollNumber: true,
+              graduationYear: true,
+              experienceYears: true,
+              extra: true,
+            },
+          },
         },
       })
     : null;
@@ -209,7 +227,34 @@ export default async function DrivePage({
         {/* Registration first on phones, right column on desktop */}
         <div className="lg:order-2">
           <div className="lg:sticky lg:top-24">
-            {mine && (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
+            {mine && mine.state === "REGISTERED" && wantsEdit && !closed ? (
+              // "Back — edit my details" from the instructions page: same form, filled in, saves over the registration.
+              <CandidateEntry
+                driveCode={drive.code}
+                colleges={drive.colleges}
+                courses={drive.eligibleCourses}
+                graduationYears={drive.graduationYears}
+                minExperienceYears={drive.minExperienceYears}
+                maxExperienceYears={drive.maxExperienceYears}
+                customFields={(drive.customFields as unknown as DriveCustomField[] | null) ?? []}
+                tabRule={tabRule}
+                roles={roles.map((r) => ({ id: r.id, title: r.title, duration: r.duration, questions: r.questions, expMin: r.expMin, expMax: r.expMax }))}
+                editing
+                initial={{
+                  roleId: mine.candidate.roleId ?? "",
+                  fullName: mine.candidate.fullName,
+                  email: mine.candidate.email,
+                  mobile: mine.candidate.mobile,
+                  college: mine.candidate.college,
+                  course: mine.candidate.course,
+                  specialization: mine.candidate.specialization ?? "",
+                  rollNumber: mine.candidate.rollNumber,
+                  graduationYear: String(mine.candidate.graduationYear),
+                  experienceYears: String(mine.candidate.experienceYears),
+                  extra: (mine.candidate.extra as Record<string, string> | null) ?? {},
+                }}
+              />
+            ) : mine && (mine.state === "REGISTERED" || mine.state === "IN_PROGRESS") ? (
               <div className="rounded-2xl border border-brand-300 bg-[#fffcf6] p-6">
                 <h2 className="text-lg font-semibold text-ink">Welcome back, {mine.candidate.fullName.split(" ")[0]}</h2>
                 <p className="mt-1 text-sm text-stone-600">
@@ -219,6 +264,11 @@ export default async function DrivePage({
                 <LinkButton href={mine.state === "IN_PROGRESS" ? "/assessment/take" : "/assessment"} size="lg" className="mt-5 w-full">
                   {mine.state === "IN_PROGRESS" ? "Continue your test" : "Go to instructions"}
                 </LinkButton>
+                {mine.state === "REGISTERED" && !closed && (
+                  <LinkButton href={`/drive/${drive.code}?edit=1`} variant="outline" className="mt-3 w-full">
+                    Edit my details
+                  </LinkButton>
+                )}
               </div>
             ) : closed ? (
               <div className="rounded-2xl border border-[#e6d9bf] bg-[#fffcf6] p-6">

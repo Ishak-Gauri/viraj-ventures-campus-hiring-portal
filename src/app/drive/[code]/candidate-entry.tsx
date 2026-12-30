@@ -44,6 +44,21 @@ interface Props {
     expMin?: number | null;
     expMax?: number | null;
   }[];
+  /** Editing an existing registration ("Back — edit my details" from the instructions page). */
+  editing?: boolean;
+  initial?: {
+    roleId: string;
+    fullName: string;
+    email: string;
+    mobile: string;
+    college: string;
+    course: string;
+    specialization: string;
+    rollNumber: string;
+    graduationYear: string;
+    experienceYears: string;
+    extra: Record<string, string>;
+  };
 }
 
 type Errors = Record<string, string>;
@@ -58,6 +73,8 @@ export function CandidateEntry({
   customFields,
   tabRule,
   roles,
+  editing = false,
+  initial,
 }: Props) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
@@ -68,7 +85,13 @@ export function CandidateEntry({
 
   const years = candidateYearChoices(graduationYears);
   // The experience rule follows the chosen job role (each role can have its own).
-  const [roleId, setRoleId] = useState(roles.length === 1 ? roles[0].id : "");
+  const [roleId, setRoleId] = useState(
+    initial?.roleId && roles.some((r) => r.id === initial.roleId)
+      ? initial.roleId
+      : roles.length === 1
+        ? roles[0].id
+        : "",
+  );
   const chosen = roles.find((r) => r.id === roleId);
   const expMin = chosen ? (chosen.expMin ?? null) : minExperienceYears;
   const expMax = chosen ? (chosen.expMax ?? null) : maxExperienceYears;
@@ -316,6 +339,7 @@ export function CandidateEntry({
           experienceYears: Number(fd.get("experienceYears") ?? 0),
           extra,
           consent: fd.get("consent") === "on",
+          ...(editing ? { update: true } : {}),
         }),
       });
 
@@ -371,12 +395,18 @@ export function CandidateEntry({
           aria-hidden
         />
         <h2 className="text-xl font-semibold tracking-tight">
-          Register for this drive
+          {editing ? "Edit your details" : "Register for this drive"}
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-          Takes about two minutes. Fields marked{" "}
-          <span className="text-brand-300">*</span> are required; one attempt
-          per candidate.
+          {editing ? (
+            <>Correct anything that is wrong, then save. You can change your details only before you start the test.</>
+          ) : (
+            <>
+              Takes about two minutes. Fields marked{" "}
+              <span className="text-brand-300">*</span> are required; one attempt
+              per candidate.
+            </>
+          )}
         </p>
       </div>
 
@@ -437,6 +467,7 @@ export function CandidateEntry({
             <Input
               id="fullName"
               name="fullName"
+              defaultValue={initial?.fullName}
               autoComplete="name"
               required
               maxLength={120}
@@ -449,6 +480,7 @@ export function CandidateEntry({
               <Input
                 id="email"
                 name="email"
+                defaultValue={initial?.email}
                 type="email"
                 autoComplete="email"
                 required
@@ -465,6 +497,7 @@ export function CandidateEntry({
               <Input
                 id="mobile"
                 name="mobile"
+                defaultValue={initial?.mobile}
                 type="tel"
                 inputMode="numeric"
                 autoComplete="tel"
@@ -490,7 +523,7 @@ export function CandidateEntry({
                 id="college"
                 name="college"
                 required
-                defaultValue=""
+                defaultValue={initial?.college ?? ""}
                 onChange={() => clearFieldError("college")}
                 {...inv("college")}
               >
@@ -509,6 +542,7 @@ export function CandidateEntry({
                 id="college"
                 name="college"
                 required
+                defaultValue={initial?.college}
                 maxLength={200}
                 onChange={() => clearFieldError("college")}
                 {...inv("college")}
@@ -527,7 +561,7 @@ export function CandidateEntry({
                   id="course"
                   name="course"
                   required
-                  defaultValue=""
+                  defaultValue={initial?.course ?? ""}
                   onChange={() => clearFieldError("course")}
                   {...inv("course")}
                 >
@@ -545,6 +579,7 @@ export function CandidateEntry({
                 <Input
                   id="course"
                   name="course"
+                  defaultValue={initial?.course}
                   placeholder="e.g. B.Tech"
                   required
                   onChange={() => clearFieldError("course")}
@@ -561,6 +596,7 @@ export function CandidateEntry({
               <Input
                 id="specialization"
                 name="specialization"
+                defaultValue={initial?.specialization}
                 placeholder="e.g. Computer Science"
                 required
                 maxLength={80}
@@ -579,6 +615,7 @@ export function CandidateEntry({
               <Input
                 id="rollNumber"
                 name="rollNumber"
+                defaultValue={initial?.rollNumber}
                 required
                 maxLength={50}
                 className="uppercase"
@@ -597,7 +634,7 @@ export function CandidateEntry({
                 id="graduationYear"
                 name="graduationYear"
                 required
-                defaultValue=""
+                defaultValue={initial?.graduationYear ?? ""}
                 onChange={() => clearFieldError("graduationYear")}
                 {...inv("graduationYear")}
               >
@@ -638,7 +675,7 @@ export function CandidateEntry({
               id="experienceYears"
               name="experienceYears"
               required
-              defaultValue=""
+              defaultValue={initial?.experienceYears ?? ""}
               onChange={() => clearFieldError("experienceYears")}
               {...inv("experienceYears")}
             >
@@ -663,6 +700,7 @@ export function CandidateEntry({
               <Input
                 id={`extra.${f.key}`}
                 name={`extra.${f.key}`}
+                defaultValue={initial?.extra?.[f.key]}
                 required={f.required}
                 maxLength={500}
                 onChange={() => clearFieldError(`extra.${f.key}`)}
@@ -677,6 +715,7 @@ export function CandidateEntry({
           <Checkbox
             name="consent"
             required
+            defaultChecked={editing}
             label={
               <>
                 I have read the{" "}
@@ -700,8 +739,16 @@ export function CandidateEntry({
           )}
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            Register and continue
+            {editing ? "Save changes and continue" : "Register and continue"}
           </Button>
+          {editing && (
+            <Link
+              href="/assessment"
+              className="block text-center text-sm font-medium text-stone-600 underline-offset-2 hover:text-ink hover:underline"
+            >
+              Cancel — back to instructions
+            </Link>
+          )}
         </div>
       </form>
     </div>

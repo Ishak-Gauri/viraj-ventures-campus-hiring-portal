@@ -5,7 +5,7 @@ export function BrandMark({ compact = false, dark = true }: { compact?: boolean;
   return (
     <span className="flex items-center gap-3">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={site.logo} alt="Viraaj Ventures" className={compact ? "h-8 w-auto max-w-[120px] object-contain" : "h-10 w-auto max-w-[170px] object-contain"} />
+      <img src={site.logo} alt="Viraaj Ventures" width={280} height={61} decoding="async" className={compact ? "h-8 w-auto max-w-[150px] object-contain" : "h-10 w-auto max-w-[190px] object-contain"} />
       {!compact && (
         <span
           className={

@@ -396,6 +396,55 @@ ${note("Our recruitment team will contact you within 2 working days to confirm t
   };
 }
 
+// ─── Campus request not accepted / campus drive cancelled (to the coordinator) ─
+
+export interface CampusDeclinedData {
+  coordinatorName: string;
+  collegeName: string;
+  reference: string;
+  /** request = the request was not accepted; drive = a drive that was set up for the college is cancelled. */
+  kind: "request" | "drive";
+  driveName?: string | null;
+}
+
+export function campusDeclinedEmail(b: Brand, d: CampusDeclinedData): Mail {
+  const first = d.coordinatorName.replace(/^(dr|prof|mr|mrs|ms)\.?\s+/i, "").split(" ")[0];
+  const contact = b.supportEmail ? ` or write to <a href="mailto:${esc(b.supportEmail)}">${esc(b.supportEmail)}</a>` : "";
+  const isDrive = d.kind === "drive";
+  const body = isDrive
+    ? `<p>Dear ${esc(first)},</p>
+<p>We are writing to let you know that the <b>${esc(b.company)}</b> campus drive${d.driveName ? ` <b>${esc(d.driveName)}</b>` : ""} for <b>${esc(d.collegeName)}</b> has been <b>cancelled</b>.</p>
+${kv([["Reference", d.reference], ["College", d.collegeName], ...(d.driveName ? ([["Drive", d.driveName]] as [string, string][]) : [])])}
+${note("The student registration link we shared earlier no longer works. Please let your students know so they do not try to register.")}
+<p>We are sorry for the inconvenience. If you have any questions, simply reply to this e-mail${contact}.</p>`
+    : `<p>Dear ${esc(first)},</p>
+<p>Thank you for inviting <b>${esc(b.company)}</b> to <b>${esc(d.collegeName)}</b>. After reviewing your campus drive request, we are unable to take it up at this time, so <b>your request has not been accepted</b>.</p>
+${kv([["Reference", d.reference], ["College", d.collegeName], ["Status", "Not accepted"]])}
+<p>This is not a reflection on your students. Our hiring needs change through the year, and you are welcome to send a new request later.</p>
+<p>If you have any questions, simply reply to this e-mail${contact}.</p>`;
+  const title = isDrive ? "Campus drive cancelled" : "Campus drive request not accepted";
+  return {
+    subject: isDrive
+      ? `Campus drive cancelled — ${b.company} at ${d.collegeName} (ref ${d.reference})`
+      : `Your campus drive request was not accepted — ${d.collegeName} (ref ${d.reference})`,
+    html: layout(b, {
+      preheader: isDrive ? "The student registration link no longer works." : "We are unable to take up your request at this time.",
+      title,
+      body,
+    }),
+    text: textBlock([
+      `Dear ${first},`,
+      "",
+      isDrive
+        ? `The ${b.company} campus drive${d.driveName ? ` "${d.driveName}"` : ""} for ${d.collegeName} has been cancelled. The student registration link no longer works — please let your students know.`
+        : `Thank you for inviting ${b.company} to ${d.collegeName}. After reviewing your campus drive request, we are unable to take it up at this time, so your request has not been accepted. You are welcome to send a new request later.`,
+      "",
+      `Reference: ${d.reference}`,
+      b.supportEmail ? `Questions: reply to this e-mail or write to ${b.supportEmail}` : "Questions: reply to this e-mail.",
+    ]),
+  };
+}
+
 // ─── Campus drive is live (to the college coordinator) ──────────────────────
 
 export interface CampusDriveLiveData {

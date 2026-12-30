@@ -31,11 +31,12 @@ export const metadata = { title: "Campus requests" };
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 10;
-const TONE: Record<string, "amber" | "violet" | "green" | "slate"> = {
+const TONE: Record<string, "amber" | "violet" | "green" | "slate" | "red"> = {
   NEW: "amber",
   CONTACTED: "violet",
   SCHEDULED: "green",
   CLOSED: "slate",
+  DECLINED: "red",
 };
 const LIVE = ["PUBLISHED", "ACTIVE"];
 
@@ -376,6 +377,11 @@ export default async function CampusRequestsPage({
                             </option>
                           ))}
                         </select>
+                        {r.status !== "DECLINED" && (
+                          <p className="text-xs text-slate-500">
+                            Saving as <b>Not accepted</b> e-mails {r.coordinatorName} that the request was not accepted.
+                          </p>
+                        )}
                         <label
                           className="block text-xs font-medium uppercase tracking-wide text-slate-500"
                           htmlFor={`nt-${r.id}`}
@@ -450,7 +456,11 @@ export default async function CampusRequestsPage({
 
                       <form action={deleteCampusRequest.bind(null, r.id)}>
                         <ConfirmButton
-                          message={`Delete the request from ${r.collegeName}? This cannot be undone.`}
+                          message={
+                            !r.driveId && (r.status === "NEW" || r.status === "CONTACTED")
+                              ? `Delete the request from ${r.collegeName}? ${r.coordinatorName} (${r.email}) will get an e-mail that the request was not accepted. This cannot be undone.`
+                              : `Delete the request from ${r.collegeName}? This cannot be undone.`
+                          }
                           className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white text-xs font-medium text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" /> Delete request

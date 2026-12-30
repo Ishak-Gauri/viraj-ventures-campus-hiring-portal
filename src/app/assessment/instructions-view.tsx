@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
   BadgeCheck,
   CheckCircle2,
   Clock,
@@ -135,6 +137,8 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
   let n = 0;
   const next = () => ++n;
+  // Back to the registration form, filled in, to fix a typo before the test starts.
+  const editHref = `/drive/${c.drive.code}?edit=1`;
 
   return (
     <PublicShell
@@ -152,6 +156,12 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
       {/* Hero band: same black & gold header as the drive page */}
       <section className="border-b border-brand-300/30 bg-ink bg-[radial-gradient(55%_90%_at_90%_0%,rgba(227,205,166,0.10),transparent_70%)] text-white">
         <div className={`${PUBLIC_CONTAINER} pb-10 pt-8 sm:pb-12 sm:pt-10`}>
+          <Link
+            href={editHref}
+            className="mb-5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 text-sm font-medium text-slate-200 hover:border-brand-300/50 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to registration
+          </Link>
           <p className="text-sm text-slate-400">
             {c.drive.name}
             {c.role && (
@@ -258,7 +268,7 @@ export async function InstructionsView({ paths }: { paths: CandidatePaths }) {
 
         {/* Right column: the start panel */}
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
-          <StartPanel paths={paths} />
+          <StartPanel paths={paths} editHref={editHref} />
 
         </aside>
       </div>

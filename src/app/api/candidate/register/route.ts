@@ -3,11 +3,11 @@ import { prisma } from "@/lib/db";
 import { handleApiError, jsonError, jsonOk, readJson } from "@/lib/api";
 import { fieldErrors, registrationSchema } from "@/lib/validators";
 import { newNonce } from "@/lib/attempt-service";
-import { setCandidateSession } from "@/lib/candidate-session";
+import { getCandidateSession, setCandidateSession } from "@/lib/candidate-session";
 import { audit } from "@/lib/audit";
 import type { DriveCustomField } from "@/lib/types";
 import { newCandidateCode } from "@/lib/candidate-code";
-import { validateField } from "@/lib/registration-rules";
+import { nameKey, tidyName, validateField } from "@/lib/registration-rules";
 import {
   effectiveExperience,
   experienceProblem,
@@ -42,6 +42,24 @@ export async function POST(req: Request) {
       );
     const d = parsed.data;
     const canonicalRollNumber = normalizeRollNumber(d.rollNumber);
+
+    // "Back — edit my details" from the instructions page: change this browser's own registration,
+    // only while the test has not started.
+    let editing: { candidateId: string; attemptId: string; driveId: string; roleId: string | null } | null = null;
+    if ((body as { update?: unknown } | null)?.update === true) {
+      const session = await getCandidateSession();
+      const att = session
+        ? await prisma.attempt.findUnique({
+            where: { id: session.aid },
+            select: { id: true, state: true, sessionNonce: true, candidateId: true, candidate: { select: { driveId: true, roleId: true } } },
+          })
+        : null;
+      if (!session || !att || att.sessionNonce !== session.nonce)
+        return jsonError(401, "Your session has ended. Open the drive link again to continue.", "NO_SESSION");
+      if (att.state !== "REGISTERED")
+        return jsonError(409, "Your test has already started, so your details can no longer be changed. Contact the recruitment team if something is wrong.", "ALREADY_STARTED");
+      editing = { candidateId: att.candidateId, attemptId: att.id, driveId: att.candidate.driveId, roleId: att.candidate.roleId };
+    }
     const drive = await prisma.drive.findUnique({
       where: { code: d.driveCode.toLowerCase() },
       include: {
@@ -53,6 +71,8 @@ export async function POST(req: Request) {
         },
       },
     });
+    if (editing && drive && drive.id !== editing.driveId)
+      return jsonError(403, "You are registered for a different drive.", "WRONG_DRIVE");
     if (!drive || drive.status !== "OPEN")
       return jsonError(
         404,
@@ -147,8 +167,21 @@ export async function POST(req: Request) {
         { fields },
       );
 
+    // One spelling per college: the drive's own list entry, else the spelling already used in this
+    // drive, else a tidy version of what was typed ("QUANTUM" / "qUantum" → "Quantum").
+    let college = tidyName(d.college);
+    const listed = drive.colleges.find((c) => nameKey(c) === nameKey(d.college));
+    if (listed) college = listed;
+    else {
+      const used = await prisma.candidate.findFirst({
+        where: { driveId: drive.id, college: { equals: college, mode: "insensitive" } },
+        select: { college: true },
+      });
+      if (used) college = used.college;
+    }
+
     const existingCandidates = await prisma.candidate.findMany({
-      where: { driveId: drive.id },
+      where: { driveId: drive.id, ...(editing ? { id: { not: editing.candidateId } } : {}) },
       select: {
         email: true,
         rollNumber: true,
@@ -188,6 +221,42 @@ export async function POST(req: Request) {
       );
     }
 
+    if (editing) {
+      const ed = editing;
+      try {
+        await prisma.$transaction(async (tx) => {
+          await tx.candidate.update({
+            where: { id: ed.candidateId },
+            data: {
+              roleId,
+              rollNumber: canonicalRollNumber,
+              fullName: d.fullName,
+              email: d.email,
+              mobile: d.mobile,
+              college,
+              course: d.course,
+              specialization: d.specialization || null,
+              graduationYear: d.graduationYear,
+              experienceYears: d.experienceYears,
+              extra: extra as Prisma.InputJsonValue,
+            },
+          });
+          // A different job role means a different test (only possible before it starts).
+          if (roleId !== ed.roleId)
+            await tx.attempt.update({
+              where: { id: ed.attemptId },
+              data: { assessmentId: test.id, assessmentVersion: test.version },
+            });
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")
+          return jsonError(409, "These details are already registered for this drive by someone else.", "DUPLICATE");
+        throw err;
+      }
+      await audit({ type: "CANDIDATE", id: ed.candidateId }, "candidate.details_updated", { type: "Drive", id: drive.id }, roleId !== ed.roleId ? { roleChanged: true } : undefined);
+      return jsonOk({ ok: true, updated: true, redirect: "/assessment" });
+    }
+
     const nonce = newNonce();
     let created: {
       candidateId: string;
@@ -207,7 +276,7 @@ export async function POST(req: Request) {
               fullName: d.fullName,
               email: d.email,
               mobile: d.mobile,
-              college: d.college,
+              college,
               course: d.course,
               specialization: d.specialization || null,
               graduationYear: d.graduationYear,
