@@ -1,7 +1,7 @@
 import { requireStaff } from "@/lib/auth";
 import { evalModel, genModel, getSettings } from "@/lib/settings";
 import { prisma } from "@/lib/db";
-import { aiConfigured } from "@/lib/ai/openai";
+import { aiConfigured, effectiveModel } from "@/lib/ai/openai";
 import { PageHeader } from "@/components/ui/card";
 import { SettingsForm } from "./settings-form";
 import { TestEmailForm } from "./test-email-form";
@@ -32,8 +32,9 @@ export default async function SettingsPage() {
   const info = {
     keySet: aiConfigured(),
     usedToday,
-    genModel: genModel(values),
-    evalModel: evalModel(values),
+    // The model really used (a substitute when the chosen one is not allowed for this key).
+    genModel: effectiveModel(genModel(values)),
+    evalModel: effectiveModel(evalModel(values)),
     envGen: process.env.OPENAI_MODEL_GENERATION || "gpt-4.1-mini",
     envEval: process.env.OPENAI_MODEL_EVALUATION || "gpt-4.1-mini",
     mailReady: mailConfigured(),

@@ -6,6 +6,7 @@ import { Field, FormAlert, Input, Select } from "@/components/ui/form";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { AppSettings } from "@/lib/settings";
 import { saveSettingsAction } from "./actions";
+import { ModelChecker } from "./model-checker";
 
 type Info = {
   keySet: boolean;
@@ -345,12 +346,14 @@ export function SettingsForm({
             ))}
           </datalist>
 
+          <ModelChecker />
+
           {/* MODELS AND TEMPERATURE */}
           <div className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">
             <Field
               label="Generation model"
               htmlFor="aiGenerationModel"
-              hint={`Leave blank to use .env (${info.envGen})`}
+              hint={`Any model name works. Leave blank to use .env (${info.envGen}).`}
             >
               <Input
                 id="aiGenerationModel"
@@ -364,7 +367,7 @@ export function SettingsForm({
             <Field
               label="Evaluation model"
               htmlFor="aiEvaluationModel"
-              hint={`Leave blank to use .env (${info.envEval})`}
+              hint={`Any model name works. Leave blank to use .env (${info.envEval}).`}
             >
               <Input
                 id="aiEvaluationModel"

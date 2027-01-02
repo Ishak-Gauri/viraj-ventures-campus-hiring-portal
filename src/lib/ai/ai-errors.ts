@@ -50,3 +50,48 @@ export function friendlyAiError(err: unknown): string {
   if (status && status >= 500) return "OpenAI is having a problem right now. Try again in a few minutes.";
   return message.replace(/sk-[A-Za-z0-9_*-]{6,}/g, "sk-…").slice(0, 300) || "AI request failed.";
 }
+
+// ─── Any model: what to do when the chosen model or one of its parameters is not accepted ───
+
+/** The key's project cannot use this model, or the model name does not exist. */
+export function isModelAccessError(err: unknown): boolean {
+  const { status, code, lower } = parts(err);
+  if (isOutOfCredit(err)) return false;
+  if (code === "model_not_found") return true;
+  return (status === 403 || status === 404) && /(access to model|does not exist|model[^a-z]*not found|unknown model|invalid model)/.test(lower);
+}
+
+/** A parameter this model does not accept (newer / reasoning models differ), or null. */
+export function unsupportedParam(err: unknown): "temperature" | "max_completion_tokens" | "response_format" | null {
+  const { status, lower } = parts(err);
+  if (status !== 400) return null;
+  if (!/(unsupported|not supported|does not support|only the default|unrecognized)/.test(lower)) return null;
+  if (lower.includes("temperature")) return "temperature";
+  if (lower.includes("max_completion_tokens")) return "max_completion_tokens";
+  if (lower.includes("response_format") || lower.includes("json_schema") || lower.includes("structured output")) return "response_format";
+  return null;
+}
+
+/** Usable for chat (not audio, images, embeddings, realtime …). */
+export function isChatModel(id: string): boolean {
+  const m = id.toLowerCase();
+  if (!/^(gpt-|o\d|chatgpt-)/.test(m)) return false;
+  return !/(audio|realtime|tts|transcribe|whisper|image|dall-e|embedding|search|instruct|moderation|codex)/.test(m);
+}
+
+/** Good, cheap models first when the chosen one cannot be used. */
+export const PREFERRED_MODELS = ["gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini", "gpt-4.1", "gpt-4o", "gpt-4.1-nano", "gpt-5-nano", "gpt-5", "o4-mini"];
+
+/**
+ * Models to try instead of `requested`, best first. When the key's model list is known, only those;
+ * otherwise the usual names. Dated snapshots (gpt-4o-mini-2024-07-18) come after the plain names.
+ */
+export function fallbackModels(requested: string, available: string[] | null): string[] {
+  const req = requested.toLowerCase();
+  const pool = (available ?? PREFERRED_MODELS).filter(isChatModel).filter((m) => m.toLowerCase() !== req);
+  const rank = (m: string) => {
+    const i = PREFERRED_MODELS.indexOf(m.toLowerCase());
+    return i >= 0 ? i : PREFERRED_MODELS.length + (/\d{4}-\d{2}-\d{2}$/.test(m) ? 100 : 0) + (/mini|nano/.test(m) ? 0 : 50);
+  };
+  return [...new Set(pool)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}

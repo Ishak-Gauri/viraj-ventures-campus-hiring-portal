@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { env } from "../env";
 import { costUsd, estimateTokens } from "./pricing";
 import { finishAiCall, reserveAiCall, type AiOperation } from "./usage";
+import { fallbackModels, isChatModel, isModelAccessError, unsupportedParam } from "./ai-errors";
 
 let client: OpenAI | null = null;
 
@@ -32,6 +33,34 @@ export function aiConfigured(): boolean {
 /** Reasoning-style models reject `temperature`; everything else gets 0 for consistency. */
 export function samplingFor(model: string, temperature = 0): { temperature?: number } {
   return /^(o\d|gpt-5)/i.test(model) ? {} : { temperature };
+}
+
+// ─── Any model works: the key's model list, and a substitute when a model is not available ───
+
+let modelCache: { at: number; ids: string[] } | null = null;
+/** Chat models this API key can use (from OpenAI's model list), cached for 10 minutes. Null if unknown. */
+export async function usableModels(fresh = false): Promise<string[] | null> {
+  if (!fresh && modelCache && Date.now() - modelCache.at < 10 * 60_000) return modelCache.ids;
+  try {
+    const ids: string[] = [];
+    for await (const m of openai().models.list()) if (isChatModel(m.id)) ids.push(m.id);
+    ids.sort();
+    modelCache = { at: Date.now(), ids };
+    return ids;
+  } catch {
+    return modelCache?.ids ?? null;
+  }
+}
+
+// "gpt-4.1-mini is not allowed for this key → gpt-4o-mini worked": remembered for 30 minutes.
+const substitutes = new Map<string, { model: string; until: number }>();
+function substituteFor(model: string): string | null {
+  const s = substitutes.get(model);
+  return s && s.until > Date.now() ? s.model : null;
+}
+/** The model a call to `model` will really use right now (shown in Settings). */
+export function effectiveModel(model: string): string {
+  return substituteFor(model) ?? model;
 }
 
 export interface AiCallMeta {
@@ -87,25 +116,69 @@ export async function structuredCompletion<T>(args: {
   let usage: CompletionUsage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
   let gatewayCache: string | null = null;
   try {
-    const { data: res, response } = await openai()
-      .chat.completions.create(
-        {
-          model: args.model,
-          ...samplingFor(args.model, args.temperature ?? 0),
-          ...(args.maxTokens ? { max_completion_tokens: args.maxTokens } : {}),
-          // Fixed system prompt first, then the user prompt (stable parts first) — lets OpenAI prompt caching reuse the prefix.
-          messages: [
-            { role: "system", content: args.system },
-            { role: "user", content: args.user },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: { name: args.schemaName, strict: true, schema: args.schema },
+    // Any model: if the chosen model is not available to this key, try the best one it can use;
+    // if a model rejects a parameter (temperature, max_completion_tokens, strict JSON schema), drop or
+    // swap just that parameter. What worked is remembered, so the next call goes straight there.
+    let model = substituteFor(args.model) ?? args.model;
+    let useTemperature = true;
+    let tokenParam: "max_completion_tokens" | "max_tokens" = "max_completion_tokens";
+    let strictJson = true;
+    let candidates: string[] | null = null;
+    const tried = new Set<string>();
+    const call = () =>
+      openai()
+        .chat.completions.create(
+          {
+            model,
+            ...(useTemperature ? samplingFor(model, args.temperature ?? 0) : {}),
+            ...(args.maxTokens
+              ? tokenParam === "max_tokens"
+                ? { max_tokens: args.maxTokens }
+                : { max_completion_tokens: args.maxTokens }
+              : {}),
+            // Fixed system prompt first, then the user prompt (stable parts first) — lets OpenAI prompt caching reuse the prefix.
+            messages: [
+              {
+                role: "system",
+                content: strictJson ? args.system : `${args.system}\n\nReply with one JSON object only, matching this JSON schema exactly:\n${schemaText}`,
+              },
+              { role: "user", content: args.user },
+            ],
+            response_format: strictJson
+              ? ({ type: "json_schema", json_schema: { name: args.schemaName, strict: true, schema: args.schema } } as const)
+              : ({ type: "json_object" } as const),
           },
-        },
-        { headers },
-      )
-      .withResponse();
+          { headers },
+        )
+        .withResponse();
+    let out: Awaited<ReturnType<typeof call>> | null = null;
+    for (let step = 0; step < 8 && !out; step++) {
+      try {
+        out = await call();
+      } catch (err) {
+        const bad = unsupportedParam(err);
+        if (bad === "temperature" && useTemperature) { useTemperature = false; continue; }
+        if (bad === "max_completion_tokens" && tokenParam === "max_completion_tokens") { tokenParam = "max_tokens"; continue; }
+        if (bad === "response_format" && strictJson) { strictJson = false; continue; }
+        if (isModelAccessError(err)) {
+          tried.add(model);
+          candidates ??= fallbackModels(args.model, await usableModels());
+          const next = candidates.find((m) => !tried.has(m));
+          if (next) {
+            console.warn(`[ai] model "${model}" is not available for this OpenAI key — trying "${next}"`);
+            model = next;
+            useTemperature = true;
+            tokenParam = "max_completion_tokens";
+            strictJson = true;
+            continue;
+          }
+        }
+        throw err;
+      }
+    }
+    if (!out) throw new Error("AI request failed after trying other models.");
+    if (model !== args.model) substitutes.set(args.model, { model, until: Date.now() + 30 * 60_000 });
+    const { data: res, response } = out;
     gatewayCache = response.headers.get("cf-aig-cache-status");
     usage = {
       inputTokens: res.usage?.prompt_tokens ?? 0,
